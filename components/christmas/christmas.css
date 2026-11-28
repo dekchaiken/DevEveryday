@@ -7144,3 +7144,26 @@ a.xmas-social-chip:hover {
     display: none;}
   .xmas-prov-body b {
     font-size: 14.5px;}}
+/* ระหว่างหน้าเปิดลูกแก้วหิมะ ไม่ให้หน้าด้านหลังเลื่อนหรือมีแถบเลื่อนโผล่ */
+html[data-intro="on"],
+html[data-intro="on"] body {
+  overflow: hidden !important;}
+/* มือถือ: ปุ่มมุมขวาบนกะทัดรัดขึ้น ให้ชื่อห้องและลิงก์เปลี่ยนห้องแสดงเต็ม ไม่ถูกตัดเป็น "กร…" */
+@media (max-width: 759px) {
+  .xmas-online-unit,
+  .xmas-music-toggle .xmas-music-bars {
+    display: none;}
+  .xmas-live {
+    padding: 0 9px;
+    gap: 6px;}
+  .xmas-music-toggle {
+    width: 32px;
+    padding: 0;
+    justify-content: center;}}
+/* มือถือ: หน้าเลือกแบบ Exclusive (มี 2 ตัวเลือก) เป็นแผ่นจากด้านล่างสูงพอดีเนื้อหา ไม่เหลือที่ว่างครึ่งจอ */
+@media (max-width: 759px) {
+  .xmas-exclusive.is-menu {
+    height: auto;
+    max-height: 92dvh;
+    border-radius: 28px 28px 0 0;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));}}

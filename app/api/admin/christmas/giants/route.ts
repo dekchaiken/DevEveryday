@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ROOMS } from "@/lib/christmas/rooms";
+import { mapLimit } from "@/lib/christmas/concurrency";
 import { listGiants, removeGiant } from "@/lib/christmas/orders";
 import { writeLog } from "@/lib/christmas/log";
 import { GIANT_CAPACITY } from "@/lib/christmas/slots";
@@ -23,8 +24,9 @@ export async function GET(req: Request) {
     orderId: string;
     social: Record<string, string> | null;
   }[] = [];
-  for (const id of ids) {
-    for (const g of await listGiants(id)) {
+  const lists = await mapLimit(ids, 8, (id) => listGiants(id));
+  for (const [k, id] of ids.entries()) {
+    for (const g of lists[k]) {
       giants.push({ room: id, spot: g.spot, name: g.name, message: g.message, amount: g.amount, paidAt: g.paidAt, orderId: g.orderId, social: (g.social as Record<string, string>) ?? null });
     }
   }
