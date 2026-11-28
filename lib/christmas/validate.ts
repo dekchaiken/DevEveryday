@@ -1,6 +1,6 @@
 import { parseSkyStyle, SKY_SHOW_MS } from "@/lib/christmas/skyStyle";
 import { sanitizeSocial } from "@/lib/christmas/social";
-import { EVENT_KINDS, MESSAGE_THEMES, ORNAMENT_COLORS, ORNAMENT_SHAPES, type EventKind, type MessageTheme, type OrnamentColor, type OrnamentShape } from "@/lib/christmas/types";
+import { EVENT_KINDS, MESSAGE_THEMES, ORNAMENT_COLORS, ORNAMENT_FINISHES, ORNAMENT_SHAPES, type OrnamentFinish, type EventKind, type MessageTheme, type OrnamentColor, type OrnamentShape } from "@/lib/christmas/types";
 
 // กรองคำหยาบเบื้องต้น (รายการสั้น ๆ สำหรับเริ่มต้น ควรขยายตามการใช้งานจริง)
 // ไม่ครอบคลุมทุกกรณี ต้องมีปุ่มรายงานและหน้า admin สำหรับซ่อนรายการด้วย
@@ -28,6 +28,8 @@ export function parseOrnament(body: Record<string, unknown>, extra: readonly str
   const wish = clean(body.wish, 140);
   const color = pick<OrnamentColor>(body.color, ORNAMENT_COLORS, "gold");
   const shape = pick<OrnamentShape>(body.shape, ORNAMENT_SHAPES, "ball");
+  const finish = pick<OrnamentFinish>(body.finish, ORNAMENT_FINISHES, "gloss");
+  const hex = typeof body.hex === "string" && /^#[0-9a-f]{6}$/i.test(body.hex) ? body.hex.toLowerCase() : undefined;
   const height = Number(body.height);
   const angle = Number(body.angle);
   if (!name) return { error: "กรุณาใส่ชื่อเล่น" } as const;
@@ -42,6 +44,8 @@ export function parseOrnament(body: Record<string, unknown>, extra: readonly str
       wish,
       social,
       color,
+      ...(hex ? { hex } : {}),
+      ...(finish !== "gloss" ? { finish } : {}),
       shape,
       height: Math.round(height * 1000) / 1000,
       angle: Math.round(((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) * 1000) / 1000,

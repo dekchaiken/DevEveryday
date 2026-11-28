@@ -1,3 +1,4 @@
+import { COLOR_INFO, hexToNum } from "@/lib/christmas/ornamentStyle";
 // รูปทรงของต้นคริสต์มาส ใช้ร่วมกันระหว่างการวาดฉาก การคลิก และการคำนวณตำแหน่งของลูกบอล
 // ตำแหน่งทุกชิ้นเก็บเป็น (height, angle) ดังนั้นทุกหน้าจอจะเห็นตำแหน่งเดียวกัน
 // height คือสัดส่วนความสูงของพุ่ม (0 = ฐานพุ่ม, 1 = ยอด) จึงไม่ขึ้นกับขนาดจริงของต้น
@@ -36,12 +37,5 @@ export function pointToHeightAngle(x: number, y: number, z: number) {
   return { height: Math.round(height * 1000) / 1000, angle: Math.round(angle * 1000) / 1000 };
 }
 
-// สีของลูกบอลและของตกแต่ง
-export const ORNAMENT_HEX: Record<string, number> = {
-  gold: 0xf5c542,
-  red: 0xdc2643,
-  blue: 0x3b82f6,
-  pink: 0xf472b6,
-  white: 0xf8fafc,
-  green: 0x22c55e,
-};
+// สีของลูกบอลและของตกแต่ง (ตามชื่อสีสำเร็จรูป)
+export const ORNAMENT_HEX: Record<string, number> = Object.fromEntries(Object.entries(COLOR_INFO).map(([k, v]) => [k, hexToNum(v.hex)]));

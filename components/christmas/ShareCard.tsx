@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Ornament, OrnamentColor, OrnamentShape } from "@/lib/christmas/types";
+import type { Ornament, OrnamentFinish, OrnamentShape } from "@/lib/christmas/types";
+import { colorLabel, FINISH_LABEL, ornamentHex, SHAPE_LABEL } from "@/lib/christmas/ornamentStyle";
 import { socialLinks } from "@/lib/christmas/social";
 import { Icon } from "./Icon";
 
@@ -26,16 +27,6 @@ const SIZE: Record<ShareFormat, { w: number; h: number }> = {
   post: { w: 1080, h: 1350 },
 };
 
-const COLOR_HEX: Record<OrnamentColor, string> = {
-  gold: "#e3b450",
-  red: "#c8323f",
-  blue: "#3f74b8",
-  pink: "#ec8fb1",
-  white: "#f2efe6",
-  green: "#3c9a63",
-};
-const COLOR_LABEL: Record<OrnamentColor, string> = { gold: "ทอง", red: "แดง", blue: "น้ำเงิน", pink: "ชมพู", white: "ขาว", green: "เขียว" };
-const SHAPE_LABEL: Record<OrnamentShape, string> = { ball: "ลูกบอล", star: "ดาว", bell: "กระดิ่ง", gift: "กล่องของขวัญ" };
 
 type Theme = {
   id: ShareThemeId;
@@ -390,9 +381,8 @@ function shade(hex: string, k: number) {
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 
-function drawOrnament(x: CanvasRenderingContext2D, shape: OrnamentShape, color: OrnamentColor, cx: number, cy: number, r: number, stringTop: number, stringColor: string) {
-  const base = COLOR_HEX[color];
-  const topY = shape === "star" ? cy - r * 1.02 : shape === "gift" ? cy - r * 0.95 : cy - r * 0.98;
+function drawOrnament(x: CanvasRenderingContext2D, shape: OrnamentShape, base: string, finish: OrnamentFinish, cx: number, cy: number, r: number, stringTop: number, stringColor: string) {
+  const topY = shape === "star" ? cy - r * 1.02 : shape === "gift" ? cy - r * 0.95 : shape === "tree" ? cy - r * 1.05 : cy - r * 0.98;
   // เชือกและฝาครอบ
   x.strokeStyle = stringColor;
   x.lineWidth = 4;
@@ -403,7 +393,7 @@ function drawOrnament(x: CanvasRenderingContext2D, shape: OrnamentShape, color: 
   x.beginPath();
   x.arc(cx, topY - r * 0.2, r * 0.07, 0, Math.PI * 2);
   x.stroke();
-  if (shape !== "gift") {
+  if (shape !== "gift" && shape !== "cane") {
     const cap = x.createLinearGradient(cx - r * 0.18, 0, cx + r * 0.18, 0);
     cap.addColorStop(0, "#8a6a2a");
     cap.addColorStop(0.5, "#f3d68a");
@@ -420,10 +410,11 @@ function drawOrnament(x: CanvasRenderingContext2D, shape: OrnamentShape, color: 
   x.fillStyle = halo;
   x.fillRect(cx - r * 2, cy - r * 2, r * 4, r * 4);
 
+  const matte = finish === "matte";
   const body = x.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.08, cx, cy, r * 1.15);
-  body.addColorStop(0, shade(base, 0.7));
+  body.addColorStop(0, shade(base, matte ? 0.3 : 0.7));
   body.addColorStop(0.35, base);
-  body.addColorStop(1, shade(base, -0.55));
+  body.addColorStop(1, shade(base, matte ? -0.4 : -0.55));
   x.fillStyle = body;
 
   if (shape === "ball") {
@@ -482,6 +473,98 @@ function drawOrnament(x: CanvasRenderingContext2D, shape: OrnamentShape, color: 
     x.beginPath();
     x.arc(cx, cy + r * 0.9, r * 0.17, 0, Math.PI * 2);
     x.fill();
+  } else if (shape === "heart") {
+    x.beginPath();
+    x.moveTo(cx, cy + r * 0.95);
+    x.bezierCurveTo(cx - r * 0.5, cy + r * 0.55, cx - r * 1.1, cy + r * 0.15, cx - r * 1.0, cy - r * 0.35);
+    x.bezierCurveTo(cx - r * 0.9, cy - r * 0.95, cx - r * 0.25, cy - r * 1.0, cx, cy - r * 0.45);
+    x.bezierCurveTo(cx + r * 0.25, cy - r * 1.0, cx + r * 0.9, cy - r * 0.95, cx + r * 1.0, cy - r * 0.35);
+    x.bezierCurveTo(cx + r * 1.1, cy + r * 0.15, cx + r * 0.5, cy + r * 0.55, cx, cy + r * 0.95);
+    x.fill();
+  } else if (shape === "snowflake") {
+    x.save();
+    x.strokeStyle = body;
+    x.lineCap = "round";
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const ex = Math.cos(a);
+      const ey = Math.sin(a);
+      x.lineWidth = r * 0.16;
+      x.beginPath();
+      x.moveTo(cx, cy);
+      x.lineTo(cx + ex * r, cy + ey * r);
+      x.stroke();
+      x.lineWidth = r * 0.1;
+      for (const sd of [-1, 1]) {
+        const bx = cx + ex * r * 0.58;
+        const by = cy + ey * r * 0.58;
+        x.beginPath();
+        x.moveTo(bx, by);
+        x.lineTo(bx + Math.cos(a + sd * 0.8) * r * 0.32, by + Math.sin(a + sd * 0.8) * r * 0.32);
+        x.stroke();
+      }
+    }
+    x.beginPath();
+    x.arc(cx, cy, r * 0.2, 0, Math.PI * 2);
+    x.fill();
+    x.restore();
+  } else if (shape === "cane") {
+    x.save();
+    x.lineCap = "round";
+    x.lineWidth = r * 0.3;
+    x.strokeStyle = body;
+    x.beginPath();
+    x.moveTo(cx - r * 0.25, cy + r * 1.0);
+    x.lineTo(cx - r * 0.25, cy - r * 0.35);
+    x.arc(cx + r * 0.2, cy - r * 0.35, r * 0.45, Math.PI, 0);
+    x.lineTo(cx + r * 0.65, cy - r * 0.15);
+    x.stroke();
+    x.strokeStyle = "rgba(255,255,255,0.9)";
+    x.setLineDash([r * 0.16, r * 0.22]);
+    x.lineWidth = r * 0.3;
+    x.stroke();
+    x.setLineDash([]);
+    x.restore();
+  } else if (shape === "drop") {
+    x.beginPath();
+    x.moveTo(cx, cy - r * 0.98);
+    x.bezierCurveTo(cx + r * 0.6, cy - r * 0.9, cx + r * 0.95, cy - r * 0.1, cx + r * 0.85, cy + r * 0.3);
+    x.bezierCurveTo(cx + r * 0.7, cy + r * 0.8, cx + r * 0.2, cy + r * 1.0, cx, cy + r * 1.25);
+    x.bezierCurveTo(cx - r * 0.2, cy + r * 1.0, cx - r * 0.7, cy + r * 0.8, cx - r * 0.85, cy + r * 0.3);
+    x.bezierCurveTo(cx - r * 0.95, cy - r * 0.1, cx - r * 0.6, cy - r * 0.9, cx, cy - r * 0.98);
+    x.fill();
+  } else if (shape === "tree") {
+    x.beginPath();
+    const tiers: [number, number][] = [
+      [-1.05, 0],
+      [-0.45, 0.55],
+      [-0.45, 0.3],
+      [0.2, 0.85],
+      [0.2, 0.55],
+      [0.95, 1.1],
+    ];
+    x.moveTo(cx, cy + r * tiers[0][0]);
+    tiers.slice(1).forEach(([ty, tw]) => x.lineTo(cx + r * tw, cy + r * ty));
+    [...tiers].reverse().slice(0, -1).forEach(([ty, tw]) => x.lineTo(cx - r * tw, cy + r * ty));
+    x.closePath();
+    x.fill();
+  } else if (shape === "crystal") {
+    x.beginPath();
+    x.moveTo(cx, cy - r * 1.0);
+    x.lineTo(cx + r * 0.62, cy - r * 0.05);
+    x.lineTo(cx, cy + r * 1.2);
+    x.lineTo(cx - r * 0.62, cy - r * 0.05);
+    x.closePath();
+    x.fill();
+    x.strokeStyle = "rgba(255,255,255,0.45)";
+    x.lineWidth = r * 0.03;
+    x.beginPath();
+    x.moveTo(cx, cy - r * 1.0);
+    x.lineTo(cx - r * 0.2, cy - r * 0.05);
+    x.lineTo(cx, cy + r * 1.2);
+    x.moveTo(cx - r * 0.62, cy - r * 0.05);
+    x.lineTo(cx + r * 0.62, cy - r * 0.05);
+    x.stroke();
   } else {
     // กล่องของขวัญพร้อมริบบิ้นและโบว์
     const s = r * 1.7;
@@ -501,8 +584,20 @@ function drawOrnament(x: CanvasRenderingContext2D, shape: OrnamentShape, color: 
     x.lineCap = "butt";
   }
 
-  // ประกายแสงสะท้อน
-  if (shape !== "gift") {
+  // กากเพชร: จุดประกายเล็ก ๆ ทั่วตัว (สุ่มแบบคงที่ วาดซ้ำได้ภาพเดิม)
+  if (finish === "glitter") {
+    const g = rng(Math.round(cx + cy));
+    for (let i = 0; i < 90; i++) {
+      const a = g() * Math.PI * 2;
+      const d = Math.sqrt(g()) * r * 0.85;
+      x.fillStyle = g() > 0.4 ? "rgba(255,255,255,0.9)" : "rgba(255,240,200,0.6)";
+      x.beginPath();
+      x.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 1 + g() * 2.2, 0, Math.PI * 2);
+      x.fill();
+    }
+  }
+  // ประกายแสงสะท้อน (ผิวด้านไม่มี)
+  if (shape !== "gift" && shape !== "snowflake" && shape !== "cane" && !matte) {
     const hl = x.createRadialGradient(cx - r * 0.38, cy - r * 0.42, 1, cx - r * 0.38, cy - r * 0.42, r * 0.34);
     hl.addColorStop(0, "rgba(255,255,255,0.85)");
     hl.addColorStop(1, "rgba(255,255,255,0)");
@@ -568,7 +663,7 @@ export async function drawShareCard(o: Ornament, roomName: string, stats: ShareS
   const compact = wishLen > (story ? 110 : 70);
   const r = story ? (compact ? 78 : 118) : compact ? 56 : 78;
   const ornY = y + (story ? (compact ? 186 : 262) : compact ? 132 : 172);
-  drawOrnament(x, o.shape, o.color, cx, ornY, r, y + (story ? 64 : 48), t.string);
+  drawOrnament(x, o.shape, ornamentHex(o), o.finish ?? "gloss", cx, ornY, r, y + (story ? 64 : 48), t.string);
 
   // ---- แผงคำอวยพร: วัดก่อนเพื่อให้สูงพอดีเนื้อหา
   const panelW = W - (story ? 160 : 150);
@@ -674,7 +769,7 @@ export async function drawShareCard(o: Ornament, roomName: string, stats: ShareS
   x.fillStyle = t.panel.sub;
   x.font = `400 ${story ? 27 : 24}px ${F.thai}`;
   const when = new Date(o.createdAt).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" });
-  x.fillText(`${SHAPE_LABEL[o.shape]}สี${COLOR_LABEL[o.color]}  ·  แขวนเมื่อ ${when}`, cx, py);
+  x.fillText(`${SHAPE_LABEL[o.shape]} · ${colorLabel(o)}${o.finish && o.finish !== "gloss" ? ` · ${FINISH_LABEL[o.finish]}` : ""}  ·  แขวนเมื่อ ${when}`, cx, py);
 
   // ---- สถานะต้น: แถบความคืบหน้า ลูกที่ยังขาด และวันถึงคริสต์มาส
   const statsY = panelY + panelH + (story ? 70 : 50);

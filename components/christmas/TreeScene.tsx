@@ -1853,7 +1853,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         }
         const pos = ornamentPosition(p.height, p.angle);
         previewMesh.position.set(pos.x, pos.y, pos.z);
-        (previewMesh.material as THREE.MeshBasicMaterial).color.setHex(ORNAMENT_HEX[p.color] ?? 0xffffff);
+        (previewMesh.material as THREE.MeshBasicMaterial).color.setHex(p.color.startsWith("#") ? parseInt(p.color.slice(1), 16) : (ORNAMENT_HEX[p.color] ?? 0xffffff));
         previewMesh.visible = true;
       },
       firework,
