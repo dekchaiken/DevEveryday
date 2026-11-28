@@ -33,7 +33,8 @@ export default function GiftIntro({ children }: { children: ReactNode }) {
     }
     const on = () => setGlobeOn(true);
     window.addEventListener("xmas-scene-ready", on);
-    const t = window.setTimeout(on, 2500);
+    // สำรองเผื่อฉากหลักสร้างไม่สำเร็จ (เดิม 2.5 วินาที เครื่องช้าจะสร้างสองฉากซ้อนกันจนกระตุก)
+    const t = window.setTimeout(on, 7000);
     return () => {
       window.removeEventListener("xmas-scene-ready", on);
       window.clearTimeout(t);

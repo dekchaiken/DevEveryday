@@ -7727,3 +7727,41 @@ html[data-intro="on"] body {
   .xsh-t i {
     width: 36px;
     height: 36px;}}
+/* คำอวยพรในแผงดูลูกบอล: ตัวอักษรล้วนแบบเขียนบนการ์ด มีเครื่องหมายคำพูดทองตัวเล็กนำหน้า
+   (เลิกใช้กล่องพื้นสีกับเส้นขอบซ้ายหนา ที่ดูเป็นแม่แบบสำเร็จรูป) */
+.xmas-focus .xmas-focus-wish,
+.xmas-focus .xmas-focus-wish:is(*) {
+  position: relative;
+  margin: 16px 0 0;
+  padding: 0 4px 0 30px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-family: var(--sans);
+  font-style: normal;
+  font-weight: 400;
+  font-size: 18px;
+  line-height: 1.65;
+  color: var(--ink);}
+.xmas-focus .xmas-focus-wish::before {
+  content: "\201C";
+  position: absolute;
+  left: 0;
+  top: -6px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 46px;
+  line-height: 1;
+  color: #c9a255;}
+@media (max-width: 759px) {
+  .xmas-focus .xmas-focus-wish,
+  .xmas-focus .xmas-focus-wish:is(*) {
+    padding: 0 2px 0 26px;
+    font-size: 16.5px;}
+  .xmas-focus .xmas-focus-wish::before {
+    font-size: 40px;}}
+/* ระหว่างหน้าลูกแก้วหิมะ: หน้าห้องที่อยู่ข้างใต้ถูกบังทั้งหมด จึงซ่อนและหยุดแอนิเมชันทุกตัว
+   (ไฟกระพริบ ตัวอักษรวิ่ง ฯลฯ) ไม่ให้แย่งการ์ดจอกับลูกแก้ว */
+html[data-intro="on"] .xmas-gift-under:not(.is-shown) {
+  visibility: hidden;}
+html[data-intro="on"] .xmas-gift-under:not(.is-shown) * {
+  animation-play-state: paused !important;}

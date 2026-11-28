@@ -1477,7 +1477,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               <SocialLinks social={focus.social} />
             </div>
           </div>
-          <blockquote className="xmas-focus-wish">“{focus.wish || "ขอให้มีความสุขในวันคริสต์มาส"}”</blockquote>
+          <blockquote className="xmas-focus-wish">{focus.wish || "ขอให้มีความสุขในวันคริสต์มาส"}</blockquote>
           <div className="xmas-focus-meta">
             <span>
               {orderOf.get(focus.id) ? `ลูกที่ ${orderOf.get(focus.id)!.toLocaleString("th-TH")} ของต้น · ` : ""}
