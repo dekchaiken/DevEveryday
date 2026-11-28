@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getConfig } from "@/lib/christmas/config";
 import { ROOMS, ROOM_CAPACITY } from "@/lib/christmas/rooms";
 import { listOrders } from "@/lib/christmas/orders";
-import { persistent, readState, roomCounts } from "@/lib/christmas/store";
+import { persistent, roomCounts, roomTotals } from "@/lib/christmas/store";
 import { GIANT_CAPACITY } from "@/lib/christmas/slots";
 import { alertsConfigured } from "@/lib/christmas/notify";
 import { paynoiConfigured } from "@/lib/christmas/paynoi";
@@ -13,20 +13,15 @@ export const dynamic = "force-dynamic";
 // ข้อมูลภาพรวมระบบคริสต์มาสสำหรับหน้า admin
 export async function GET() {
   const now = Date.now();
-  const [config, counts, orders] = await Promise.all([getConfig(), roomCounts(now), listOrders(100)]);
-  const rooms = await Promise.all(
-    ROOMS.map(async (r) => {
-      const st = await readState(r.id, now);
-      return {
-        id: r.id,
-        name: r.name,
-        online: counts[r.id] ?? 0,
-        capacity: ROOM_CAPACITY,
-        ornaments: st.ornaments.length,
-        giants: st.giants.length,
-      };
-    }),
-  );
+  const [config, counts, orders, totals] = await Promise.all([getConfig(), roomCounts(now), listOrders(100), roomTotals()]);
+  const rooms = ROOMS.map((r) => ({
+    id: r.id,
+    name: r.name,
+    online: counts[r.id] ?? 0,
+    capacity: ROOM_CAPACITY,
+    ornaments: totals[r.id]?.ornaments ?? 0,
+    giants: totals[r.id]?.giants ?? 0,
+  }));
   const paid = orders.filter((o) => o.status === "paid");
   const awaiting = orders.filter((o) => o.status === "awaiting_payment");
   const env = {

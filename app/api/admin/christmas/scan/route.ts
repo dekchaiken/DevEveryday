@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ROOMS } from "@/lib/christmas/rooms";
+import { mapLimit } from "@/lib/christmas/concurrency";
 import { getConfig } from "@/lib/christmas/config";
 import { listDecor } from "@/lib/christmas/decor";
 import { adminEvents, adminOrnaments } from "@/lib/christmas/store";
@@ -14,15 +15,17 @@ export async function GET() {
   const cfg = await getConfig();
   const extra = cfg.blockedWords;
   const flagged: { kind: string; room: string; id: string; slot?: number; text: string }[] = [];
-  for (const r of ROOMS) {
-    for (const o of await adminOrnaments(r.id)) {
+  // ตรวจทีละ 8 ห้องพร้อมกัน (เร็วขึ้นมาก และไม่ยิงฐานข้อมูลพร้อมกันเกินไป)
+  const perRoom = await mapLimit(ROOMS, 8, async (r) => ({ r, orn: await adminOrnaments(r.id), dec: await listDecor(r.id), evt: await adminEvents(r.id) }));
+  for (const { r, orn, dec, evt } of perRoom) {
+    for (const o of orn) {
       const text = `${o.name} ${o.wish}`;
       if (hasBlocked(text, extra)) flagged.push({ kind: "ornament", room: r.id, id: o.id, text });
     }
-    for (const d of await listDecor(r.id)) {
+    for (const d of dec) {
       if (hasBlocked(d.name, extra)) flagged.push({ kind: "decor", room: r.id, id: d.id, slot: d.slot, text: d.name });
     }
-    for (const e of await adminEvents(r.id)) {
+    for (const e of evt) {
       const text = `${e.by} ${e.text}`;
       if (hasBlocked(text, extra)) flagged.push({ kind: "event", room: r.id, id: e.id, text });
     }

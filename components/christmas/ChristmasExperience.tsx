@@ -386,6 +386,42 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       window.removeEventListener("resize", apply);
     };
   }, []);
+  // กด Esc ปิดหน้าต่างบนสุดเสมอ โดยกดปุ่มปิดของหน้าต่างนั้นเอง (หรือฉากหลัง) จึงใช้ขั้นตอนปิดเดิมของแต่ละหน้าต่าง
+  // หน้าต่างที่ดัก Esc เองอยู่แล้ว (Exclusive สนับสนุน โซนคำอวยพร) ปล่อยให้จัดการเอง
+  const escSkipRef = useRef(false);
+  escSkipRef.current = !!zoneReveal || zoneList || supportOpen || exclusiveOpen;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || escSkipRef.current) return;
+      // กำลังพิมพ์อยู่: Esc แค่ออกจากช่องพิมพ์ ไม่ปิดหน้าต่างจนงานที่ทำหาย
+      const a = document.activeElement as HTMLElement | null;
+      if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable)) {
+        a.blur();
+        return;
+      }
+      const shown = [...document.querySelectorAll<HTMLElement>('[role="dialog"], .xmas-feed.is-open, .xmas-rank-panel.is-open')].filter((d) => d.getClientRects().length > 0);
+      const top = shown[shown.length - 1];
+      if (!top) {
+        // ไม่มีหน้าต่างเปิดอยู่ แต่กล้องไปดูโซน บ้าน หรือลูกบอลอยู่: Esc = กลับมุมเดิม
+        const home = [...document.querySelectorAll<HTMLElement>("[data-esc-home]")].find((b) => b.getClientRects().length > 0);
+        if (home) {
+          e.preventDefault();
+          home.click();
+        }
+        return;
+      }
+      const close = top.querySelector<HTMLElement>(
+        'button[aria-label^="ปิด"], .xmas-form-close, .xmas-giant-close, .xmas-rank-close, .xz-close, .xg-link, [data-esc-home]',
+      );
+      const back = top.parentElement?.getAttribute("role") === "presentation" ? top.parentElement : null;
+      const target = close ?? back;
+      if (!target) return;
+      e.preventDefault();
+      target.click();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const [celebrateOpen, setCelebrateOpen] = useState(false); // หน้าต่างฉลองต้นครบ 999 คำอวยพร
   const [celebrateMsg, setCelebrateMsg] = useState("");
   useEffect(() => {
@@ -1013,7 +1049,8 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             {loadError ? "กำลังเชื่อมต่อใหม่…" : null}
             {online && (
               <span className="xmas-online">
-                {online.count}/{online.capacity} คน
+                {online.count}/{online.capacity}
+                <span className="xmas-online-unit"> คน</span>
               </span>
             )}
           </div>
@@ -1397,7 +1434,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           </button>
           <div className="xmas-focus-foot">
             <small>แขวนเมื่อ {new Date(focus.createdAt).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" })}</small>
-            <button type="button" className="xmas-chip-btn" onClick={() => setFocus(null)}>
+            <button type="button" className="xmas-chip-btn" data-esc-home onClick={() => setFocus(null)}>
               กลับมุมมองเดิม
             </button>
           </div>
@@ -1532,6 +1569,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           <button
             type="button"
             className="xz-hud-btn is-ghost"
+            data-esc-home
             onClick={() => {
               setZoneList(false);
               setZoneOpen(false);
@@ -1601,7 +1639,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       )}
       {!zoneOpen && away && (
         <div className="xz-hud" role="toolbar" aria-label="กลับมุมเดิม">
-          <button type="button" className="xz-hud-btn is-ghost" onClick={() => treeRef.current?.returnView()}>
+          <button type="button" className="xz-hud-btn is-ghost" data-esc-home onClick={() => treeRef.current?.returnView()}>
             กลับมุมเดิม
           </button>
         </div>

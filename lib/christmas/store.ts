@@ -165,6 +165,23 @@ export async function roomCounts(now: number): Promise<Record<string, number>> {
   return out;
 }
 
+// จำนวนลูกบอลและบ้านหิมะของทุกห้อง (หน้าแอดมิน) อ่านในการเรียกฐานข้อมูลครั้งเดียว
+export async function roomTotals(): Promise<Record<string, { ornaments: number; giants: number }>> {
+  const out: Record<string, { ornaments: number; giants: number }> = {};
+  if (!persistent()) {
+    for (const r of ROOMS) out[r.id] = { ornaments: memRoom(r.id).ornaments.length, giants: (await publicGiants(r.id)).length };
+    return out;
+  }
+  const cmds: (string | number)[][] = [];
+  for (const r of ROOMS) {
+    cmds.push(["LLEN", K.orn(r.id)]);
+    cmds.push(["HLEN", `xmas:${r.id}:giants`]);
+  }
+  const res = await pipeline<number>(cmds);
+  ROOMS.forEach((r, i) => (out[r.id] = { ornaments: Math.min(MAX_ORNAMENTS, Number(res[i * 2]) || 0), giants: Number(res[i * 2 + 1]) || 0 }));
+  return out;
+}
+
 // ---------- จำกัดความถี่ต่อ IP (นับเป็นนาที) ----------
 export async function rateOk(ip: string, action: string, limit: number, now: number): Promise<boolean> {
   const bucket = Math.floor(now / 60000);

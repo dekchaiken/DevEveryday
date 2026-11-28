@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { GUIDE_STEPS } from "./guideSteps";
+import { GUIDE_STEPS, type GuideStep } from "./guideSteps";
 import "./wishcards.css";
 
 type Box = { top: number; bottom: number; left: number; right: number };
@@ -37,7 +37,9 @@ function hiddenByCss(el: Element): boolean {
 export function GuideSpotlight({ active, onDone }: { active: boolean; onDone: () => void }) {
   const [i, setI] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
-  const steps = GUIDE_STEPS;
+  // เลือกเฉพาะขั้นที่มีส่วนนั้นอยู่บนหน้าจอตอนเปิดคู่มือ (เช่น กล่องจดหมายมีเฉพาะคนที่เคยสั่งซื้อ)
+  // ตัวเลขขั้นและปุ่ม "เสร็จ" จึงตรงกับที่ผู้ใช้เห็นจริง ส่วนต้นไม้แสดงผลช้ากว่าจึงเก็บไว้เสมอ
+  const [steps, setSteps] = useState<GuideStep[]>(GUIDE_STEPS);
   const last = steps.length - 1;
 
   // ให้ทุกฟังก์ชันที่ใช้ในตัวฟังเหตุการณ์อ่านค่าล่าสุดเสมอ โดยไม่ต้องผูกใหม่ทุกครั้ง
@@ -56,7 +58,16 @@ export function GuideSpotlight({ active, onDone }: { active: boolean; onDone: ()
   // เริ่มจากขั้นแรกทุกครั้งที่เปิดคู่มือ
   const wasActive = useRef(false);
   useEffect(() => {
-    if (active && !wasActive.current) setI(0);
+    if (active && !wasActive.current) {
+      setSteps(
+        GUIDE_STEPS.filter((st, n) => {
+          if (n === 0) return true;
+          const el = document.querySelector(st.target) as HTMLElement | null;
+          return !!el && !hiddenByCss(el);
+        }),
+      );
+      setI(0);
+    }
     wasActive.current = active;
   }, [active]);
 
