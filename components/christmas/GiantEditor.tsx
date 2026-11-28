@@ -33,6 +33,7 @@ import {
 } from "@/lib/christmas/giant";
 import { CELL, LAND_R, TREE_CORE_R } from "@/lib/christmas/grid";
 import { DECOR_SPOTS, GIANT_POSITIONS, ZONE, ZONE_GATE } from "@/lib/christmas/slots";
+import { AVENUE_ANGLES, AVENUE_FROM, AVENUE_HALF, AVENUE_TO, PLAZA_FEATURES } from "@/lib/christmas/layout";
 import { DioramaViewer } from "./DioramaViewer";
 
 const COLOR_LABEL: Record<string, string> = {
@@ -79,6 +80,21 @@ function SpotMap({ taken, held, value, onPick }: { taken: Set<number>; held: Set
       g.beginPath();
       g.arc(...toPx(d.x, d.z), Math.max(d.r * scale, 1.5), 0, Math.PI * 2);
       g.fillStyle = d.kind === "grove" ? "rgba(21,83,45,0.35)" : "rgba(180,140,60,0.55)";
+      g.fill();
+    }
+    // ลานเทศกาลและถนนไฟ (สงวนไว้ ตั้งบ้านทับไม่ได้)
+    g.strokeStyle = "rgba(184,144,74,0.55)";
+    g.lineWidth = AVENUE_HALF * 2 * scale;
+    for (const an of AVENUE_ANGLES) {
+      g.beginPath();
+      g.moveTo(...toPx(Math.cos(an) * AVENUE_FROM, Math.sin(an) * AVENUE_FROM));
+      g.lineTo(...toPx(Math.cos(an) * AVENUE_TO, Math.sin(an) * AVENUE_TO));
+      g.stroke();
+    }
+    for (const f of PLAZA_FEATURES) {
+      g.beginPath();
+      g.arc(...toPx(f.x, f.z), f.r * scale, 0, Math.PI * 2);
+      g.fillStyle = "rgba(192,57,43,0.28)";
       g.fill();
     }
     g.fillStyle = "rgba(20,70,50,0.7)";

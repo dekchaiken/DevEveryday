@@ -102,7 +102,39 @@ function inDecor(x: number, z: number, pad = 0) {
   return DECOR_SPOTS.some((d) => Math.hypot(x - d.x, z - d.z) < d.r + pad);
 }
 
-type Gen = { zone: Zone; pathHalf: number; coreR: number; decor?: boolean };
+// ---------- ลานเทศกาล (รุ่นที่ 5): ถนนไฟสี่สาย และจุดเด่นตามมุมต่าง ๆ ของลาน ----------
+// ถนนไฟออกจากลานต้นไม้ไปถึงทางรถไฟ อยู่กึ่งกลางระหว่างกลุ่มป่าสน (ไม่ชนกัน)
+export const AVENUE_ANGLES = [19.25, 86.75, 176.75, -48.25].map(deg);
+export const AVENUE_FROM = 15.5;
+export const AVENUE_TO = 54.5;
+export const AVENUE_HALF = 1.4;
+export type PlazaFeature = { kind: "ferris" | "carousel" | "rink" | "market" | "gifts" | "globe" | "stable" | "garden"; x: number; z: number; r: number; a: number };
+export const PLAZA_FEATURES: PlazaFeature[] = (
+  [
+    ["ferris", 53, 35, 5.6],
+    ["globe", 38, 20, 3],
+    ["carousel", 122, 30, 4.6],
+    ["gifts", 140, 18.5, 3],
+    ["stable", 150, 41, 3.8],
+    ["market", 193, 38, 4.8],
+    ["rink", 293, 33, 5.8],
+    ["garden", 343, 37, 5],
+  ] as [PlazaFeature["kind"], number, number, number][]
+).map(([kind, a, rad, r]) => ({ kind, x: Math.cos(deg(a)) * rad, z: Math.sin(deg(a)) * rad, r, a: deg(a) }));
+export function avenueDist(x: number, z: number): number {
+  let best = Infinity;
+  for (const a of AVENUE_ANGLES) {
+    const t = x * Math.cos(a) + z * Math.sin(a);
+    if (t < AVENUE_FROM - 0.5 || t > AVENUE_TO + 0.5) continue;
+    best = Math.min(best, Math.abs(-x * Math.sin(a) + z * Math.cos(a)));
+  }
+  return best;
+}
+function inFeatures(x: number, z: number) {
+  return avenueDist(x, z) < AVENUE_HALF || PLAZA_FEATURES.some((f) => Math.hypot(x - f.x, z - f.z) < f.r);
+}
+
+type Gen = { zone: Zone; pathHalf: number; coreR: number; decor?: boolean; features?: boolean };
 function rulesFor(gen: Gen, extraReserved?: (c: Cell) => boolean): Rules {
   return {
     road: (c) => cornersOf(c).some(([x, z]) => inPathOf(gen.zone, x, z, gen.pathHalf)), // ทางเดินไปโซนอวยพรวางทับไม่ได้
@@ -110,6 +142,7 @@ function rulesFor(gen: Gen, extraReserved?: (c: Cell) => boolean): Rules {
     reserved: (c) =>
       cornersOf(c).some(([x, z]) => inZoneOf(gen.zone, x, z)) ||
       (gen.decor ? cornersOf(c).some(([x, z]) => inDecor(x, z)) || inDecor((c.x + 0.5) * CELL, (c.z + 0.5) * CELL) : false) ||
+      (gen.features ? cornersOf(c).some(([x, z]) => inFeatures(x, z)) || inFeatures((c.x + 0.5) * CELL, (c.z + 0.5) * CELL) : false) ||
       (extraReserved ? extraReserved(c) : false),
     occupied: () => false,
     coreR: gen.coreR,
@@ -167,6 +200,8 @@ const GENS: Gen[] = [
   { zone: ZONE_V2, pathHalf: PATH_HALF_OLD, coreR: LEGACY_TREE_CORE_R },
   { zone: ZONE_V3, pathHalf: PATH_HALF, coreR: TREE_CORE_R },
   { zone: ZONE, pathHalf: PATH_HALF, coreR: TREE_CORE_R, decor: true },
+  // รุ่นที่ 5: ลานเทศกาล (ถนนไฟและจุดเด่น) ไม่มีพื้นที่ใหม่ ช่องที่ทับของใหม่ถูกปิด ตุ๊กตาที่เคยวางไว้แสดงที่ช่องว่างใกล้สุด
+  { zone: ZONE, pathHalf: PATH_HALF, coreR: TREE_CORE_R, decor: true, features: true },
 ];
 const GIANT_CELLS_LIST: Cell[] = [];
 const DOLL_LIST: Cell[] = [];
