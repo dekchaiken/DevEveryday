@@ -1052,18 +1052,6 @@
   line-height: 1.55;
   color: var(--ink);
   text-wrap: pretty;}
-.xmas-focus-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);}
-.xmas-focus-foot small {
-  font-size: 12.5px;
-  color: var(--ink-2);}
 
 /* ---------- หน้าต่างซ้อน (modal) และฟอร์ม ---------- */
 .xmas-modal-back {
@@ -3500,23 +3488,6 @@ a.xmas-social-chip:hover {
   text-align: center;}
 
 /* ---------- การ์ดแชร์ ---------- */
-.xmas-share-card {
-  display: grid;
-  gap: 12px;
-  max-height: 92vh;
-  overflow: auto;
-  text-align: center;}
-.xmas-share-img {
-  width: 100%;
-  max-height: 58vh;
-  object-fit: contain;
-  border-radius: 16px;
-  justify-self: center;}
-.xmas-share-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;}
 .xmas-build-note {
   margin: 0;
   font-size: 12.5px;
@@ -7167,3 +7138,592 @@ html[data-intro="on"] body {
     max-height: 92dvh;
     border-radius: 28px 28px 0 0;
     padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));}}
+
+/* ==========================================================================
+   แผงดูลูกบอลที่แตะ (ดีไซน์ใหม่): ลูกบอลจริงตามสี ป้าย "ของคุณ" และปุ่มเรียงกันเป็นแถว
+   ========================================================================== */
+.xmas-focus {
+  padding: 22px 22px 18px;}
+.xmas-focus.is-mine {
+  box-shadow: 0 30px 60px -24px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(184, 144, 74, 0.35), 0 0 0 2px rgba(217, 169, 58, 0.55);}
+.xmas-focus-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding-right: 30px;}
+.xmas-focus-orb {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #fff 0 5%, var(--orb) 36%, color-mix(in srgb, var(--orb) 42%, #1a0f08) 100%);
+  box-shadow: 0 10px 18px -8px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.25);}
+.xmas-focus-orb::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -7px;
+  width: 14px;
+  height: 8px;
+  border-radius: 3px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, #8a6a2a, #f3d68a, #8a6a2a);}
+.xmas-focus-orb.is-star {
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 92%, 50% 71%, 21% 92%, 32% 57%, 2% 35%, 39% 35%);
+  border-radius: 0;}
+.xmas-focus-orb.is-star::before {
+  display: none;}
+.xmas-focus-orb.is-bell {
+  border-radius: 46% 46% 14% 14% / 60% 60% 16% 16%;}
+.xmas-focus-orb.is-gift {
+  border-radius: 9px;
+  background:
+    linear-gradient(90deg, transparent 42%, rgba(255, 240, 205, 0.95) 42% 58%, transparent 58%),
+    linear-gradient(0deg, transparent 42%, rgba(255, 240, 205, 0.95) 42% 58%, transparent 58%),
+    radial-gradient(circle at 32% 30%, #fff 0 4%, var(--orb) 36%, color-mix(in srgb, var(--orb) 42%, #1a0f08) 100%);}
+.xmas-focus-who {
+  min-width: 0;}
+.xmas-focus-who > b {
+  display: block;
+  margin: 4px 0 2px;
+  font-family: var(--serif);
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1.15;
+  overflow-wrap: anywhere;}
+.xmas-focus-tag {
+  flex-wrap: wrap;}
+.xmas-focus-mine {
+  font-style: normal;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: #2a1d10;
+  background: linear-gradient(180deg, #f9dc8a, #d9a93a);}
+.xmas-focus .xmas-focus-wish {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(184, 144, 74, 0.09);
+  border-left: 3px solid rgba(184, 144, 74, 0.7);
+  font-size: 18px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;}
+.xmas-focus-meta {
+  margin: 10px 2px 0;
+  font-size: 12.5px;
+  color: var(--ink-2);}
+.xmas-focus-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);}
+.xmas-focus-actions .xmas-like-wish {
+  margin: 0;
+  height: 38px;}
+.xmas-focus-share,
+.xmas-focus-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;}
+.xmas-focus-share {
+  border: 0;
+  color: #fff;
+  background: linear-gradient(180deg, #b8293e, #8e1c2d);
+  box-shadow: 0 10px 20px -12px rgba(142, 28, 45, 0.9);}
+.xmas-focus-share:hover {
+  filter: brightness(1.08);}
+.xmas-focus-share:active,
+.xmas-focus-back:active {
+  transform: scale(0.97);}
+.xmas-focus-back {
+  margin-left: auto;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 500;}
+.xmas-focus-next {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px;
+  border: 1px dashed rgba(184, 144, 74, 0.6);
+  border-radius: 12px;
+  background: rgba(249, 220, 138, 0.14);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;}
+@media (max-width: 759px) {
+  .xmas-focus {
+    padding: 18px 16px 14px;}
+  .xmas-focus-orb {
+    width: 40px;
+    height: 40px;}
+  .xmas-focus-who > b {
+    font-size: 22px;}
+  .xmas-focus .xmas-focus-wish {
+    font-size: 16px;
+    padding: 12px 14px;}
+  .xmas-focus-share,
+  .xmas-focus-back,
+  .xmas-focus-actions .xmas-like-wish {
+    height: 36px;
+    padding: 0 13px;
+    font-size: 13px;}}
+
+/* ---------- ป้าย "ของคุณ" เหนือลูกบอลของเราบนต้น และปุ่มลูกบอลของฉัน ---------- */
+.xmo-pins {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;}
+.xmo-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  translate: -50% calc(-100% - 12px);
+  will-change: transform;
+  pointer-events: auto;
+  transition: opacity 0.25s ease;}
+.xmo-pin[data-on="0"] {
+  opacity: 0;
+  pointer-events: none;}
+.xmo-pin-tag {
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #2a1d10;
+  background: linear-gradient(180deg, #fbe3a0, #d9a93a);
+  box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.6), 0 0 0 2px rgba(255, 250, 235, 0.65);
+  animation: xmo-bob 2.2s ease-in-out infinite;}
+.xmo-pin-stem {
+  width: 2px;
+  height: 12px;
+  background: linear-gradient(180deg, #fbe3a0, rgba(251, 227, 160, 0));}
+@keyframes xmo-bob {
+  0%, 100% { transform: translateY(0);}
+  50% { transform: translateY(-4px);}}
+.xmo-find {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(242, 217, 140, 0.55);
+  background: rgba(16, 30, 22, 0.62);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #fbf3dc;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: border-color 0.2s ease, transform 0.15s ease;}
+.xmo-find:hover {
+  border-color: rgba(242, 217, 140, 0.95);}
+.xmo-find:active {
+  transform: scale(0.97);}
+.xmo-find b {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: #2a1d10;
+  background: #f9dc8a;}
+.xmo-find-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #f5c542;
+  animation: xmo-ping 2s ease-out infinite;}
+@keyframes xmo-ping {
+  0% { box-shadow: 0 0 0 0 rgba(245, 197, 66, 0.7);}
+  100% { box-shadow: 0 0 0 10px rgba(245, 197, 66, 0);}}
+@media (prefers-reduced-motion: reduce) {
+  .xmo-pin-tag,
+  .xmo-find-dot {
+    animation: none;}}
+
+/* ==========================================================================
+   หน้าต่างแชร์การ์ด: พรีวิวการ์ดจริง เลือกธีม ขนาด และช่องทางแชร์
+   ========================================================================== */
+.xsh-back {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(6, 14, 10, 0.62);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  animation: xsh-fade 0.25s ease both;}
+@keyframes xsh-fade {
+  from { opacity: 0;}}
+.xsh {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 360px);
+  align-items: center;
+  gap: 30px;
+  max-width: 100%;
+  max-height: 94dvh;
+  padding: 28px 30px;
+  border-radius: 28px;
+  color: #1d2b22;
+  background: linear-gradient(180deg, #fbf7ec, #f1eadb);
+  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(184, 144, 74, 0.35);
+  animation: xsh-rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;}
+@keyframes xsh-rise {
+  from { opacity: 0; transform: translateY(16px) scale(0.98);}}
+.xsh-x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(29, 43, 34, 0.07);
+  color: #1d2b22;
+  cursor: pointer;}
+.xsh-x:hover {
+  background: rgba(29, 43, 34, 0.13);}
+.xsh-stage {
+  display: grid;
+  place-items: center;}
+.xsh-frame {
+  position: relative;
+  height: min(80dvh, 720px);
+  aspect-ratio: 9 / 16;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #0c3022;
+  box-shadow: 0 30px 60px -28px rgba(0, 0, 0, 0.7);
+  transition: aspect-ratio 0.3s ease;}
+.xsh-stage.is-post .xsh-frame {
+  height: min(62dvh, 540px);
+  aspect-ratio: 4 / 5;}
+.xsh-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 0.2s ease;}
+.xsh-frame img.is-busy {
+  opacity: 0.45;}
+.xsh-spin {
+  position: absolute;
+  inset: 0;
+  width: 34px;
+  height: 34px;
+  margin: auto;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
+  animation: xsh-spin 0.8s linear infinite;}
+@keyframes xsh-spin {
+  to { transform: rotate(360deg);}}
+.xsh-side {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  max-height: calc(94dvh - 56px);
+  overflow: auto;
+  padding: 2px;}
+.xsh-kicker {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #a57a2c;}
+.xsh h2 {
+  margin: 0 0 6px;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-wrap: balance;}
+.xsh-label {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #6f6a5a;}
+.xsh-themes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;}
+.xsh-theme {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1.5px solid rgba(29, 43, 34, 0.12);
+  border-radius: 14px;
+  background: #fffdf8;
+  color: #1d2b22;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;}
+.xsh-theme i {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);}
+.xsh-theme.is-on {
+  border-color: #c9a255;
+  box-shadow: 0 0 0 3px rgba(201, 162, 85, 0.22);}
+.xsh-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(29, 43, 34, 0.07);}
+.xsh-seg button {
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #4a5a50;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;}
+.xsh-seg button.is-on {
+  background: #fff;
+  color: #1d2b22;
+  box-shadow: 0 4px 12px -6px rgba(0, 0, 0, 0.35);}
+.xsh-targets {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;}
+.xsh-t {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 2px 8px;
+  border: 1px solid rgba(29, 43, 34, 0.1);
+  border-radius: 14px;
+  background: #fffdf8;
+  color: #1d2b22;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;}
+.xsh-t:hover:not(:disabled) {
+  border-color: rgba(201, 162, 85, 0.8);}
+.xsh-t:active:not(:disabled) {
+  transform: scale(0.96);}
+.xsh-t:disabled {
+  opacity: 0.5;
+  cursor: default;}
+.xsh-t i {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: #fff;
+  background: #1d2b22;}
+.xsh-t.is-ig i {
+  background: radial-gradient(circle at 30% 110%, #fdcb52 0 18%, #fd5949 42%, #d6249f 64%, #285aeb 100%);}
+.xsh-t.is-fb i {
+  background: #1877f2;}
+.xsh-t.is-line i {
+  background: #06c755;}
+.xsh-msg {
+  min-height: 2.6em;
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #6f6a5a;}
+.xsh-msg.is-ok {
+  color: #2f6b4c;}
+.xsh-msg.is-err {
+  color: #b3283c;}
+@media (max-width: 759px) {
+  .xsh-back {
+    padding: 0;
+    place-items: end stretch;}
+  .xsh {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 12px;
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow-y: auto;
+    border-radius: 0;
+    padding: 14px max(14px, env(safe-area-inset-left, 0px)) calc(16px + env(safe-area-inset-bottom, 0px));}
+  .xsh-frame {
+    height: min(52dvh, 480px);
+    border-radius: 16px;}
+  .xsh-stage.is-post .xsh-frame {
+    height: min(44dvh, 420px);}
+  .xsh-side {
+    max-height: none;
+    overflow: visible;}
+  .xsh h2 {
+    font-size: 21px;}
+  .xsh-x {
+    top: 10px;
+    right: 10px;
+    background: rgba(255, 255, 255, 0.85);}
+  .xsh-t i {
+    width: 36px;
+    height: 36px;}
+  .xsh-t {
+    font-size: 11px;}}
+@media (prefers-reduced-motion: reduce) {
+  .xsh,
+  .xsh-back {
+    animation: none;}}
+/* จอคอมที่เตี้ย (เช่น โน้ตบุ๊ก 1366×768, 1440×800): ย่อพรีวิวลูกบอลในแผงแขวน ให้ช่องเลือกสี รูปทรง ข้อความ
+   มีที่พอ (เดิมพรีวิวกินพื้นที่จนเห็นปุ่มสีแค่ไม่กี่พิกเซล) */
+@media (min-width: 760px) and (max-height: 860px) {
+  .xmas-wish .xmas-build-top {
+    padding: 16px 18px 0;}
+  .xmas-wish .xmas-build-top::before {
+    font-size: 22px;}
+  .xmas-wish .xmas-build-preview {
+    height: 96px;
+    margin-top: 10px;
+    border-radius: 18px;}
+  .xmas-wish .xmas-build-slot {
+    margin-top: 8px;
+    padding: 6px 10px;}
+  .xmas-wish .xmas-part-tabs {
+    margin-top: 10px;}
+  .xmas-wish .xmas-part-body {
+    padding: 12px 14px 12px;}}
+.xmas-focus-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;}
+.xmas-focus-meta .xmas-focus-back {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;}
+.xmas-focus-actions .xmas-focus-share {
+  flex: 1 1 auto;
+  justify-content: center;}
+/* มือถือ: ธีมเรียงแถวเดียว และปุ่มแชร์ติดขอบล่างเสมอ ไม่ต้องเลื่อนหา */
+@media (max-width: 759px) {
+  .xsh {
+    padding-bottom: 0;}
+  .xsh-frame {
+    height: min(42dvh, 420px);}
+  .xsh-stage.is-post .xsh-frame {
+    height: min(36dvh, 360px);}
+  .xsh-kicker {
+    display: none;}
+  .xsh h2 {
+    margin: 0;
+    font-size: 19px;}
+  .xsh-side {
+    gap: 8px;}
+  .xsh-label {
+    margin-top: 2px;}
+  .xsh-themes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;}
+  .xsh-theme {
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 2px 6px;
+    font-size: 11px;
+    text-align: center;}
+  .xsh-theme i {
+    width: 34px;
+    height: 24px;
+    border-radius: 7px;}
+  .xsh-seg button {
+    height: 32px;
+    font-size: 13px;}
+  .xsh-label:nth-last-of-type(1) {
+    display: none;}
+  .xsh-targets {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 4px -14px 0;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(180deg, rgba(241, 234, 219, 0.9), #f1eadb 30%);
+    border-top: 1px solid rgba(29, 43, 34, 0.08);}
+  .xsh-msg {
+    min-height: 0;
+    margin: 0;}}
+/* กรอบพรีวิวกำหนดจากความกว้าง (คงสัดส่วนจริงเสมอ ไม่ถูกครอปซ้ายขวาบนจอแคบอย่างแท็บเล็ต) */
+.xsh-frame,
+.xsh-stage.is-post .xsh-frame {
+  height: auto;}
+.xsh-frame {
+  width: min(calc(80dvh * 9 / 16), 405px, 44vw);}
+.xsh-stage.is-post .xsh-frame {
+  width: min(calc(62dvh * 4 / 5), 440px, 44vw);}
+.xsh-frame img {
+  object-fit: contain;}
+@media (max-width: 759px) {
+  .xsh-frame {
+    width: min(calc(42dvh * 9 / 16), 100%);}
+  .xsh-stage.is-post .xsh-frame {
+    width: min(calc(36dvh * 4 / 5), 100%);}}
+.xsh-t {
+  min-width: 0;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;}
+.xsh-side {
+  overflow-x: hidden;}
+@media (min-width: 760px) and (max-width: 1099px) {
+  .xsh {
+    gap: 22px;
+    padding: 24px 22px;}
+  .xsh-t {
+    font-size: 11px;}
+  .xsh-t i {
+    width: 36px;
+    height: 36px;}}

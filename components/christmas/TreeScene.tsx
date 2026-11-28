@@ -49,6 +49,8 @@ export type TreeSceneHandle = {
   project: (x: number, y: number, z: number) => { x: number; y: number; visible: boolean }; // พิกัดจอของจุดในโลก (ใช้วางคำอธิบายข้างโมเดล)
   zoneSlots: (only?: Set<string>) => { id: string; x: number; y: number; visible: boolean; angle: number }[]; // จุดของการ์ดในโซนบนจอ (ใช้วางป้ายชี้) ระบุชุด id เพื่อคำนวณเฉพาะใบที่ต้องการ
   focusZoneCard: (id: string) => void; // กล้องบินไปหาการ์ดใบนั้น
+  // จุดของลูกบอลบนจอ (ใช้วางป้าย "ของคุณ") front = อยู่ด้านที่หันหาตัวกล้อง ไม่ถูกต้นบัง
+  ornamentPins: (ids: string[]) => { id: string; x: number; y: number; onScreen: boolean; front: boolean }[];
   flyToZone: () => void; // เดินผ่านอุโมงค์ไฟเข้าหมู่บ้านคำอวยพร แล้วหยุดหน้ากำแพงแรกที่มีการ์ด
   zoneStep: (delta: number) => void; // เลื่อนไปกำแพงถัดไป/ก่อนหน้า (เฉพาะกำแพงที่มีการ์ด)
   returnView: () => void; // กลับไปมุมกล้องเดิมก่อนไปดูตุ๊กตาหรือโซน
@@ -1910,6 +1912,25 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
             angle = (Math.atan2(dy, dx) * 180) / Math.PI;
           }
           out.push({ id, x: sx, y: sy, visible, angle });
+        }
+        return out;
+      },
+      ornamentPins: (ids: string[]) => {
+        const w = renderer.domElement.clientWidth;
+        const h = renderer.domElement.clientHeight;
+        const out: { id: string; x: number; y: number; onScreen: boolean; front: boolean }[] = [];
+        const toCam = new THREE.Vector3();
+        for (const id of ids) {
+          const o = ornLayer.get(id);
+          const p = ornLayer.worldPosition(id);
+          if (!o || !p) continue;
+          const n = surfaceNormal(o.angle);
+          toCam.copy(camera.position).sub(p);
+          const front = toCam.x * n.x + toCam.z * n.z > 0;
+          const v = p.clone().project(camera);
+          const x = ((v.x + 1) / 2) * w;
+          const y = ((1 - v.y) / 2) * h;
+          out.push({ id, x, y, front, onScreen: v.z < 1 && x > 8 && x < w - 8 && y > 8 && y < h - 8 });
         }
         return out;
       },

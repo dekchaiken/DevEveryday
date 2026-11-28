@@ -32,6 +32,8 @@ import { CardStudio } from "./CardStudio";
 import { CardReveal, WishZone } from "./WishZone";
 import { GuideSpotlight } from "./GuideSpotlight";
 import { myCardIds, rememberMyCard } from "./myCards";
+import { myOrnamentIds, rememberMyOrnament } from "./myOrnaments";
+import { MyOrnamentPins } from "./MyOrnamentPins";
 import { OrnamentPreview } from "./OrnamentPreview";
 import { CARDS_PER_PERSON } from "@/lib/christmas/cardSpec";
 // ตำแหน่งบนฉาก (ตุ๊กตาในช่องที่ถูกปิดหลังเปลี่ยนผังจะแสดงที่ช่องใกล้สุด) ใช้วางป้ายคำอธิบายให้ตรงตัว
@@ -160,8 +162,11 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const [mineIds, setMineIds] = useState<Set<string>>(() => new Set()); // การ์ดที่เครื่องนี้ส่ง
   const [zoneStop, setZoneStop] = useState<{ index: number; total: number } | null>(null); // กำแพงที่กำลังชมในหมู่บ้าน
   const [zonePins, setZonePins] = useState<{ id: string; x: number; y: number; visible: boolean; angle: number }[]>([]);
+  const [myOrns, setMyOrns] = useState<Set<string>>(() => new Set()); // ลูกบอลที่เครื่องนี้แขวน
+  const [myOrnIdx, setMyOrnIdx] = useState(0); // กด "ลูกบอลของฉัน" ซ้ำ = ไปลูกถัดไป
   useEffect(() => {
     setMineIds(myCardIds());
+    setMyOrns(myOrnamentIds());
   }, []);
   const [zoneBusy, setZoneBusy] = useState(false);
   const [studioEnter, setStudioEnter] = useState(false); // เล่นแอนิเมชันเข้าโต๊ะ
@@ -400,7 +405,9 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
         return;
       }
       const shown = [...document.querySelectorAll<HTMLElement>('[role="dialog"], .xmas-feed.is-open, .xmas-rank-panel.is-open')].filter((d) => d.getClientRects().length > 0);
-      const top = shown[shown.length - 1];
+      // หน้าต่างแบบ modal (บังทั้งจอ) อยู่บนสุดเสมอ ไม่ว่าจะอยู่ตรงไหนในหน้า จึงปิดก่อนแผงทั่วไป
+      const modals = shown.filter((d) => d.getAttribute("aria-modal") === "true");
+      const top = modals.length ? modals[modals.length - 1] : shown[shown.length - 1];
       if (!top) {
         // ไม่มีหน้าต่างเปิดอยู่ แต่กล้องไปดูโซน บ้าน หรือลูกบอลอยู่: Esc = กลับมุมเดิม
         const home = [...document.querySelectorAll<HTMLElement>("[data-esc-home]")].find((b) => b.getClientRects().length > 0);
@@ -600,6 +607,23 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   // ---------- จำนวนคำอวยพรบนต้น (0–999) ออร่าบนต้นไต่ขึ้นตามเปอร์เซ็นต์นี้ ----------
   const hung = Math.min(ornaments.length, TREE_CAPACITY);
   const hungPct = Math.floor((hung / TREE_CAPACITY) * 100);
+  // ลูกบอลของเราในห้องนี้ (ใหม่สุดก่อน) และลำดับที่ของแต่ละลูกบนต้น (ลูกแรกที่แขวน = 1)
+  const myInRoom = useMemo(() => ornaments.filter((o) => myOrns.has(o.id)), [ornaments, myOrns]);
+  const orderOf = useMemo(() => {
+    const m = new Map<string, number>();
+    [...ornaments].sort((a, b) => a.createdAt - b.createdAt).forEach((o, i) => m.set(o.id, i + 1));
+    return m;
+  }, [ornaments]);
+  const focusMine = !!focus && myOrns.has(focus.id);
+  function openMyOrnament(id?: string) {
+    const list = myInRoom;
+    if (list.length === 0) return;
+    const target = id ? list.find((o) => o.id === id) : list[myOrnIdx % list.length];
+    if (!target) return;
+    if (!id) setMyOrnIdx((i) => i + 1);
+    setMissionOpen(false);
+    setFocus(target);
+  }
   missionBusy.current = guideOn || !giftDone || !profile || studioOpen || chooseOpen || sheetOpen || zoneOpen || inviteOpen || decorOpen || exclusiveOpen || supportOpen || profileEdit || feedOpen || rankOpen || !!focus || !!shareOf || !!sharedCard || pickMode || giantPick !== null || doorGo || celebrateOpen;
   // ต้นครบ 999 คำอวยพร: ฉลองทั้งห้อง (แต่ละเครื่องเห็นครั้งเดียว) พร้อมข้อความจากแอดมิน
   useEffect(() => {
@@ -674,6 +698,8 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       const data = (await res.json()) as { error?: string; ornament?: Ornament };
       if (!res.ok || !data.ornament) throw new Error(data.error ?? "แขวนไม่สำเร็จ");
       setLocal((l) => [data.ornament!, ...l].slice(0, 20));
+      rememberMyOrnament(data.ornament.id);
+      setMyOrns(myOrnamentIds());
       notify("ok", "แขวนคำอวยพรของคุณบนต้นแล้ว");
       const nextUsed = [...usedShapes, form.shape];
       setUsedShapes(nextUsed);
@@ -914,7 +940,21 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
         </div>
       )}
 
-      {shareOf && <ShareCardModal ornament={shareOf} roomName={room.name} onClose={() => setShareOf(null)} />}
+      {shareOf && (
+        <ShareCardModal
+          ornament={shareOf}
+          roomName={room.name}
+          stats={{
+            region: room.region,
+            hung,
+            capacity: TREE_CAPACITY,
+            order: orderOf.get(shareOf.id) ?? null,
+            days: xmasDays,
+            roomUrl: typeof window !== "undefined" ? `${window.location.origin}/Christmas?room=${roomId}` : "",
+          }}
+          onClose={() => setShareOf(null)}
+        />
+      )}
 
       {/* โปรไฟล์: ครั้งแรกหลังเปิดของขวัญ แสดงบนฉากโต๊ะ แล้วจางเข้าสู่โต๊ะออกแบบการ์ด */}
       {(profile === null || leavingOnboard) && (
@@ -1160,6 +1200,13 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             <span className="xmas-tree-count-pct">{hung > 0 && hungPct === 0 ? "<1%" : `${hungPct}%`}</span>
             <span className="xmas-mission-tag" aria-hidden>ภารกิจ</span>
           </button>
+          {myInRoom.length > 0 && !missionOpen && (
+            <button type="button" className="xmo-find" onClick={() => openMyOrnament()} aria-label={`ไปที่ลูกบอลของฉัน มี ${myInRoom.length} ลูก`}>
+              <span className="xmo-find-dot" aria-hidden />
+              ลูกบอลของฉัน
+              {myInRoom.length > 1 && <b>{myInRoom.length}</b>}
+            </button>
+          )}
           {missionOpen && (
             <div className="xmas-mission-pop" role="dialog" aria-label="ภารกิจช่วยกันแขวนให้ครบ">
               <button type="button" className="xmas-mission-x" aria-label="ปิด" onClick={() => setMissionOpen(false)}>
@@ -1406,38 +1453,73 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       </div>
 
       {/* การ์ดคำอวยพรของลูกบอลที่คลิก กล้องจะเลื่อนไปดูลูกบอลนั้นใกล้ ๆ */}
+      <MyOrnamentPins
+        treeRef={treeRef}
+        ids={myInRoom.map((o) => o.id)}
+        hidden={
+          !sceneReady || !giftDone || guideOn || zoneOpen || away || !!focus || studioOpen || chooseOpen || sheetOpen || decorOpen || exclusiveOpen || supportOpen || inviteOpen || !!shareOf || pickMode || giantPick !== null || doorGo || celebrateOpen || profileEdit
+        }
+        onOpen={(id) => openMyOrnament(id)}
+      />
       {focus && (
-        <div className="xmas-focus glass" role="dialog" aria-label="คำอวยพร">
+        <div className={`xmas-focus ${focusMine ? "is-mine" : ""}`} role="dialog" aria-label="คำอวยพร">
           <button className="xmas-x" onClick={() => setFocus(null)} aria-label="ปิด">
             <Icon name="close" size={18} />
           </button>
-          <span className="xmas-focus-tag">
-            <span className="xmas-chip" style={{ background: COLOR_CSS[focus.color] }} />
-            {SHAPE_LABEL[focus.shape]} · {COLOR_LABEL[focus.color]}
-          </span>
-          <b>{focus.name}</b>
-          <SocialLinks social={focus.social} />
-          <blockquote className="xmas-focus-wish">{focus.wish || "ขอให้มีความสุขในวันคริสต์มาส"}</blockquote>
-          <button
-            type="button"
-            className={`xmas-like-wish ${likedWishes.has(focus.id) ? "is-on" : ""}`}
-            aria-pressed={likedWishes.has(focus.id)}
-            onClick={() => likeWish(focus.id)}
-            disabled={likedWishes.has(focus.id)}
-          >
-            <Icon name="heart" size={15} />
-            {likedWishes.has(focus.id) ? "ถูกใจแล้ว" : "ถูกใจคำอวยพรนี้"}
-            <span>{(board.counts[focus.id] ?? 0) + (likedWishes.has(focus.id) && !board.counts[focus.id] ? 1 : 0)}</span>
-          </button>
-          <button type="button" className="xmas-chip-btn xmas-share-open" onClick={() => setShareOf(focus)}>
-            แชร์เป็นการ์ด
-          </button>
-          <div className="xmas-focus-foot">
-            <small>แขวนเมื่อ {new Date(focus.createdAt).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" })}</small>
-            <button type="button" className="xmas-chip-btn" data-esc-home onClick={() => setFocus(null)}>
-              กลับมุมมองเดิม
+          <div className="xmas-focus-head">
+            <span className={`xmas-focus-orb is-${focus.shape}`} style={{ "--orb": COLOR_CSS[focus.color] } as CSSProperties} aria-hidden />
+            <div className="xmas-focus-who">
+              <span className="xmas-focus-tag">
+                {SHAPE_LABEL[focus.shape]} · {COLOR_LABEL[focus.color]}
+                {focusMine && <em className="xmas-focus-mine">ของคุณ</em>}
+              </span>
+              <b>{focus.name}</b>
+              <SocialLinks social={focus.social} />
+            </div>
+          </div>
+          <blockquote className="xmas-focus-wish">“{focus.wish || "ขอให้มีความสุขในวันคริสต์มาส"}”</blockquote>
+          <div className="xmas-focus-meta">
+            <span>
+              {orderOf.get(focus.id) ? `ลูกที่ ${orderOf.get(focus.id)!.toLocaleString("th-TH")} ของต้น · ` : ""}
+              {new Date(focus.createdAt).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+            </span>
+            <button type="button" className="xmas-focus-back" data-esc-home onClick={() => setFocus(null)}>
+              กลับมุมเดิม
             </button>
           </div>
+          <div className="xmas-focus-actions">
+            <button
+              type="button"
+              className={`xmas-like-wish ${likedWishes.has(focus.id) ? "is-on" : ""}`}
+              aria-pressed={likedWishes.has(focus.id)}
+              onClick={() => likeWish(focus.id)}
+              disabled={likedWishes.has(focus.id) || focus.id === "preview"}
+            >
+              <Icon name="heart" size={15} />
+              {likedWishes.has(focus.id) ? "ถูกใจแล้ว" : "ถูกใจ"}
+              <span>{(board.counts[focus.id] ?? 0) + (likedWishes.has(focus.id) && !board.counts[focus.id] ? 1 : 0)}</span>
+            </button>
+            {focusMine && (
+              <button type="button" className="xmas-focus-share" onClick={() => setShareOf(focus)}>
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+                  <path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                แชร์เป็นการ์ด
+              </button>
+            )}
+          </div>
+          {focusMine && myInRoom.length > 1 && (
+            <button
+              type="button"
+              className="xmas-focus-next"
+              onClick={() => {
+                const i = myInRoom.findIndex((o) => o.id === focus.id);
+                openMyOrnament(myInRoom[(i + 1) % myInRoom.length].id);
+              }}
+            >
+              ลูกถัดไปของฉัน ({myInRoom.findIndex((o) => o.id === focus.id) + 1}/{myInRoom.length}) →
+            </button>
+          )}
         </div>
       )}
 
