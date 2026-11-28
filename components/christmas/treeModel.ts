@@ -219,6 +219,46 @@ function sprigTexture(theme: Theme, seed: number, kind: "needles" | "snow"): THR
   return tex;
 }
 
+// พื้นผิวพุ่มด้านใน: ใบสนสีเข้มทึบเต็มแผ่น (ไม่มีช่องโปร่ง) ปูรอบแกนพุ่ม
+// ช่องว่างระหว่างกิ่งจึงเห็นเป็นเงาใบสนลึก ๆ แทนผิวกรวยเรียบ
+function foliageTexture(theme: Theme): THREE.CanvasTexture {
+  const S = 256;
+  const c = document.createElement("canvas");
+  c.width = S;
+  c.height = S;
+  const g = c.getContext("2d")!;
+  const r = rng(91);
+  const [dark, mid] = theme.needles;
+  g.fillStyle = mixHex(dark, "#000000", 0.55);
+  g.fillRect(0, 0, S, S);
+  g.lineCap = "round";
+  for (let i = 0; i < 1400; i++) {
+    const x = r() * S;
+    const y = r() * S;
+    const a = Math.PI / 2 + (r() - 0.5) * 2.2;
+    const l = 7 + r() * 12;
+    const t = r();
+    g.strokeStyle = t < 0.7 ? mixHex(dark, "#000000", 0.35 - t * 0.3, (r() - 0.5) * 14) : mixHex(dark, mid, (t - 0.7) * 1.4, (r() - 0.5) * 14);
+    g.lineWidth = 1.6 + r() * 1.6;
+    // วาดซ้ำที่ขอบให้ต่อกันไร้รอยต่อเมื่อปูซ้ำ
+    for (const ox of [-S, 0, S])
+      for (const oy of [-S, 0, S]) {
+        if (x + ox < -20 || x + ox > S + 20 || y + oy < -20 || y + oy > S + 20) continue;
+        g.beginPath();
+        g.moveTo(x + ox, y + oy);
+        g.lineTo(x + ox + Math.cos(a) * l, y + oy + Math.sin(a) * l);
+        g.stroke();
+      }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(9, 5);
+  tex.anisotropy = 4;
+  return tex;
+}
+
 // การ์ดกิ่งหนึ่งแผ่น: แกนยาวตามแกน +X (จากลำต้นออกไป) แผ่นนอนราบ ปลายกิ่งห้อยลงเล็กน้อย
 function cardGeometry(width: number, roll: number, droop: number) {
   const g = new THREE.PlaneGeometry(width, 1, 1, 6);
@@ -331,9 +371,22 @@ function onSurface(h: number, a: number, rk = 1) {
 }
 
 // starLight: ไฟจุดสีทองจากดาว (ฉากใหญ่ปิดไว้ เพราะไฟจุดหนึ่งดวงทำให้ทุกวัสดุในฉากคำนวณแสงเพิ่ม)
-export function buildTreeModel(opts: { variant: TreeVariant; small: boolean; glowTex: THREE.Texture; starLight?: boolean }): TreeModel {
+// mini: ต้นจิ๋วในลูกแก้วหน้าเปิด เห็นบนจอแค่ไม่กี่ร้อยพิกเซล ลดจำนวนกิ่ง/ไฟ และใช้วัสดุแบบเบา
+// (ไม่มี clearcoat/sheen) shader คอมไพล์เร็วและวาดถูกกว่า หน้าเปิดจึงไม่สะดุดบนมือถือ
+export function buildTreeModel(opts: { variant: TreeVariant; small: boolean; glowTex: THREE.Texture; starLight?: boolean; mini?: boolean }): TreeModel {
   const theme = THEMES[opts.variant];
-  const small = opts.small;
+  const mini = !!opts.mini;
+  const small = opts.small || mini;
+  const phys = (p: THREE.MeshPhysicalMaterialParameters): THREE.MeshStandardMaterial => {
+    if (!mini) return new THREE.MeshPhysicalMaterial(p);
+    const { clearcoat, clearcoatRoughness, sheen, sheenColor, sheenRoughness, ...rest } = p;
+    void clearcoat;
+    void clearcoatRoughness;
+    void sheen;
+    void sheenColor;
+    void sheenRoughness;
+    return new THREE.MeshStandardMaterial(rest as THREE.MeshStandardMaterialParameters);
+  };
   const group = new THREE.Group();
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
@@ -367,11 +420,12 @@ export function buildTreeModel(opts: { variant: TreeVariant; small: boolean; glo
   }
 
   // ---------- แกนพุ่มด้านในสีเข้ม อุดช่องว่างระหว่างกิ่ง ----------
+  // แกนพุ่มเล็กลงและอยู่ลึกเข้าไป ผิวเป็นลายใบสนเข้ม (ไม่ใช่สีเรียบ) จึงไม่เห็นเป็นกรวยทึบระหว่างกิ่ง
   const core = new THREE.Mesh(
-    keepG(new THREE.ConeGeometry(TREE_R0 * 0.74, TREE_H * 0.97, 28, 1, true)),
-    keepM(new THREE.MeshStandardMaterial({ color: theme.core, roughness: 1 })),
+    keepG(new THREE.ConeGeometry(TREE_R0 * 0.6, TREE_H * 0.95, 28, 1, true)),
+    keepM(new THREE.MeshStandardMaterial({ map: keepT(foliageTexture(theme)), color: 0xb8c8bc, roughness: 1 })),
   );
-  core.position.y = TREE_BASE_Y + (TREE_H * 0.97) / 2;
+  core.position.y = TREE_BASE_Y + (TREE_H * 0.95) / 2;
   core.castShadow = true;
   group.add(core);
 
@@ -381,10 +435,10 @@ export function buildTreeModel(opts: { variant: TreeVariant; small: boolean; glo
   const needleMat = keepM(new THREE.MeshStandardMaterial({ map: needleTex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.86, metalness: 0 }));
   type Branch = { m: THREE.Matrix4; tone: number };
   const branches: Branch[] = [];
-  const tiers = small ? 24 : 34;
+  const tiers = mini ? 18 : small ? 28 : 34;
   for (let k = 0; k < tiers; k++) {
     const h = 0.015 + (k / (tiers - 1)) * 0.9;
-    const count = Math.max(5, Math.round((small ? 14 : 19) * Math.pow(1 - h, 0.75) + 4));
+    const count = Math.max(5, Math.round((mini ? 11 : small ? 16 : 19) * Math.pow(1 - h, 0.75) + 4));
     for (let j = 0; j < count; j++) {
       const az = (j / count) * Math.PI * 2 + k * 2.399 + (r() - 0.5) * 0.35;
       const len = radiusAt(h) * (1.0 + (r() - 0.5) * 0.18) + 0.08;
@@ -397,11 +451,12 @@ export function buildTreeModel(opts: { variant: TreeVariant; small: boolean; glo
     }
   }
   // กิ่งสั้นสีเข้มชั้นใน เติมความแน่นของพุ่ม
-  const fill = small ? 110 : 220;
+  const fill = mini ? 90 : small ? 200 : 280;
   for (let i = 0; i < fill; i++) {
-    const h = r() * 0.9;
-    const az = r() * Math.PI * 2;
-    const len = radiusAt(h) * (0.62 + r() * 0.2);
+    // หนาแน่นที่ครึ่งล่าง (ช่องระหว่างชั้นกว้างสุด) กระจายรอบต้นสม่ำเสมอ
+    const h = Math.pow(r(), 1.35) * 0.88;
+    const az = (i * 2.399963) % (Math.PI * 2);
+    const len = radiusAt(h) * (0.72 + r() * 0.22);
     e.set((r() - 0.5) * 0.6, -az, -0.25 + h * 0.4, "YZX");
     q.setFromEuler(e);
     v.set(0, TREE_BASE_Y + h * TREE_H, 0);
@@ -443,7 +498,7 @@ export function buildTreeModel(opts: { variant: TreeVariant; small: boolean; glo
   }
 
   // ---------- ไฟประดับ: สองเกลียวสลับกัน หลอดเล็กมีแสงฟุ้ง กระพริบเบา ๆ ----------
-  const LIGHTS = small ? 230 : 380;
+  const LIGHTS = mini ? 150 : small ? 230 : 380;
   const lightPos: THREE.Vector3[] = [];
   const lightBase: THREE.Color[] = [];
   const lightPhase: number[] = [];
@@ -554,7 +609,7 @@ export function buildTreeModel(opts: { variant: TreeVariant; small: boolean; glo
     }
     const berryMesh = new THREE.InstancedMesh(
       keepG(new THREE.SphereGeometry(0.026, 7, 5)),
-      keepM(new THREE.MeshPhysicalMaterial({ color: 0xc8102e, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08 })),
+      keepM(phys({ color: 0xc8102e, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08 })),
       list.length,
     );
     list.forEach((mm, i) => berryMesh.setMatrixAt(i, mm));
@@ -614,7 +669,7 @@ export function buildTreeModel(opts: { variant: TreeVariant; small: boolean; glo
   starGeo.center();
   const star = new THREE.Mesh(
     starGeo,
-    keepM(new THREE.MeshPhysicalMaterial({ color: theme.star, metalness: 0.9, roughness: 0.16, emissive: theme.starEmissive, emissiveIntensity: 0.5, clearcoat: 1 })),
+    keepM(phys({ color: theme.star, metalness: 0.9, roughness: 0.16, emissive: theme.starEmissive, emissiveIntensity: 0.5, clearcoat: 1 })),
   );
   const starPosition = new THREE.Vector3(0, TREE_TOP_Y + 0.34, 0);
   star.position.copy(starPosition);
@@ -643,7 +698,7 @@ export function buildTreeModel(opts: { variant: TreeVariant; small: boolean; glo
     sp.setXY(i, sp.getX(i) * k, sp.getY(i) * k);
   }
   skirtGeo.rotateX(-Math.PI / 2);
-  const skirt = new THREE.Mesh(skirtGeo, keepM(new THREE.MeshPhysicalMaterial({ color: theme.skirt, roughness: 0.9, sheen: 1, sheenColor: new THREE.Color(theme.skirtSheen), sheenRoughness: 0.45 })));
+  const skirt = new THREE.Mesh(skirtGeo, keepM(phys({ color: theme.skirt, roughness: 0.9, sheen: 1, sheenColor: new THREE.Color(theme.skirtSheen), sheenRoughness: 0.45 })));
   skirt.position.y = 0.014;
   skirt.receiveShadow = true;
   group.add(skirt);
@@ -674,7 +729,7 @@ export function buildTreeModel(opts: { variant: TreeVariant; small: boolean; glo
   giftSpots.forEach(([gx, gz, size], i) => {
     const color = theme.gifts[i % theme.gifts.length];
     const box = new THREE.Group();
-    const body = new THREE.Mesh(keepG(new RoundedBoxGeometry(size, size * 0.86, size, 3, size * 0.06)), keepM(new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, clearcoat: 0.5 })));
+    const body = new THREE.Mesh(keepG(new RoundedBoxGeometry(size, size * 0.86, size, 3, size * 0.06)), keepM(phys({ color, roughness: 0.42, clearcoat: 0.5 })));
     body.position.y = (size * 0.86) / 2;
     const ribMat = keepM(new THREE.MeshStandardMaterial({ color: theme.giftRibbon, roughness: 0.3, metalness: 0.45 }));
     const rib1 = new THREE.Mesh(keepG(new THREE.BoxGeometry(size * 1.02, size * 0.88, size * 0.14)), ribMat);

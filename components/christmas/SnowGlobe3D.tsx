@@ -148,7 +148,7 @@ export default function SnowGlobe3D({ opening, onOpen, onFinish, onFlash }: Prop
         window.clearTimeout(fallbackTimer);
       };
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, small ? 1.6 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, small ? 1.5 : 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -200,7 +200,8 @@ export default function SnowGlobe3D({ opening, onOpen, onFinish, onFlash }: Prop
     const wood = keep(woodTex());
     wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
     wood.repeat.set(3, 1);
-    const woodMat = keep(new THREE.MeshPhysicalMaterial({ map: wood, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.18 }));
+    // ใช้วัสดุมาตรฐาน (ไม่มี clearcoat/sheen) ทั้งฉาก: shader น้อยแบบ คอมไพล์เร็ว วาดเต็มจอบนมือถือได้ลื่น
+    const woodMat = keep(new THREE.MeshStandardMaterial({ map: wood, roughness: 0.28, metalness: 0.05 }));
     const goldMat = keep(new THREE.MeshStandardMaterial({ color: 0xd9b25a, metalness: 1, roughness: 0.22 }));
     const prof = [
       [0, 0],
@@ -255,11 +256,11 @@ export default function SnowGlobe3D({ opening, onOpen, onFinish, onFlash }: Prop
       gp.setY(i, heightAt(Math.hypot(x, z)) + 0.012 * Math.sin(x * 11) * Math.cos(z * 9));
     }
     groundGeo.computeVertexNormals();
-    const snowMat = keep(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.5, sheen: 0.8, sheenColor: new THREE.Color(0xdfeeff), sheenRoughness: 0.4 }));
+    const snowMat = keep(new THREE.MeshStandardMaterial({ color: 0xf6faff, roughness: 0.55 }));
     const ground = new THREE.Mesh(groundGeo, snowMat);
     inner.add(ground);
     const floorY = heightAt(0) - 0.02;
-    const tree = buildTreeModel({ variant: "classic", small: true, glowTex: glow });
+    const tree = buildTreeModel({ variant: "classic", small: true, mini: true, glowTex: glow });
     tree.group.scale.setScalar(0.2);
     tree.group.position.y = floorY;
     inner.add(tree.group);
@@ -284,7 +285,7 @@ export default function SnowGlobe3D({ opening, onOpen, onFinish, onFlash }: Prop
     const glassGeo = keep(new THREE.SphereGeometry(GLOBE_R, 64, 48));
     const glass = new THREE.Mesh(
       glassGeo,
-      keep(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.12, depthWrite: false, envMapIntensity: 1.6 })),
+      keep(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.12, depthWrite: false, envMapIntensity: 1.8 })),
     );
     glass.position.y = globeCenterY;
     glass.renderOrder = 3;
