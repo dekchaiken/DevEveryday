@@ -3,7 +3,8 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import type { ChristmasState, Ornament, OrnamentColor, OrnamentShape, ShowEvent } from "@/lib/christmas/types";
-import { ORNAMENT_COLORS, ORNAMENT_SHAPES, TREE_CAPACITY } from "@/lib/christmas/types";
+import { ORNAMENT_COLORS, ORNAMENT_FINISHES, ORNAMENT_SHAPES, TREE_CAPACITY, type OrnamentFinish } from "@/lib/christmas/types";
+import { COLOR_INFO, colorLabel, FINISH_LABEL, isHex, ornamentHex, SHAPE_LABEL } from "@/lib/christmas/ornamentStyle";
 import type { Preview, TreeSceneHandle } from "./TreeScene";
 import { getRoom, type RoomTheme } from "@/lib/christmas/rooms";
 import { useRouter } from "next/navigation";
@@ -56,9 +57,6 @@ const TreeScene = dynamic(() => import("./TreeScene").then((m) => m.default), {
 
 
 const POLL_MS = 3000;
-const COLOR_LABEL: Record<OrnamentColor, string> = { gold: "ทอง", red: "แดง", blue: "น้ำเงิน", pink: "ชมพู", white: "ขาว", green: "เขียว" };
-const SHAPE_LABEL: Record<OrnamentShape, string> = { ball: "ลูกบอล", star: "ดาว", bell: "ระฆัง", gift: "ของขวัญ" };
-const COLOR_CSS: Record<OrnamentColor, string> = { gold: "#f5c542", red: "#dc2643", blue: "#3b82f6", pink: "#f472b6", white: "#f8fafc", green: "#22c55e" };
 
 // ---------- นาฬิกากลาง: แปลงเวลาเครื่องให้ตรงกับเวลาเซิร์ฟเวอร์ ----------
 function useServerClock() {
@@ -646,10 +644,11 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
 
 
   // ---------- ฟอร์มแขวนลูกบอล ----------
-  const [form, setForm] = useState<{ name: string; wish: string; color: OrnamentColor; shape: OrnamentShape }>({
+  const [form, setForm] = useState<{ name: string; wish: string; color: OrnamentColor; hex?: string; finish: OrnamentFinish; shape: OrnamentShape }>({
     name: "",
     wish: "",
     color: "gold",
+    finish: "gloss",
     shape: "ball",
   });
   const [submitting, setSubmitting] = useState(false);
@@ -664,7 +663,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   useEffect(() => {
     if (profile?.name) setForm((f) => (f.name ? f : { ...f, name: profile.name }));
   }, [profile]);
-  const previewData: Preview = pick ? { ...pick, color: form.color, shape: form.shape } : null;
+  const previewData: Preview = pick ? { ...pick, color: ornamentHex(form), shape: form.shape } : null;
 
   async function hang(e: FormEvent) {
     e.preventDefault();
@@ -1467,10 +1466,13 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             <Icon name="close" size={18} />
           </button>
           <div className="xmas-focus-head">
-            <span className={`xmas-focus-orb is-${focus.shape}`} style={{ "--orb": COLOR_CSS[focus.color] } as CSSProperties} aria-hidden />
+            <span className="xmas-focus-orb" aria-hidden>
+              <OrnamentPreview color={focus.color} hex={focus.hex} shape={focus.shape} finish={focus.finish} mini />
+            </span>
             <div className="xmas-focus-who">
               <span className="xmas-focus-tag">
-                {SHAPE_LABEL[focus.shape]} · {COLOR_LABEL[focus.color]}
+                {SHAPE_LABEL[focus.shape]} · {colorLabel(focus)}
+                {focus.finish && focus.finish !== "gloss" ? ` · ${FINISH_LABEL[focus.finish]}` : ""}
                 {focusMine && <em className="xmas-focus-mine">ของคุณ</em>}
               </span>
               <b>{focus.name}</b>
@@ -1750,7 +1752,11 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             </button>
             <p className="xmas-kicker">แขวนคำอวยพร</p>
             <div className="xmas-build-preview xmas-ornament-preview">
-              <OrnamentPreview color={form.color} shape={form.shape} />
+              <OrnamentPreview color={form.color} hex={form.hex} shape={form.shape} finish={form.finish} />
+              <span className="xow-chip">
+                <i style={{ background: ornamentHex(form) }} aria-hidden />
+                {SHAPE_LABEL[form.shape]} · {colorLabel(form)} · {FINISH_LABEL[form.finish]}
+              </span>
             </div>
             <p className={`xmas-build-slot ${pick ? "is-set" : ""}`}>
               {pick ? `เลือกตำแหน่งแล้ว · ความสูง ${Math.round(pick.height * 100)}%` : "แตะที่ต้นคริสต์มาสเพื่อเลือกตำแหน่ง"}
@@ -1767,37 +1773,64 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             ).map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={wishTab === id} className={wishTab === id ? "is-on" : ""} onClick={() => setWishTab(id)}>
                 {label}
+                {id === "shape" && (
+                  <em className="xow-tab-badge" title={`ยังแขวนได้อีก ${shapesLeft.length} จาก ${ORNAMENT_SHAPES.length} รูปทรงในรอบนี้`}>
+                    {shapesLeft.length}
+                  </em>
+                )}
               </button>
             ))}
           </div>
 
           <div className="xmas-part-body" role="tabpanel">
             {wishTab === "color" && (
-              <>
-                <p className="xmas-part-title">สีลูกบอล</p>
-                <div className="xmas-part-grid">
-                  {ORNAMENT_COLORS.map((c) => (
-                    <button
-                      type="button"
-                      key={c}
-                      className={form.color === c ? "is-on" : ""}
-                      aria-pressed={form.color === c}
-                      onClick={() => setForm({ ...form, color: c })}
-                    >
-                      <span className="xmas-dot" style={{ background: COLOR_CSS[c] }} aria-hidden />
-                      {COLOR_LABEL[c]}
-                    </button>
-                  ))}
+              <div className="xow-color">
+                <div className="xow-swatches" role="radiogroup" aria-label="สีลูกบอล">
+                  {ORNAMENT_COLORS.map((c) => {
+                    const on = !form.hex && form.color === c;
+                    return (
+                      <button
+                        type="button"
+                        key={c}
+                        role="radio"
+                        aria-checked={on}
+                        aria-label={COLOR_INFO[c].label}
+                        title={COLOR_INFO[c].label}
+                        className={`xow-sw ${on ? "is-on" : ""}`}
+                        style={{ "--sw": COLOR_INFO[c].hex } as CSSProperties}
+                        onClick={() => setForm({ ...form, color: c, hex: undefined })}
+                      />
+                    );
+                  })}
+                  <label className={`xow-sw is-custom ${form.hex ? "is-on" : ""}`} title="เลือกสีเอง" style={form.hex ? ({ "--sw": form.hex } as CSSProperties) : undefined}>
+                    <input
+                      type="color"
+                      value={ornamentHex(form)}
+                      aria-label="เลือกสีเอง"
+                      onChange={(e) => setForm({ ...form, hex: isHex(e.target.value) ? e.target.value.toLowerCase() : undefined })}
+                    />
+                  </label>
                 </div>
-              </>
+                <div className="xow-row">
+                  <p className="xow-picked">
+                    <b>{colorLabel(form)}</b>
+                    {form.hex ? <span className="xow-hex">{form.hex.toUpperCase()}</span> : null}
+                  </p>
+                  <div className="xow-finish" role="radiogroup" aria-label="ผิวลูกบอล">
+                    {ORNAMENT_FINISHES.map((fi) => (
+                      <button key={fi} type="button" role="radio" aria-checked={form.finish === fi} className={`is-${fi} ${form.finish === fi ? "is-on" : ""}`} onClick={() => setForm({ ...form, finish: fi })}>
+                        <i aria-hidden style={{ "--sw": ornamentHex(form) } as CSSProperties} />
+                        {FINISH_LABEL[fi]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
             )}
 
             {wishTab === "shape" && (
               <>
-                <p className="xmas-part-title">
-                  รูปทรง <em className="xmas-part-hint">เหลือ {shapesLeft.length}/{ORNAMENT_SHAPES.length} รูปทรง</em>
-                </p>
-                <div className="xmas-part-grid">
+                <div className="xow-shapes" aria-label={`รูปทรง เหลือ ${shapesLeft.length} จาก ${ORNAMENT_SHAPES.length} แบบในรอบนี้`}>
                   {ORNAMENT_SHAPES.map((sh) => {
                     const used = usedShapes.includes(sh);
                     return (
@@ -1805,11 +1838,12 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                         type="button"
                         key={sh}
                         disabled={used}
-                        className={`${form.shape === sh && !used ? "is-on" : ""} ${used ? "is-used" : ""}`}
+                        className={`xow-shape ${form.shape === sh && !used ? "is-on" : ""} ${used ? "is-used" : ""}`}
                         aria-pressed={form.shape === sh}
                         onClick={() => setForm({ ...form, shape: sh })}
                       >
-                        {SHAPE_LABEL[sh]}
+                        <OrnamentPreview color={form.color} hex={form.hex} shape={sh} finish={form.finish} mini />
+                        <span>{SHAPE_LABEL[sh]}</span>
                         {used && <small>ใช้แล้ว</small>}
                       </button>
                     );
@@ -1837,7 +1871,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                   type="button"
                   className="xmas-preview-btn"
                   onClick={() =>
-                    setFocus({ id: "preview", name: form.name.trim() || "ชื่อของคุณ", wish: form.wish.trim(), color: form.color, shape: form.shape, height: 0.5, angle: 0, createdAt: Date.now() })
+                    setFocus({ id: "preview", name: form.name.trim() || "ชื่อของคุณ", wish: form.wish.trim(), color: form.color, hex: form.hex, finish: form.finish, shape: form.shape, height: 0.5, angle: 0, createdAt: Date.now() })
                   }
                 >
                   ดูตัวอย่างการ์ดคำอวยพร

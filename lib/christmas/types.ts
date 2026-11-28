@@ -4,10 +4,14 @@ import { SKY_THEMES, type SkyStyle } from "@/lib/christmas/skyStyle";
 import type { Social } from "@/lib/christmas/social";
 import type { GiantLook } from "@/lib/christmas/giant";
 
-export const ORNAMENT_COLORS = ["gold", "red", "blue", "pink", "white", "green"] as const;
+// สีสำเร็จรูป (ลำดับเดิม 6 สีแรกห้ามย้าย ข้อมูลเก่าอ้างชื่อเหล่านี้) ผู้ใช้กำหนดสีเองได้ผ่าน hex
+export const ORNAMENT_COLORS = ["gold", "red", "blue", "pink", "white", "green", "silver", "rose", "champagne", "orange", "wine", "purple", "navy", "teal", "mint", "black"] as const;
 export type OrnamentColor = (typeof ORNAMENT_COLORS)[number];
 
-export const ORNAMENT_SHAPES = ["ball", "star", "bell", "gift"] as const;
+export const ORNAMENT_SHAPES = ["ball", "star", "bell", "gift", "heart", "snowflake", "cane", "drop", "tree", "crystal"] as const;
+// ผิวลูกบอล: เงาเคลือบแก้ว ด้านแบบกำมะหยี่ และกากเพชรระยิบระยับ
+export const ORNAMENT_FINISHES = ["gloss", "matte", "glitter"] as const;
+export type OrnamentFinish = (typeof ORNAMENT_FINISHES)[number];
 // จำนวนคำอวยพรที่ต้นคริสต์มาสหนึ่งต้นรับได้ (ครบแล้ว = 100% และฉลองทั้งห้อง)
 export const TREE_CAPACITY = 999;
 export type OrnamentShape = (typeof ORNAMENT_SHAPES)[number];
@@ -20,6 +24,8 @@ export type Ornament = {
   name: string;
   wish: string;
   color: OrnamentColor;
+  hex?: string; // สีที่ผู้ใช้กำหนดเอง (#rrggbb) ถ้ามีจะใช้แทน color
+  finish?: OrnamentFinish; // ไม่มี = เงา (ข้อมูลเก่า)
   shape: OrnamentShape;
   height: number;
   angle: number;

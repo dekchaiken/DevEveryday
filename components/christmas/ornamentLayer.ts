@@ -2,12 +2,15 @@
 // แต่ละลูกห้อยจากปลายกิ่งด้วยลวดเกี่ยว มีฝาโลหะด้านบน แกว่งเบา ๆ ตามลม และหล่นลงมาตอนแขวนใหม่
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import type { Ornament, OrnamentShape } from "@/lib/christmas/types";
-import { ORNAMENT_HEX, ornamentPosition } from "./geometry";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { ORNAMENT_FINISHES, ORNAMENT_SHAPES, type Ornament, type OrnamentShape } from "@/lib/christmas/types";
+import { hexToNum, ornamentHex } from "@/lib/christmas/ornamentStyle";
+import { ornamentPosition } from "./geometry";
 
-const SHAPES: OrnamentShape[] = ["ball", "star", "bell", "gift"];
+const SHAPES: readonly OrnamentShape[] = ORNAMENT_SHAPES;
+const NF = ORNAMENT_FINISHES.length;
 // ระยะจากจุดกึ่งกลางชิ้นงานถึงขอบบน (ตำแหน่งฝา)
-const TOP: Record<OrnamentShape, number> = { ball: 0.085, star: 0.1, bell: 0.075, gift: 0.07 };
+const TOP: Record<OrnamentShape, number> = { ball: 0.085, star: 0.1, bell: 0.075, gift: 0.07, heart: 0.08, snowflake: 0.1, cane: 0.1, drop: 0.075, tree: 0.105, crystal: 0.1 };
 // ย่อทุกชิ้นลงจากขนาดโมเดล ให้สมส่วนกับกิ่งสนจริงและแขวนได้แน่นถึง 999 ลูก
 const SIZE = 1.0;
 
@@ -66,6 +69,109 @@ function bellGeometry() {
   return new THREE.LatheGeometry(pts, 14);
 }
 
+function heartGeometry() {
+  const s = new THREE.Shape();
+  s.moveTo(0, -0.085);
+  s.bezierCurveTo(-0.02, -0.06, -0.095, -0.02, -0.09, 0.03);
+  s.bezierCurveTo(-0.085, 0.075, -0.03, 0.09, 0, 0.055);
+  s.bezierCurveTo(0.03, 0.09, 0.085, 0.075, 0.09, 0.03);
+  s.bezierCurveTo(0.095, -0.02, 0.02, -0.06, 0, -0.085);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: true, bevelSize: 0.014, bevelThickness: 0.014, bevelSegments: 3, curveSegments: 14 });
+  g.center();
+  return g;
+}
+
+// เกล็ดหิมะ 6 แฉก แต่ละแฉกมีกิ่งเล็กสองข้าง
+function snowflakeGeometry() {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    const arm = new THREE.BoxGeometry(0.1, 0.018, 0.018).translate(0.05, 0, 0);
+    arm.rotateZ(a);
+    parts.push(arm);
+    for (const side of [-1, 1]) {
+      const twig = new THREE.BoxGeometry(0.04, 0.013, 0.014).translate(0.02, 0, 0);
+      twig.rotateZ(side * 0.75);
+      twig.translate(0.058, 0, 0);
+      twig.rotateZ(a);
+      parts.push(twig);
+    }
+  }
+  parts.push(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 6).rotateX(Math.PI / 2));
+  const g = mergeGeometries(parts.map((p) => p.toNonIndexed()))!;
+  parts.forEach((p) => p.dispose());
+  g.computeVertexNormals();
+  return g;
+}
+
+// ไม้เท้าลูกกวาด: ตะขอด้านบน ก้านยาวลงล่าง
+function caneGeometry() {
+  const path = new THREE.CurvePath<THREE.Vector3>();
+  path.add(new THREE.LineCurve3(new THREE.Vector3(0.03, -0.1, 0), new THREE.Vector3(0.03, 0.05, 0)));
+  const arc = new THREE.EllipseCurve(0, 0.05, 0.03, 0.03, 0, Math.PI, false, 0);
+  const pts = arc.getPoints(12).map((p) => new THREE.Vector3(p.x, p.y, 0));
+  path.add(new THREE.CatmullRomCurve3(pts));
+  const g = new THREE.TubeGeometry(path, 40, 0.012, 8, false);
+  g.center();
+  return g;
+}
+
+function dropGeometry() {
+  const pts: THREE.Vector2[] = [];
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16;
+    const y = 0.075 - t * 0.16;
+    const r = Math.sin(Math.PI * Math.pow(t, 0.75)) * 0.055 * (1 - t * 0.35);
+    pts.push(new THREE.Vector2(Math.max(r, 0.0005), y));
+  }
+  return new THREE.LatheGeometry(pts, 16);
+}
+
+function miniTreeGeometry() {
+  const pts = [
+    [0.0, 0.105],
+    [0.035, 0.05],
+    [0.022, 0.05],
+    [0.06, -0.01],
+    [0.04, -0.01],
+    [0.08, -0.075],
+    [0.016, -0.075],
+    [0.016, -0.1],
+    [0.0, -0.1],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  return new THREE.LatheGeometry(pts, 12);
+}
+
+function crystalGeometry() {
+  const g = new THREE.OctahedronGeometry(0.07, 0);
+  g.scale(0.85, 1.45, 0.85);
+  return g;
+}
+
+// ลายกากเพชร: ผิวขรุขระละเอียดแบบสุ่ม แสงไฟสะท้อนเป็นจุดระยิบ
+function glitterNormalMap() {
+  const S = 64;
+  const c = document.createElement("canvas");
+  c.width = S;
+  c.height = S;
+  const g = c.getContext("2d")!;
+  const img = g.createImageData(S, S);
+  for (let i = 0; i < S * S; i++) {
+    const nx = Math.random() * 2 - 1;
+    const ny = Math.random() * 2 - 1;
+    img.data[i * 4] = 128 + nx * 110;
+    img.data[i * 4 + 1] = 128 + ny * 110;
+    img.data[i * 4 + 2] = 200;
+    img.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3, 3);
+  t.magFilter = THREE.NearestFilter;
+  return t;
+}
+
 const easeOutBounce = (t: number) => {
   const n1 = 7.5625;
   const d1 = 2.75;
@@ -78,24 +184,38 @@ const easeOutBounce = (t: number) => {
 export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: THREE.Vector3, color: number) => void }): OrnamentLayer {
   const cap = opts.capacity;
   const group = new THREE.Group();
-  const geos: THREE.BufferGeometry[] = [
-    new THREE.SphereGeometry(TOP.ball, 16, 12), // ลูกบอลเล็กบนจอ ลดจำนวนสามเหลี่ยมได้โดยยังกลมเนียน
-    starGeometry(),
-    bellGeometry(),
-    new RoundedBoxGeometry(0.13, 0.13, 0.13, 1, 0.016),
+  const GEO: Record<OrnamentShape, () => THREE.BufferGeometry> = {
+    ball: () => new THREE.SphereGeometry(TOP.ball, 16, 12), // ลูกบอลเล็กบนจอ ลดจำนวนสามเหลี่ยมได้โดยยังกลมเนียน
+    star: starGeometry,
+    bell: bellGeometry,
+    gift: () => new RoundedBoxGeometry(0.13, 0.13, 0.13, 1, 0.016),
+    heart: heartGeometry,
+    snowflake: snowflakeGeometry,
+    cane: caneGeometry,
+    drop: dropGeometry,
+    tree: miniTreeGeometry,
+    crystal: crystalGeometry,
+  };
+  const geos: THREE.BufferGeometry[] = SHAPES.map((sh) => GEO[sh]());
+  // ผิว 3 แบบ สีมาจาก instanceColor: เงาเคลือบแก้ว / ด้านกำมะหยี่ / กากเพชร
+  const glitterTex = glitterNormalMap();
+  const finishMats: THREE.Material[] = [
+    new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.45, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.05, iridescence: 0.15 }),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.05, roughness: 0.78 }),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.75, roughness: 0.32, normalMap: glitterTex, normalScale: new THREE.Vector2(1.4, 1.4) }),
   ];
-  // แก้วเคลือบเงา สะท้อนแสงไฟและท้องฟ้า สีมาจาก instanceColor
-  const bodyMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.45, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.05, iridescence: 0.15 });
-  const bodies = geos.map((g) => {
-    const m = new THREE.InstancedMesh(g, bodyMat, cap);
+  // หนึ่ง InstancedMesh ต่อ (รูปทรง × ผิว) ซ่อนอันที่ยังไม่มีลูก จึงไม่เสียคำสั่งวาด
+  const bodies = SHAPES.flatMap((_, si) => ORNAMENT_FINISHES.map((__, fi) => {
+    const m = new THREE.InstancedMesh(geos[si], finishMats[fi], cap);
     m.count = 0;
+    m.visible = false;
     m.castShadow = true;
     m.frustumCulled = false;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.userData.ids = [] as string[];
     group.add(m);
     return m;
-  });
+  }));
   // ฝาโลหะทองพร้อมห่วง ลวดเกี่ยวบาง ๆ และริบบิ้นของกล่องของขวัญ
   const capGeo = new THREE.CylinderGeometry(0.019, 0.022, 0.028, 8);
   const capMat = new THREE.MeshStandardMaterial({ color: 0xd8b25a, metalness: 0.95, roughness: 0.25 });
@@ -118,7 +238,7 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
 
   const items = new Map<string, Item>();
   const order: Item[] = []; // ลำดับเดียวกับ caps/wires
-  const perShape: Item[][] = SHAPES.map(() => []);
+  const perShape: Item[][] = bodies.map(() => []);
   const gifts: Item[] = [];
 
   const col = new THREE.Color();
@@ -139,6 +259,7 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
         (bodies[si].userData.ids as string[])[i] = it.o.id;
       });
       bodies[si].count = list.length;
+      bodies[si].visible = list.length > 0;
       (bodies[si].userData.ids as string[]).length = list.length;
       if (bodies[si].instanceColor) bodies[si].instanceColor.needsUpdate = true;
     });
@@ -150,11 +271,13 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
   }
 
   function add(o: Ornament, animate: boolean) {
-    const shape = Math.max(0, SHAPES.indexOf(o.shape));
+    const shapeIdx = Math.max(0, SHAPES.indexOf(o.shape));
+    const finishIdx = Math.max(0, ORNAMENT_FINISHES.indexOf(o.finish ?? "gloss"));
+    const shape = shapeIdx * NF + finishIdx; // ดัชนีของ InstancedMesh
     const center = ornamentPosition(o.height, o.angle);
     const seed = Math.abs(Math.sin(o.height * 91.7 + o.angle * 37.3));
     const len = 0.06 + seed * 0.05;
-    const top = TOP[SHAPES[shape]] * SIZE;
+    const top = TOP[SHAPES[shapeIdx]] * SIZE;
     const it: Item = {
       o,
       shape,
@@ -163,7 +286,7 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
       anchor: new THREE.Vector3(center.x, center.y + len + top + 0.014, center.z),
       len,
       yaw: -o.angle + Math.PI / 2,
-      color: ORNAMENT_HEX[o.color] ?? 0xf5c542,
+      color: hexToNum(ornamentHex(o)),
       born: animate ? performance.now() : 0,
       sx: 0,
       sz: 0,
@@ -173,7 +296,7 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
     items.set(o.id, it);
     order.push(it);
     perShape[shape].push(it);
-    if (SHAPES[shape] === "gift") gifts.push(it);
+    if (SHAPES[shapeIdx] === "gift") gifts.push(it);
   }
 
   function removeFrom<T>(list: T[], v: T) {
@@ -231,7 +354,7 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
     local.makeTranslation(0, -L - 0.008, 0);
     caps.setMatrixAt(i, out.multiplyMatrices(pivot, local));
     // ตัวชิ้นงาน: ใต้ฝา หมุนหน้าออกจากต้น
-    const top = TOP[SHAPES[it.shape]] * SIZE;
+    const top = TOP[SHAPES[Math.floor(it.shape / NF)]] * SIZE;
     e.set(0, it.yaw, 0);
     q.setFromEuler(e);
     const k = scale * SIZE;
@@ -279,7 +402,7 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
   }
 
   function pick(raycaster: THREE.Raycaster): Ornament | null {
-    const hit = raycaster.intersectObjects(bodies, false)[0];
+    const hit = raycaster.intersectObjects(bodies.filter((b) => b.visible), false)[0];
     if (!hit || hit.instanceId === undefined) return null;
     const id = ((hit.object as THREE.InstancedMesh).userData.ids as string[])[hit.instanceId];
     return id ? (items.get(id)?.o ?? null) : null;
@@ -293,7 +416,8 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
   function dispose() {
     geos.forEach((g) => g.dispose());
     [capGeo, wireGeo, ribbonGeo, ribbonGeo2].forEach((g) => g.dispose());
-    [bodyMat, capMat, wireMat, ribMat].forEach((m) => m.dispose());
+    [...finishMats, capMat, wireMat, ribMat].forEach((m) => m.dispose());
+    glitterTex.dispose();
     for (const m of [...bodies, caps, wires, ribA, ribB]) m.dispose();
   }
 

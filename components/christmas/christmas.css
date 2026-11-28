@@ -7765,3 +7765,350 @@ html[data-intro="on"] .xmas-gift-under:not(.is-shown) {
   visibility: hidden;}
 html[data-intro="on"] .xmas-gift-under:not(.is-shown) * {
   animation-play-state: paused !important;}
+
+/* ==========================================================================
+   แผงแขวนลูกบอล (ใหม่): พรีวิวบนกำมะหยี่ ป้ายบอกแบบที่เลือก ตัวเลือกสี 16 สี + สีเอง
+   ผิว 3 แบบ และรูปทรง 10 แบบพร้อมภาพตัวอย่างในสีที่เลือก
+   ========================================================================== */
+.xmas-wish .xmas-build-preview {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(60% 70% at 50% 35%, rgba(255, 226, 150, 0.32), transparent 70%),
+    radial-gradient(120% 90% at 50% 120%, rgba(0, 0, 0, 0.45), transparent 60%),
+    linear-gradient(180deg, #17402f, #0b2219);}
+.xmas-wish .xmas-build-preview .xmas-ornament-art {
+  height: 86%;
+  width: auto;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.35));}
+.xow-chip {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+  padding: 3px 10px 3px 5px;
+  border-radius: 999px;
+  transform: translateX(-50%);
+  background: rgba(8, 24, 17, 0.62);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: #fbf3dc;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: inset 0 0 0 1px rgba(232, 209, 154, 0.3);}
+.xow-chip i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);}
+
+.xow-color {
+  display: grid;
+  gap: 10px;}
+.xow-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(30px, 1fr));
+  gap: 8px;}
+.xow-sw {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  max-width: 38px;
+  justify-self: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  background: radial-gradient(circle at 34% 30%, #fff 0 6%, color-mix(in srgb, var(--sw) 55%, #fff) 16%, var(--sw) 48%, color-mix(in srgb, var(--sw) 55%, #000) 100%);
+  box-shadow: 0 4px 8px -4px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;}
+.xow-sw:hover {
+  transform: translateY(-2px);}
+.xow-sw.is-on {
+  box-shadow: 0 0 0 2px #fffdf7, 0 0 0 4px #c9a255, 0 6px 12px -6px rgba(0, 0, 0, 0.5);}
+.xow-sw.is-custom {
+  display: grid;
+  place-items: center;
+  background: conic-gradient(from 0deg, #ff5a5a, #ffc93c, #7be36a, #3ed6d0, #4a7dff, #b45cff, #ff5ab8, #ff5a5a);
+  overflow: hidden;}
+.xow-sw.is-custom.is-on {
+  background: radial-gradient(circle at 34% 30%, #fff 0 6%, var(--sw) 40%, color-mix(in srgb, var(--sw) 55%, #000) 100%);}
+.xow-sw.is-custom::after {
+  content: "+";
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  pointer-events: none;}
+.xow-sw.is-custom.is-on::after {
+  content: "✎";
+  font-size: 13px;}
+.xow-sw input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: 0;
+  padding: 0;}
+.xow-picked {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);}
+.xow-hex {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--ink-2);}
+.xow-hint {
+  font-size: 12px;
+  color: var(--ink-2);}
+.xow-finish {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(15, 46, 36, 0.07);}
+.xow-finish button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;}
+.xow-finish button.is-on {
+  background: #fffdf7;
+  color: var(--ink);
+  box-shadow: 0 6px 14px -8px rgba(6, 24, 18, 0.6);}
+.xow-finish i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--sw);}
+.xow-finish .is-gloss i {
+  background: radial-gradient(circle at 32% 28%, #fff 0 14%, var(--sw) 45%, color-mix(in srgb, var(--sw) 50%, #000) 100%);}
+.xow-finish .is-matte i {
+  background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--sw) 80%, #fff), color-mix(in srgb, var(--sw) 75%, #000));}
+.xow-finish .is-glitter i {
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.95) 0 0.9px, transparent 1.3px) 0 0 / 4px 4px,
+    radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--sw) 60%, #fff), var(--sw) 50%, color-mix(in srgb, var(--sw) 50%, #000));}
+
+.xow-shapes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 8px;}
+.xow-shape {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 4px 7px;
+  border: 1.5px solid rgba(15, 46, 36, 0.1);
+  border-radius: 14px;
+  background: #fffdf7;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;}
+.xow-shape:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(201, 162, 85, 0.6);}
+.xow-shape.is-on {
+  border-color: #c9a255;
+  box-shadow: 0 0 0 3px rgba(201, 162, 85, 0.22);}
+.xow-shape.is-used {
+  opacity: 0.45;
+  cursor: default;}
+.xow-shape small {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  color: #fff;
+  background: rgba(15, 46, 36, 0.6);}
+.xmas-orn-mini {
+  display: block;
+  width: 40px;
+  height: 40px;}
+/* ลูกบอลในแผงดูลูกบอลใช้ภาพตัวอย่างจริงแทนวงกลมไล่สี */
+.xmas-focus .xmas-focus-orb,
+.xmas-focus .xmas-focus-orb[class] {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  margin-top: 2px;
+  border-radius: 14px;
+  clip-path: none;
+  background: radial-gradient(circle at 50% 40%, rgba(255, 226, 150, 0.35), transparent 70%), #10301f;
+  box-shadow: inset 0 0 0 1px rgba(232, 209, 154, 0.3);}
+.xmas-focus .xmas-focus-orb::before {
+  display: none;}
+.xmas-focus .xmas-focus-orb .xmas-orn-mini {
+  width: 42px;
+  height: 42px;}
+@media (min-width: 760px) and (max-height: 860px) {
+  .xow-swatches {
+    grid-template-columns: repeat(auto-fill, minmax(26px, 1fr));
+    gap: 6px;}
+  .xow-shapes {
+    grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));}
+  .xmas-orn-mini {
+    width: 34px;
+    height: 34px;}}
+/* สี 16 + สีเอง = 17 วง จัด 9 คอลัมน์ ได้สองแถวพอดีทุกจอ */
+.xow-swatches,
+.xow-swatches[class] {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 6px;}
+@media (min-width: 760px) and (max-height: 860px) {
+  /* พรีวิวเตี้ย: ซ่อนป้ายชื่อแบบ (ไม่ให้บังลูกบอล) ชื่อแบบยังเห็นในแถบสีและผิวด้านล่าง */
+  .xow-chip {
+    display: none;}
+  .xow-color {
+    gap: 8px;}
+  .xow-finish button {
+    height: 32px;}}
+/* ชื่อสีกับผิวอยู่แถวเดียวกัน ประหยัดความสูงแผง */
+.xow-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;}
+.xow-row .xow-picked {
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  line-height: 1.25;}
+.xow-row .xow-picked b {
+  white-space: nowrap;}
+.xow-row .xow-finish {
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;}
+.xow-row .xow-finish button {
+  height: 30px;
+  padding: 0 8px;
+  gap: 5px;
+  font-size: 12px;}
+.xow-row .xow-finish i {
+  width: 12px;
+  height: 12px;}
+.xmas-wish .xmas-build-preview {
+  height: 140px;}
+@media (min-width: 760px) and (max-height: 860px) {
+  .xmas-wish .xmas-build-preview {
+    height: 96px;}}
+.xow-row .xow-finish i {
+  display: none;}
+.xow-row .xow-finish button {
+  padding: 0 10px;}
+.xow-row .xow-picked {
+  flex: 1 1 auto;}
+.xow-row .xow-picked b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;}
+.xow-row .xow-picked b {
+  white-space: normal;
+  overflow: visible;
+  font-size: 13px;
+  line-height: 1.2;}
+/* รูปทรง 10 แบบ: 5 คอลัมน์ 2 แถว เห็นครบโดยไม่ต้องเลื่อน */
+.xow-shapes,
+.xow-shapes[class] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;}
+.xow-shape {
+  padding: 6px 2px 5px;
+  border-radius: 12px;
+  font-size: 10.5px;}
+.xow-shape .xmas-orn-mini,
+.xow-shape .xmas-orn-mini[class] {
+  width: 32px;
+  height: 32px;}
+.xow-shape small {
+  top: 2px;
+  right: 2px;
+  font-size: 8.5px;
+  padding: 0 4px;}
+.xow-tab-badge {
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  color: #6f6a5a;
+  background: rgba(15, 46, 36, 0.08);}
+.xow-shape .xmas-orn-mini,
+.xow-shape .xmas-orn-mini[class] {
+  width: 30px;
+  height: 30px;}
+.xow-shape {
+  gap: 1px;
+  padding: 5px 2px 4px;}
+.xmas-wish .xmas-part-body {
+  padding: 12px 14px 12px;}
+@media (min-width: 760px) {
+  .xmas-wish .xmas-build-preview {
+    height: 124px;}}
+@media (min-width: 760px) and (max-height: 860px) {
+  .xmas-wish .xmas-build-preview {
+    height: 92px;}}
+@media (min-width: 760px) and (max-height: 860px) {
+  .xmas-wish .xmas-build-top {
+    position: relative;}
+  .xmas-wish .xmas-build-slot,
+  .xmas-wish .xmas-build-slot.is-set {
+    position: absolute;
+    left: 50%;
+    bottom: 6px;
+    z-index: 2;
+    margin: 0;
+    padding: 3px 10px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 11px;
+    color: #fbf3dc;
+    background: rgba(8, 24, 17, 0.62);
+    box-shadow: inset 0 0 0 1px rgba(232, 209, 154, 0.3);}}
+.xmas-wish .xmas-part-tabs button {
+  white-space: nowrap;}
+.xow-tab-badge {
+  margin-left: 4px;
+  padding: 0 5px;}
+/* ปุ่มกล่องจดหมายลอยอยู่ขวาล่าง: หลบเมื่อแผงแขวนลูกบอลหรือแผงดูลูกบอลเปิด ไม่ให้ทับแท็บและปุ่ม */
+body:has(.xmas-panel.xmas-wish.is-open) .xmas-inbox-btn,
+body:has(.xmas-focus) .xmas-inbox-btn {
+  opacity: 0;
+  pointer-events: none;}
