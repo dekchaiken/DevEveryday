@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   const slot = Number(body.slot);
   const parts = parseSnowParts(body);
   if (!Number.isInteger(slot) || slot < 0 || slot >= SLOT_COUNT) return NextResponse.json({ error: `เลือกช่องระหว่าง 1–${SLOT_COUNT}` }, { status: 400 });
-  if (isReservedSlot(slot)) return NextResponse.json({ error: "ช่องนี้อยู่ในเขตโซนคำอวยพรหรือทางเดิน เลือกช่องอื่น" }, { status: 409 });
+  if (isReservedSlot(slot)) return NextResponse.json({ error: "ช่องนี้อยู่ในเขตโซนคำอวยพร ทางเดิน หรือลานเทศกาล เลือกช่องอื่น" }, { status: 409 });
   if (!parts) return NextResponse.json({ error: "ชิ้นส่วนไม่ถูกต้อง" }, { status: 400 });
 
   // ตุ๊กตาฟรี: วางได้คนละ 1 ตัวต่อห้อง เพื่อให้คนอื่นมีโอกาสวางด้วย

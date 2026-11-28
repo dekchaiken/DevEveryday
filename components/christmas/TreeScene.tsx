@@ -23,6 +23,8 @@ import { buildSnowman } from "./snowmanModel";
 import { buildSurroundings } from "./treeSurroundings";
 import { buildBackdrop, HILL_SCALE } from "./roomBackdrop";
 import { buildRailway } from "./plazaRailway";
+import { buildPlazaFeatures } from "./plazaFeatures";
+import { avenueDist, PLAZA_FEATURES } from "@/lib/christmas/layout";
 import type { Landmark, SceneKind } from "@/lib/christmas/rooms";
 import { buildDiorama } from "./diorama";
 import { buildSleighFlight, flightProgressAt } from "./sleighFlight";
@@ -268,7 +270,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       const drift = (Math.sin(x * 0.55 + Math.cos(z * 0.7)) * Math.cos(z * 0.45 - x * 0.3) * 0.6 + Math.sin(x * 1.7 + z * 1.3) * 0.25) * 0.11;
       const edge = Math.min(Math.max((d - 10) / 10, 0), 1); // ลานด้านในเรียบ ให้ของประดับวางได้พอดี
       // ในโซนคำอวยพรและทางเดินไปโซนเรียบ รั้วและซุ้มจึงตั้งได้ตรงพื้นพอดี
-      const flat = inZone(x, z, 2.5) || distToPath(x, z) < 2.4 ? 0 : 1;
+      const flat = inZone(x, z, 2.5) || distToPath(x, z) < 2.4 || avenueDist(x, z) < 2.6 || PLAZA_FEATURES.some((f) => Math.hypot(x - f.x, z - f.z) < f.r + 1) ? 0 : 1;
       gp.setY(i, drift * edge * edge * flat);
     }
     groundGeo.computeVertexNormals();
@@ -387,6 +389,9 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ทางรถไฟคริสต์มาสรอบขอบลาน พร้อมเสาไฟทาง
     const railway = buildRailway({ small: isSmall });
     scene.add(railway.group);
+    // ลานเทศกาล: ถนนไฟสี่สาย ชิงช้าสวรรค์ ม้าหมุน ลานสเก็ต ตลาด ลูกแก้วหิมะยักษ์ คอกกวาง สวนไฟ
+    const festival = buildPlazaFeatures({ small: isSmall, glowTex });
+    scene.add(festival.group);
 
     // ---------- หิมะตก ----------
     const SNOW = isSmall ? 320 : 800;
@@ -769,6 +774,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       surroundings.update(t, reduced);
       backdrop.update(t, reduced);
       railway.update(serverNowMs() / 1000, reduced);
+      festival.update(t, reduced);
       stepWalk(now);
       if (camAnim) {
         const k = Math.min((now - camAnim.start) / camAnim.dur, 1);
