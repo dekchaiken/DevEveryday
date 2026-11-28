@@ -23,6 +23,7 @@ import { buildSnowman } from "./snowmanModel";
 import { buildSurroundings } from "./treeSurroundings";
 import { buildBackdrop, HILL_SCALE } from "./roomBackdrop";
 import { buildRailway } from "./plazaRailway";
+import { buildPlazaCrowd } from "./plazaCrowd";
 import { buildPlazaFeatures } from "./plazaFeatures";
 import { avenueDist, PLAZA_FEATURES } from "@/lib/christmas/layout";
 import type { Landmark, SceneKind } from "@/lib/christmas/rooms";
@@ -349,36 +350,23 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     });
     scene.add(surroundings.group);
 
-    // ---------- ฝูงชนเงาในโซนนี้: จำนวนตามคนออนไลน์ ตำแหน่งต่างกันในแต่ละโซน ----------
-    const crowdGroup = new THREE.Group();
-    scene.add(crowdGroup);
-    const silTex = new Map<string, THREE.CanvasTexture>();
-    for (const v of ["adult", "hat", "bag", "child"]) silTex.set(v, makeSilhouetteTexture(v));
-    const crowdMats: THREE.Material[] = [];
+    // ---------- ผู้คนเดินเล่นในลาน: จำนวนตามคนออนไลน์ (มีเพดานตามเครื่อง) เดิน นั่ง ดูการ์ด และคุยกัน ----------
+    const people = buildPlazaCrowd({ small: isSmall, camera, overlay: mount });
+    scene.add(people.group);
+    if (process.env.NODE_ENV !== "production") (window as unknown as { __people?: typeof people }).__people = people;
     function setCrowd(count: number, seed: string) {
-      crowdGroup.clear();
-      for (const m of crowdMats) m.dispose();
-      crowdMats.length = 0;
-      const rnd = seededRandom(seed);
-      const total = Math.min(Math.max(Math.round(count), 0), 60);
-      const variants = ["adult", "hat", "adult", "bag", "adult", "hat", "bag", "adult"];
-      for (let i = 0; i < total; i++) {
-        let angle = rnd() * Math.PI * 2;
-        const dist = 15 + rnd() * 5;
-        // ไม่ให้เงาคนยืนบนทางเดินหรือในโซนคำอวยพร
-        for (let tries = 0; tries < 6 && (distToPath(Math.cos(angle) * dist, Math.sin(angle) * dist) < 2 || inZone(Math.cos(angle) * dist, Math.sin(angle) * dist, 1)); tries++) angle += 0.5;
-        const variant = rnd() < 0.15 ? "child" : variants[Math.floor(rnd() * variants.length)];
-        const h = variant === "child" ? 1.25 : 1.75 + (rnd() - 0.5) * 0.12;
-        const aspect = variant === "child" ? 0.5 : 0.48;
-        const mat = new THREE.SpriteMaterial({ map: silTex.get(variant), color: 0x1f4a3b, transparent: true, opacity: 0.92, depthWrite: false, fog: true });
-        crowdMats.push(mat);
-        const sp = new THREE.Sprite(mat);
-        sp.scale.set(h * aspect, h, 1);
-        sp.position.set(Math.cos(angle) * dist, h / 2, Math.sin(angle) * dist);
-        crowdGroup.add(sp);
-      }
+      void seed;
+      people.setOnline(count);
     }
     setCrowd(crowd.count, crowd.seed);
+    // สิ่งกีดขวางที่ผู้คนต้องเดินอ้อม: ตุ๊กตาหิมะที่วางแล้วและบ้าน Exclusive
+    function syncCrowdObstacles() {
+      const snow: { x: number; z: number }[] = [];
+      for (const c of decorGroup.children) snow.push({ x: c.position.x, z: c.position.z });
+      const homes: { x: number; z: number }[] = [];
+      for (const { grp } of giantGroups.values()) homes.push({ x: grp.position.x, z: grp.position.z });
+      people.setObstacles(snow, homes);
+    }
 
     // ---------- เนินเขาเป็นวงรอบฉากในโลก 3 มิติ จึงหมุนไปพร้อมกับพื้นหิมะและต้นไม้ ----------
     const sceneKind = scenery?.kind ?? "hills";
@@ -819,6 +807,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       plaza.update(t, reduced);
       ornLayer.update(now, t, reduced);
       aura.update(frameDt, t, reduced);
+      people.update(frameDt, t, reduced);
 
       if (marker.visible) {
         const k = (1 + 0.12 * Math.sin(t * 4)) * ((marker.userData.base as number | undefined) ?? 1);
@@ -991,6 +980,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
           giantSpecs.delete(spot);
         }
       }
+      syncCrowdObstacles();
     }
 
     // ---------- ตุ๊กตาหิมะที่ผู้ใช้ตกแต่ง วางรอบต้น ----------
@@ -1820,6 +1810,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         grp.scale.setScalar(DECOR_SCALE);
         decorGroup.add(grp);
       }
+      syncCrowdObstacles();
     }
     setDecor(decor);
 
@@ -1842,6 +1833,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       setOrnaments: (list) => {
         // โหลดครั้งแรกไม่ต้องเล่นแอนิเมชัน ที่เหลือให้ลูกบอลใหม่ค่อย ๆ หล่นลงมาจากกิ่ง
         ornLayer.set(list, loadedOnce);
+        people.setWishes(list.map((o) => o.wish));
         markShadows();
         aura.setProgress(Math.min(list.length, TREE_CAPACITY) / TREE_CAPACITY, !loadedOnce);
         loadedOnce = true;
@@ -1994,6 +1986,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       plaza.dispose();
       ornLayer.dispose();
       aura.dispose();
+      people.dispose();
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose?.();
@@ -2176,70 +2169,8 @@ function buildHills(scale = 1): THREE.Mesh {
   return hills;
 }
 
-// แผ่นภาพเงาคน (ขาวดำ ย้อมสีทีหลังด้วย SpriteMaterial.color)
-function makeSilhouetteTexture(variant: string) {
-  const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 256;
-  const g = c.getContext("2d");
-  const tex = new THREE.CanvasTexture(c);
-  if (!g) return tex;
-  g.scale(3.2, 3.05); // วาดในพิกัด 40x84 เหมือนภาพ SVG เดิม
-  g.fillStyle = "#ffffff";
-  g.beginPath();
-  if (variant === "child") {
-    g.arc(20, 22, 8, 0, Math.PI * 2);
-    g.fill();
-    g.beginPath();
-    g.moveTo(9, 84);
-    g.lineTo(9, 58);
-    g.quadraticCurveTo(9, 40, 20, 40);
-    g.quadraticCurveTo(31, 40, 31, 58);
-    g.lineTo(31, 84);
-    g.closePath();
-    g.fill();
-  } else {
-    g.arc(20, 12, 9, 0, Math.PI * 2);
-    g.fill();
-    g.beginPath();
-    g.moveTo(6, 84);
-    g.lineTo(6, 52);
-    g.quadraticCurveTo(6, 30, 20, 30);
-    g.quadraticCurveTo(34, 30, 34, 52);
-    g.lineTo(34, 84);
-    g.closePath();
-    g.fill();
-    if (variant === "hat") {
-      g.beginPath();
-      g.moveTo(10.5, 6);
-      g.quadraticCurveTo(20, -3, 29.5, 6);
-      g.closePath();
-      g.fill();
-    }
-    if (variant === "bag") {
-      g.fillRect(26, 46, 11, 15);
-    }
-  }
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
 
 
-// สุ่มแบบกำหนดค่าได้จากรหัสโซน: ทุกจอในโซนเดียวกันได้ตำแหน่งเดียวกัน
-function seededRandom(seed: string) {
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return () => {
-    h = (h + 0x6d2b79f5) | 0;
-    let t = Math.imul(h ^ (h >>> 15), 1 | h);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 // กล่องของขวัญ มีริบบิ้นไขว้ และโบว์ด้านบน
 function makeGiftBox(size: number, color: number) {
