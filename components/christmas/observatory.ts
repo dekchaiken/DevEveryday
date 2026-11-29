@@ -45,6 +45,8 @@ export type Observatory = {
   viewPos: THREE.Vector3; // จุดกล้องบนระเบียง
   viewTgt: THREE.Vector3; // มองกลับมาที่ต้นคริสต์มาสและท้องฟ้า
   scopeTgt: THREE.Vector3; // มุมกล้องโทรทรรศน์ (ท้องฟ้าเหนือลาน)
+  scopePos: THREE.Vector3; // ตำแหน่งกล้องตอนส่อง (เหนือโดม ไม่มีอะไรบัง)
+  sky: THREE.Points; // ดาวละเอียดที่เห็นเฉพาะตอนส่องกล้อง
   update: (t: number, reduced: boolean) => void;
   dispose: () => void;
 };
@@ -243,6 +245,32 @@ export function buildObservatory(opts: { small: boolean; glowTex: THREE.Texture 
   const viewPos = toWorld(0.6, T + 4.6, 5.2);
   const viewTgt = new THREE.Vector3(0, 6.5, 0);
   const scopeTgt = toWorld(0, T + 60, 70);
+  const scopePos = toWorld(0, T + 6.9, 1.4);
+  // ดาวละเอียดหลายพันดวงบนทรงกลมรอบหอ (มีสีอุ่น/เย็นเล็กน้อย) เห็นเฉพาะตอนส่องกล้อง
+  const N = opts.small ? 1800 : 3600;
+  const sp = new Float32Array(N * 3);
+  const sc = new Float32Array(N * 3);
+  const col = new THREE.Color();
+  for (let i = 0; i < N; i++) {
+    const u = Math.random();
+    const v = 0.08 + Math.random() * 0.92;
+    const th = u * Math.PI * 2;
+    const ph = Math.acos(1 - v); // ครึ่งบนของท้องฟ้า
+    const r = 170;
+    sp[i * 3] = scopePos.x + Math.sin(ph) * Math.cos(th) * r;
+    sp[i * 3 + 1] = scopePos.y + Math.cos(ph) * r;
+    sp[i * 3 + 2] = scopePos.z + Math.sin(ph) * Math.sin(th) * r;
+    col.setHSL(Math.random() < 0.5 ? 0.58 : 0.1, 0.5, 0.75 + Math.random() * 0.25);
+    sc[i * 3] = col.r;
+    sc[i * 3 + 1] = col.g;
+    sc[i * 3 + 2] = col.b;
+  }
+  const skyGeo = new THREE.BufferGeometry();
+  skyGeo.setAttribute("position", new THREE.BufferAttribute(sp, 3));
+  skyGeo.setAttribute("color", new THREE.BufferAttribute(sc, 3));
+  const sky = new THREE.Points(skyGeo, new THREE.PointsMaterial({ size: 1.5, map: opts.glowTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, sizeAttenuation: true }));
+  sky.frustumCulled = false;
+  sky.visible = false;
 
   return {
     group,
@@ -250,6 +278,8 @@ export function buildObservatory(opts: { small: boolean; glowTex: THREE.Texture 
     viewPos,
     viewTgt,
     scopeTgt,
+    scopePos,
+    sky,
     update: (t, reduced) => {
       if (reduced) return;
       dome.rotation.y = Math.sin(t * 0.08) * 0.5;
