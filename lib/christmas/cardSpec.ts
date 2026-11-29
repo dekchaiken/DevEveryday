@@ -2,11 +2,17 @@
 
 import type { Social } from "@/lib/christmas/social";
 
-export const CARD_THEMES = ["kraft", "pine", "candy", "frost", "berry", "night"] as const;
+export const CARD_THEMES = [
+  "kraft", "pine", "candy", "frost", "berry", "night",
+  "gingham", "gold", "mint", "starry", "aurora", "cocoa", "polka", "pastel", "forest", "vintage", "snowfall", "ribbon",
+] as const;
 export type CardTheme = (typeof CARD_THEMES)[number];
 
 export const ENVELOPES = ["red", "gold", "green", "white", "pink", "blue"] as const;
 export type Envelope = (typeof ENVELOPES)[number];
+// ลายบนซอง (สีซองเลือกได้อิสระด้วย envColor)
+export const ENV_PATTERNS = ["plain", "dots", "stripes", "hearts", "stars", "flakes", "gingham", "candy", "holly", "paws", "confetti"] as const;
+export type EnvPattern = (typeof ENV_PATTERNS)[number];
 
 // สติ๊กเกอร์ของตกแต่ง 52 ชิ้น วาดเองทั้งชุด ใช้ได้ทั้งบนการ์ดและบนซอง
 export const STICKER_KINDS = [
@@ -16,17 +22,25 @@ export const STICKER_KINDS = [
   "icicle", "ribbon", "tag", "stamp", "seal", "crown", "house", "mug", "bird", "bunny",
   "lantern", "firework", "rainbow", "mushroom", "flower", "snowglobe", "butterfly", "cat", "cupcake", "present_blue",
   "candy_round", "chocolate",
+  "elf", "angel", "polar_bear", "fox", "hedgehog", "puppy", "kitten", "seal_pup", "nutcracker", "drum",
+  "music", "poinsettia", "berries", "pine_branch", "gift_stack", "cocoa", "marshmallow", "ornament_star", "ornament_heart", "candy_heart",
+  "sock", "scarf", "earmuffs", "ice_skate", "sled", "igloo", "north_pole", "letter",
 ] as const;
 export type StickerKind = (typeof STICKER_KINDS)[number];
 export type PropKind = StickerKind;
 export const PROP_KINDS = STICKER_KINDS;
 
 // ฟอนต์ที่เลือกได้ รองรับทั้งไทยและอังกฤษ ("plex" ใช้ฟอนต์ของแอปที่มีอยู่แล้ว)
-export const FONT_KEYS = ["plex", "mitr", "prompt", "kanit", "pattaya", "sriracha", "pacifico", "xmas"] as const;
+export const FONT_KEYS = ["plex", "mitr", "prompt", "kanit", "pattaya", "sriracha", "pacifico", "xmas", "itim", "mali", "charm", "chonburi", "srisakdi", "kodchasan", "niramit", "dancing"] as const;
 export type FontKey = (typeof FONT_KEYS)[number];
 
-export const TEXT_EFFECTS = ["none", "outline", "shadow", "glow"] as const;
+export const TEXT_EFFECTS = ["none", "outline", "shadow", "glow", "neon", "gold", "stamp", "double"] as const;
 export type TextEffect = (typeof TEXT_EFFECTS)[number];
+// พื้นหลังของกล่องข้อความ: ป้ายเม็ดยา ริบบิ้น ป้ายแท็ก บอลลูนคำพูด กระดาษโน้ต กรอบ
+export const TEXT_BGS = ["none", "pill", "banner", "tag", "bubble", "note", "frame"] as const;
+export type TextBg = (typeof TEXT_BGS)[number];
+export const TEXT_ALIGNS = ["left", "center", "right"] as const;
+export type TextAlign = (typeof TEXT_ALIGNS)[number];
 
 export const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 export const TEXT_COLORS = ["#1f2b22", "#ffffff", "#b91c3c", "#15803d", "#b9862a", "#1d4ed8", "#7c3aed", "#db2777"] as const;
@@ -47,6 +61,9 @@ export type TextItem = {
   bold: boolean;
   italic: boolean;
   effect: TextEffect;
+  bg?: TextBg; // ไม่มี = none
+  bgColor?: string; // สีพื้นหลังกล่อง
+  align?: TextAlign; // ไม่มี = center
 };
 
 export type CardSpec = {
@@ -57,14 +74,17 @@ export type CardSpec = {
   texts: TextItem[];
   name: string;
   bgColor?: string; // สีกระดาษกำหนดเอง (hex) ถ้าไม่ระบุใช้สีของแบบการ์ด
+  envColor?: string; // สีซองกำหนดเอง (hex) ทับสีของ envelope
+  envPattern?: EnvPattern; // ลายบนซอง
+  envInk?: string; // สีลายบนซอง
   wish?: string; // ฟิลด์เก่าก่อนมีกล่องข้อความ ใช้แสดงแทนถ้ายังไม่มี texts
 };
 
 // การ์ดที่บันทึกแล้วในห้อง พร้อมจำนวนถูกใจ
 export type CardRecord = CardSpec & { id: string; room: string; createdAt: number; likes: number; social?: Social };
 
-export const MAX_PROPS = 12;
-export const MAX_ENV_PROPS = 6;
+export const MAX_PROPS = 18;
+export const MAX_ENV_PROPS = 8;
 export const MAX_TEXTS = 4;
 export const TEXT_MAX = 80;
 export const NAME_MAX = 20;
@@ -77,7 +97,39 @@ export const THEME_LABEL: Record<CardTheme, string> = {
   frost: "น้ำแข็งใส",
   berry: "ลายเบอร์รี่",
   night: "ท้องฟ้ากลางคืน",
+  gingham: "ผ้าตารางแดง",
+  gold: "ทองฟอยล์",
+  mint: "มินต์ลูกกวาด",
+  starry: "ดาวระยิบ",
+  aurora: "แสงเหนือ",
+  cocoa: "โกโก้มาร์ชเมลโลว์",
+  polka: "จุดแดงขาว",
+  pastel: "พาสเทลหวาน",
+  forest: "ป่าสนหิมะ",
+  vintage: "โปสการ์ดวินเทจ",
+  snowfall: "หิมะโปรย",
+  ribbon: "ริบบิ้นของขวัญ",
 };
+// หมวดของแบบการ์ด (ใช้จัดกลุ่มในหน้าเลือก)
+export const THEME_GROUPS: { label: string; themes: CardTheme[] }[] = [
+  { label: "คลาสสิก", themes: ["kraft", "pine", "berry", "ribbon", "gingham", "vintage"] },
+  { label: "น่ารัก", themes: ["candy", "polka", "pastel", "mint", "cocoa", "frost"] },
+  { label: "หรูหรา", themes: ["gold", "night", "starry", "aurora", "forest", "snowfall"] },
+];
+export const ENV_PATTERN_LABEL: Record<EnvPattern, string> = {
+  plain: "เรียบ",
+  dots: "จุด",
+  stripes: "ทางม้าลาย",
+  hearts: "หัวใจ",
+  stars: "ดาว",
+  flakes: "เกล็ดหิมะ",
+  gingham: "ตาราง",
+  candy: "ลูกกวาด",
+  holly: "ฮอลลี่",
+  paws: "รอยเท้าแมว",
+  confetti: "คอนเฟตติ",
+};
+export const TEXT_BG_LABEL: Record<TextBg, string> = { none: "ไม่มี", pill: "ป้ายมน", banner: "ริบบิ้น", tag: "ป้ายแท็ก", bubble: "บอลลูน", note: "กระดาษโน้ต", frame: "กรอบ" };
 
 export const ENVELOPE_LABEL: Record<Envelope, string> = { red: "แดง", gold: "ทอง", green: "เขียว", white: "ขาว", pink: "ชมพู", blue: "ฟ้า" };
 
@@ -90,9 +142,17 @@ export const FONT_LABEL: Record<FontKey, string> = {
   sriracha: "ศรีราชา",
   pacifico: "Pacifico",
   xmas: "Christmas",
+  itim: "อิทิม (กลมน่ารัก)",
+  mali: "มะลิ (ลายมือ)",
+  charm: "ชาร์ม (ตัวเขียน)",
+  chonburi: "ชลบุรี (หัวเรื่อง)",
+  srisakdi: "ศรีศักดิ์ (ลายไทย)",
+  kodchasan: "คชสาร",
+  niramit: "นิรมิต",
+  dancing: "Dancing Script",
 };
 
-export const EFFECT_LABEL: Record<TextEffect, string> = { none: "ปกติ", outline: "ขอบ", shadow: "เงา", glow: "เรืองแสง" };
+export const EFFECT_LABEL: Record<TextEffect, string> = { none: "ปกติ", outline: "ขอบขาว", shadow: "เงา", glow: "เรืองแสง", neon: "นีออน", gold: "ทองคำ", stamp: "ตรายาง", double: "สองชั้น" };
 
 export const PROP_LABEL: Record<StickerKind, string> = {
   bell: "กระดิ่ง",
@@ -147,6 +207,34 @@ export const PROP_LABEL: Record<StickerKind, string> = {
   present_blue: "ของขวัญฟ้า",
   candy_round: "ลูกอม",
   chocolate: "ช็อกโกแลต",
+  elf: "เอลฟ์",
+  angel: "นางฟ้า",
+  polar_bear: "หมีขาว",
+  fox: "จิ้งจอก",
+  hedgehog: "เม่น",
+  puppy: "ลูกหมา",
+  kitten: "ลูกแมวหมวกซานต้า",
+  seal_pup: "แมวน้ำ",
+  nutcracker: "ทหารนัทแคร็กเกอร์",
+  drum: "กลอง",
+  music: "ตัวโน้ต",
+  poinsettia: "ดอกคริสต์มาส",
+  berries: "เบอร์รี่",
+  pine_branch: "กิ่งสน",
+  gift_stack: "กองของขวัญ",
+  cocoa: "โกโก้มาร์ชเมลโลว์",
+  marshmallow: "มาร์ชเมลโลว์",
+  ornament_star: "ดาวประดับ",
+  ornament_heart: "หัวใจประดับ",
+  candy_heart: "ขนมไม้หัวใจ",
+  sock: "ถุงเท้าไหมพรม",
+  scarf: "ผ้าพันคอ",
+  earmuffs: "ที่ปิดหู",
+  ice_skate: "รองเท้าสเก็ต",
+  sled: "เลื่อนหิมะ",
+  igloo: "อิกลู",
+  north_pole: "ป้ายขั้วโลกเหนือ",
+  letter: "จดหมายถึงซานต้า",
 };
 
 export const DEFAULT_CARD: CardSpec = { theme: "kraft", envelope: "red", props: [], envProps: [], texts: [], name: "" };
@@ -208,14 +296,33 @@ export function parseCard(body: Record<string, unknown>, isBlocked: (s: string) 
       bold: o.bold === true,
       italic: o.italic === true,
       effect: pick(o.effect, TEXT_EFFECTS) ?? "none",
+      ...(pick(o.bg, TEXT_BGS) && o.bg !== "none" ? { bg: o.bg as TextBg } : {}),
+      ...(typeof o.bgColor === "string" && HEX_RE.test(o.bgColor) ? { bgColor: o.bgColor } : {}),
+      ...(pick(o.align, TEXT_ALIGNS) && o.align !== "center" ? { align: o.align as TextAlign } : {}),
     });
   }
 
   const name = typeof body.name === "string" ? body.name.trim().slice(0, NAME_MAX) : "";
   const bgColor = typeof body.bgColor === "string" && HEX_RE.test(body.bgColor) ? body.bgColor : undefined;
+  const envColor = typeof body.envColor === "string" && HEX_RE.test(body.envColor) ? body.envColor : undefined;
+  const envInk = typeof body.envInk === "string" && HEX_RE.test(body.envInk) ? body.envInk : undefined;
+  const envPattern = pick(body.envPattern, ENV_PATTERNS);
   if (!name) return { error: "กรุณาใส่ชื่อที่จะแสดงบนการ์ด" };
   if (texts.length === 0) return { error: "เพิ่มข้อความอวยพรอย่างน้อย 1 กล่อง" };
   if (isBlocked(name) || texts.some((t) => isBlocked(t.text))) return { error: "ข้อความมีคำที่ไม่เหมาะสม กรุณาแก้ไข" };
 
-  return { value: { theme, envelope, props, envProps, texts, name, ...(bgColor ? { bgColor } : {}) } };
+  return {
+    value: {
+      theme,
+      envelope,
+      props,
+      envProps,
+      texts,
+      name,
+      ...(bgColor ? { bgColor } : {}),
+      ...(envColor ? { envColor } : {}),
+      ...(envInk ? { envInk } : {}),
+      ...(envPattern && envPattern !== "plain" ? { envPattern } : {}),
+    },
+  };
 }

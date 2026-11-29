@@ -11,7 +11,7 @@ import { buildCottage, candyStripes, giftBox, miniPine, woodMaterial } from "./z
 import { buildZoneSign, ZONE_SIGN_H } from "./giantSign";
 import { glowPoints } from "./glowPoints";
 
-export type VillageCard = { id: string; envelope: string; name: string };
+export type VillageCard = { id: string; envelope: string; name: string; color?: string; pattern?: string; ink?: string };
 export type CardEntry = { id: string; pos: THREE.Vector3; normal: THREE.Vector3; stop: number };
 export type WishVillage = {
   group: THREE.Group; // วางไว้ที่จุดกลางโซน
@@ -48,14 +48,49 @@ const COLS = ATLAS_W / CELL_W;
 const ROWS = Math.floor(ATLAS_H / CELL_H);
 const PER_ATLAS = COLS * ROWS;
 
-function drawEnvelope(g: CanvasRenderingContext2D, x0: number, y0: number, env: string, name: string) {
+// ปรับสีให้เข้มขึ้น (ใช้ทำด้านหน้าซองจากสีที่ผู้ใช้เลือก)
+function darken(hex: string, k: number) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (v: number) => Math.max(0, Math.round(v * (1 - k)));
+  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+function drawEnvelope(g: CanvasRenderingContext2D, x0: number, y0: number, env: string, name: string, custom?: { color?: string; pattern?: string; ink?: string }) {
   const w = CELL_W - 4;
   const h = CELL_H - 4;
   const x = x0 + 2;
   const y = y0 + 2;
-  const [c1, c2, ink] = ENV_HEX[env] ?? ENV_HEX.red;
+  const base = ENV_HEX[env] ?? ENV_HEX.red;
+  const c1 = custom?.color ?? base[0];
+  const c2 = custom?.color ? darken(custom.color, 0.18) : base[1];
+  const ink = base[2];
   g.fillStyle = c1;
   g.fillRect(x, y, w, h);
+  // ลายบนซองแบบย่อ (จุดหรือเส้นจาง ๆ) ให้พอเห็นว่าซองมีลาย
+  if (custom?.pattern && custom.pattern !== "plain") {
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip();
+    g.fillStyle = custom.ink ?? "rgba(255,255,255,0.55)";
+    g.strokeStyle = custom.ink ?? "rgba(255,255,255,0.55)";
+    g.globalAlpha = 0.55;
+    g.lineWidth = 2;
+    const step = 12;
+    if (custom.pattern === "stripes" || custom.pattern === "candy") {
+      for (let k = -h; k < w; k += step) {
+        g.beginPath();
+        g.moveTo(x + k, y + h);
+        g.lineTo(x + k + h, y);
+        g.stroke();
+      }
+    } else if (custom.pattern === "gingham") {
+      for (let k = 0; k < w; k += step) g.fillRect(x + k, y, 4, h);
+      for (let k = 0; k < h; k += step) g.fillRect(x, y + k, w, 4);
+    } else {
+      for (let yy = 4; yy < h; yy += step) for (let xx = 4 + ((yy / step) % 2) * 6; xx < w; xx += step) g.fillRect(x + xx, y + yy, 2.5, 2.5);
+    }
+    g.restore();
+  }
   g.fillStyle = c2;
   g.beginPath();
   g.moveTo(x, y + h);
@@ -535,7 +570,7 @@ export function buildWishVillage(opts: { glowTex: THREE.Texture; small: boolean 
   };
   function setCards(list: VillageCard[]) {
     const shown = list.slice(0, ZONE_CARD_SLOTS.length);
-    const key = shown.map((c) => `${c.id}:${c.envelope}:${c.name}`).join("|");
+    const key = shown.map((c) => `${c.id}:${c.envelope}:${c.name}:${c.color ?? ""}:${c.pattern ?? ""}`).join("|");
     if (key === lastKey) return;
     lastKey = key;
     clearCards();
@@ -558,7 +593,7 @@ export function buildWishVillage(opts: { glowTex: THREE.Texture; small: boolean 
       if (g) {
         g.clearRect(0, 0, ATLAS_W, ATLAS_H);
         entries.forEach((en, i) => {
-          if (en.atlas === a) drawEnvelope(g, (en.local % COLS) * CELL_W, Math.floor(en.local / COLS) * CELL_H, shown[i].envelope, shown[i].name);
+          if (en.atlas === a) drawEnvelope(g, (en.local % COLS) * CELL_W, Math.floor(en.local / COLS) * CELL_H, shown[i].envelope, shown[i].name, shown[i]);
         });
       }
       at.tex.needsUpdate = true;
