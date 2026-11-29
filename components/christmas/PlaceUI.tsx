@@ -149,17 +149,26 @@ export function PlacesMenu({
 function Sheet({ kind, kicker, title, children, onBack }: { kind: ZoneKind; kicker: string; title: string; children: ReactNode; onBack: () => void }) {
   return (
     <div className={`xpl-sheet is-${kind}`} role="dialog" aria-label={title}>
-      <span className="xpl-sheet-ic">
-        <PlaceIcon kind={kind} />
-      </span>
-      <div className="xpl-sheet-body">
-        <span className="xmas-mission-kicker">{kicker}</span>
-        <h2>{title}</h2>
-        {children}
+      <span className="xpl-sheet-stripe" aria-hidden />
+      <svg className="xpl-sheet-flake" viewBox="0 0 40 40" aria-hidden>
+        <path d="M20 2v36M4.4 11l31.2 18M4.4 29l31.2-18M20 8l-4-4M20 8l4-4M20 32l-4 4M20 32l4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+      </svg>
+      <div className="xpl-sheet-head">
+        <span className="xpl-sheet-ic">
+          <PlaceIcon kind={kind} />
+        </span>
+        <div className="xpl-sheet-titles">
+          <span className="xpl-kicker">{kicker}</span>
+          <h2>{title}</h2>
+        </div>
+        <button type="button" className="xpl-back" data-esc-home onClick={onBack} aria-label="กลับลาน">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden>
+            <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          กลับลาน
+        </button>
       </div>
-      <button type="button" className="xpl-back" data-esc-home onClick={onBack}>
-        กลับลาน
-      </button>
+      <div className="xpl-sheet-body">{children}</div>
     </div>
   );
 }
@@ -244,6 +253,28 @@ export function ObservatoryPanel({ showAt, minutes, now, scoping, onScope, onBac
   const phase = ((t % FLIGHT_PERIOD_MS) + FLIGHT_PERIOD_MS) % FLIGHT_PERIOD_MS;
   const flying = phase < FLIGHT_DURATION_MS;
   const nextFly = split(FLIGHT_PERIOD_MS - phase);
+  if (scoping)
+    return (
+      <>
+        <div className="xpl-scope" aria-hidden>
+          <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">
+            <circle cx="50" cy="50" r="44" fill="none" stroke="rgba(242,210,122,0.55)" strokeWidth="0.35" />
+            <circle cx="50" cy="50" r="41.5" fill="none" stroke="rgba(242,210,122,0.25)" strokeWidth="0.25" strokeDasharray="0.6 1.4" />
+            <path d="M50 14v10M50 76v10M14 50h10M76 50h10" stroke="rgba(242,210,122,0.7)" strokeWidth="0.35" />
+            <circle cx="50" cy="50" r="1.2" fill="none" stroke="rgba(242,210,122,0.8)" strokeWidth="0.3" />
+          </svg>
+        </div>
+        <div className="xpl-scope-chip" aria-live="polite">
+          <i className={flying ? "is-live" : ""} />
+          {flying ? "กำลังติดตามซานต้า! รถเลื่อนบินผ่านลานอยู่ตอนนี้" : `กำลังส่องดวงจันทร์ · ซานต้าจะบินผ่านในอีก ${nextFly.m}:${pad(nextFly.s)} นาที`}
+        </div>
+        <div className="xpl-scope-bar">
+          <button type="button" className="xpl-cta is-ghost" data-esc-home onClick={onScope}>
+            เลิกส่องกล้อง
+          </button>
+        </div>
+      </>
+    );
   return (
     <Sheet kind="observatory" kicker="หอดูดาวบนเนิน" title={live ? "สุขสันต์วันคริสต์มาส!" : over ? "ขอบคุณที่มาฉลองด้วยกัน" : "นับถอยหลังสู่คืนคริสต์มาส"} onBack={onBack}>
       {!live && !over && (
@@ -272,7 +303,7 @@ export function ObservatoryPanel({ showAt, minutes, now, scoping, onScope, onBac
         <small className={flying ? "is-live" : ""}>{flying ? "ซานต้ากำลังบินผ่านลานอยู่ตอนนี้!" : `ซานต้าจะบินผ่านในอีก ${nextFly.m}:${pad(nextFly.s)} นาที`}</small>
       </div>
       <button type="button" className="xpl-cta is-ghost" aria-pressed={scoping} onClick={onScope}>
-        {scoping ? "เลิกส่องกล้อง" : "ส่องกล้องโทรทรรศน์"}
+        {flying ? "ส่องกล้องดูซานต้า" : "ส่องกล้องดูดวงจันทร์"}
       </button>
     </Sheet>
   );

@@ -1091,7 +1091,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
 
   return (
     <div
-      className={`xmas-stage ${zoneOpen ? "is-zone" : ""} ${snowPlay ? "is-snowplay" : ""} ${skating ? "is-skating" : ""}`}
+      className={`xmas-stage ${zoneOpen ? "is-zone" : ""} ${snowPlay ? "is-snowplay" : ""} ${skating ? "is-skating" : ""} ${place ? "is-place" : ""}`}
       style={{ "--sky-top": room.skyTop, "--sky-bottom": room.skyBottom, "--room-accent": room.accent } as CSSProperties}
     >
       {/* พื้นหลังท้องฟ้าค่ำและดาว */}

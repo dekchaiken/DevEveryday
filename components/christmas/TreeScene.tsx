@@ -546,6 +546,10 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ---------- สถานที่ใหม่: หอดูดาวบนเนิน ป้ายลอย กองของขวัญใต้ต้น และนักสเก็ต ----------
     const observatory = buildObservatory({ small: isSmall, glowTex });
     scene.add(observatory.group);
+    scene.add(observatory.sky);
+    const MOON = new THREE.Vector3(34, 40, -180);
+    const tmpScope = new THREE.Vector3();
+    const scopeAim = new THREE.Vector3();
     const markers = buildZoneMarkers();
     scene.add(markers.group);
     const zoneHits = () => [...markers.hits, ...(observatory.group.visible ? [observatory.hit] : [])];
@@ -1099,9 +1103,14 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       stepWalk(now);
       if (camAnim) {
         const k = Math.min((now - camAnim.start) / camAnim.dur, 1);
-        const e = 1 - Math.pow(1 - k, 3);
+        // บินโค้ง: เร่งนุ่ม ๆ ทั้งตอนออกและตอนถึง
+        const e = camAnim.arc ? (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2) : 1 - Math.pow(1 - k, 3);
         camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, e);
         controls.target.lerpVectors(camAnim.fromTgt, camAnim.toTgt, e);
+        if (camAnim.arc) {
+          camera.position.y += Math.sin(Math.PI * e) * camAnim.arc;
+          controls.target.y += Math.sin(Math.PI * e) * camAnim.arc * 0.55;
+        }
         if (k >= 1) camAnim = null;
       }
       const stepDt = Math.min(0.05, (now - lastFrameAt) / 1000);
@@ -1109,6 +1118,13 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       if (walking) {
         // โหมดปาหิมะ: กล้องระดับสายตาเดินตามจอย/ปุ่ม
         walker.update(stepDt, t);
+      } else if (scoping) {
+        // ติดตามเป้าที่ส่องอย่างนุ่ม ๆ (ซานต้าบินผ่านก็เลื่อนตาม)
+        scopeTarget(tmpScope);
+        scopeAim.lerp(tmpScope, Math.min(1, stepDt * 2.5));
+        controls.target.copy(scopeAim);
+        camera.position.copy(observatory.scopePos);
+        camera.lookAt(scopeAim);
       } else if (skating) {
         // ลานสเก็ต: กล้องตามหลังนักสเก็ต (อัปเดตแล้วด้านบน) สั่นนิดหน่อยตอนชนขอบ
         if (shake > 0) {
@@ -1543,7 +1559,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const HAT_COLOR: Record<string, number> = { top: 0x1f2937, beanie: 0x3b82f6, santa: 0xdc2643, crown: 0xf5c542, pom: 0xf8fafc, holly: 0x16a34a, beret: 0xdc2643, earmuff: 0x1f2937 };
 
     // มุมมองบุคคลที่หนึ่ง: เลื่อนกล้องไปใกล้ลูกบอลที่เลือก และกลับมาที่เดิมเมื่อปิด
-    type CamAnim = { fromPos: THREE.Vector3; toPos: THREE.Vector3; fromTgt: THREE.Vector3; toTgt: THREE.Vector3; start: number; dur: number };
+    type CamAnim = { fromPos: THREE.Vector3; toPos: THREE.Vector3; fromTgt: THREE.Vector3; toTgt: THREE.Vector3; start: number; dur: number; arc?: number };
     let camAnim: CamAnim | null = null;
     let savedView: { pos: THREE.Vector3; tgt: THREE.Vector3; min: number } | null = null;
     // ---------- เดินกล้องตามจุดสำคัญ (ตำแหน่ง + จุดที่มอง) ----------
@@ -1551,10 +1567,11 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     type Key = { p: THREE.Vector3; look: THREE.Vector3; fov?: number; turn?: 1 | -1 }; // turn: บังคับทิศหันเมื่อหันเกือบกลับหลัง
     type PathAnim = { pc: THREE.CatmullRomCurve3; vc: THREE.CatmullRomCurve3; times: number[]; start: number; dur: number; end: Key; endMin: number; done?: () => void };
     let walkAnim: PathAnim | null = null;
-    function animateCam(toPos: THREE.Vector3, toTgt: THREE.Vector3, dur = 900) {
+    // arc = บินโค้งขึ้นสูงกลางทาง (ระยะไกล ๆ จะได้ไม่ลอดผ่านกำแพงหรือแนวเขาจนภาพกระตุก)
+    function animateCam(toPos: THREE.Vector3, toTgt: THREE.Vector3, dur = 900, arc = 0) {
       walkAnim = null;
       walkRef.v = false;
-      camAnim = { fromPos: camera.position.clone(), toPos, fromTgt: controls.target.clone(), toTgt, start: performance.now(), dur };
+      camAnim = { fromPos: camera.position.clone(), toPos, fromTgt: controls.target.clone(), toTgt, start: performance.now(), dur, arc };
     }
     // มุมกล้องในหมู่บ้าน: จอแนวตั้งกว้างกว่า เห็นกำแพงได้มากขึ้น
     let ZONE_FOV = 50;
@@ -1667,7 +1684,12 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     }
     function visitZone(kind: ZoneKind | null) {
       if (skating) stopSkate(true);
-      scoping = false;
+      if (scoping || observatory.sky.visible) {
+        window.clearTimeout(scopeTimer);
+        scoping = false;
+        observatory.sky.visible = false;
+        controls.enabled = true;
+      }
       if (kind === null) {
         atZone = null;
         markers.setHidden(null);
@@ -1676,7 +1698,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         camera.fov = baseFov();
         camera.updateProjectionMatrix();
         if (savedView) {
-          animateCam(savedView.pos, savedView.tgt, 1100);
+          const far = camera.position.distanceTo(savedView.pos) > 30;
+          animateCam(savedView.pos, savedView.tgt, far ? 2400 : 1100, far ? 24 : 0);
           controls.minDistance = savedView.min;
           savedView = null;
         }
@@ -1689,7 +1712,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       const v = zoneView(kind);
       controls.minDistance = 1.5;
       controls.maxDistance = kind === "observatory" ? 220 : 60;
-      animateCam(v.pos, v.tgt, reduced ? 1 : kind === "observatory" ? 1700 : 1100);
+      const far = camera.position.distanceTo(v.pos) > 30;
+      animateCam(v.pos, v.tgt, reduced ? 1 : far ? 2600 : 1100, far && !reduced ? 26 : 0);
     }
     function startSkate() {
       if (skating) return;
@@ -1719,12 +1743,33 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         animateCam(v.pos, v.tgt, 900);
       }
     }
+    // ส่องกล้อง: ขึ้นไปเหนือโดม ซูมแคบ เล็งดวงจันทร์ ถ้าซานต้ากำลังบินอยู่จะติดตามรถเลื่อนแทน
+    let scopeTimer = 0;
+    function scopeTarget(out: THREE.Vector3) {
+      const rig = flight.group.children[0];
+      return flight.isActive() && rig ? out.copy(rig.position) : out.copy(MOON);
+    }
     function setScope(on: boolean) {
       if (atZone !== "observatory") return;
-      scoping = on;
-      camera.fov = on ? 24 : baseFov();
-      camera.updateProjectionMatrix();
-      animateCam(observatory.viewPos.clone(), on ? observatory.scopeTgt.clone() : observatory.viewTgt.clone(), reduced ? 1 : 1200);
+      window.clearTimeout(scopeTimer);
+      scoping = false;
+      observatory.sky.visible = on;
+      if (on) {
+        controls.enabled = false;
+        camera.fov = 14;
+        camera.updateProjectionMatrix();
+        animateCam(observatory.scopePos.clone(), scopeTarget(new THREE.Vector3()), reduced ? 1 : 1300);
+        scopeTimer = window.setTimeout(() => {
+          camAnim = null;
+          scoping = true;
+          scopeAim.copy(controls.target);
+        }, reduced ? 10 : 1320);
+      } else {
+        camera.fov = baseFov();
+        camera.updateProjectionMatrix();
+        animateCam(observatory.viewPos.clone(), observatory.viewTgt.clone(), reduced ? 1 : 1100);
+        scopeTimer = window.setTimeout(() => (controls.enabled = true), 1120);
+      }
     }
     function dropGift(g: GiftRecord) {
       giftPile.set([g, ...(latest.current.gifts ?? []).filter((x) => x.id !== g.id)], g.id);
@@ -1945,7 +1990,12 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     function returnView() {
       if (skating) stopSkate(true);
       atZone = null;
-      scoping = false;
+      if (scoping || observatory.sky.visible) {
+        window.clearTimeout(scopeTimer);
+        scoping = false;
+        observatory.sky.visible = false;
+        controls.enabled = true;
+      }
       markers.setHidden(null);
       clearBeacon();
       village.highlight(null);
@@ -2536,6 +2586,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       markers.dispose();
       observatory.dispose();
       window.clearTimeout(skateTimer);
+      window.clearTimeout(scopeTimer);
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose?.();

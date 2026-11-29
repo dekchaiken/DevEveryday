@@ -96,7 +96,10 @@
 }
 .xpl-card.is-observatory .xpl-ic,
 .xpl-sheet.is-observatory .xpl-sheet-ic {
-  background: linear-gradient(160deg, #3b4f8f, #141e45);
+  background: linear-gradient(160deg, #34477f, #121a3c);
+}
+.xpl-ic {
+  box-shadow: inset 0 0 0 2px rgba(242, 194, 90, 0.7);
 }
 .xpl-tx {
   display: grid;
@@ -123,21 +126,33 @@
   color: #b8904a;
 }
 
-/* แผงล่างของสถานที่ */
+/* แผงล่างของสถานที่: การ์ดครีมขอบทอง แถบลูกกวาดด้านบน หัวข้อตัวเชิง (เข้าชุดกับป้ายภารกิจและโซนคำอวยพร) */
+.is-place .xmas-actions,
+.is-place .xmas-zoom {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 24px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.is-place .xmas-zoom {
+  transform: none;
+}
 .xpl-sheet {
   position: absolute;
   left: 50%;
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   z-index: 9;
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
-  gap: 12px 14px;
-  width: min(520px, calc(100vw - 24px));
-  padding: 16px 16px 14px;
+  gap: 10px;
+  width: min(540px, calc(100vw - 24px));
+  padding: 20px 18px 16px;
+  overflow: hidden;
   border-radius: 22px;
-  background: linear-gradient(180deg, #fffdf7, #f2e9d4);
+  background:
+    radial-gradient(circle at 100% 0, rgba(242, 194, 90, 0.18), transparent 46%),
+    linear-gradient(180deg, #fffdf7, #f3ead6);
   color: #1d2b22;
-  box-shadow: 0 26px 50px -22px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(184, 144, 74, 0.35);
+  box-shadow: 0 28px 54px -24px rgba(0, 0, 0, 0.8), inset 0 0 0 1px rgba(184, 144, 74, 0.45), inset 0 0 0 5px rgba(255, 253, 247, 0.7), inset 0 0 0 6px rgba(184, 144, 74, 0.22);
   transform: translateX(-50%);
   animation: xpl-up 0.42s cubic-bezier(0.3, 1.25, 0.6, 1) both;
 }
@@ -147,33 +162,77 @@
     transform: translate(-50%, 22px);
   }
 }
+.xpl-sheet-stripe {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 6px;
+  background: repeating-linear-gradient(-45deg, #c8323f 0 10px, #fbf3dc 10px 20px);
+  opacity: 0.9;
+}
+.xpl-sheet.is-rink .xpl-sheet-stripe {
+  background: repeating-linear-gradient(-45deg, #3f84c4 0 10px, #f3f8fd 10px 20px);
+}
+.xpl-sheet.is-observatory .xpl-sheet-stripe {
+  background: repeating-linear-gradient(-45deg, #1f2c4f 0 10px, #f2c25a 10px 20px);
+}
+.xpl-sheet-flake {
+  position: absolute;
+  right: -10px;
+  bottom: -12px;
+  width: 110px;
+  height: 110px;
+  color: rgba(184, 144, 74, 0.12);
+  pointer-events: none;
+}
+.xpl-sheet-head {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
 .xpl-sheet-ic {
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: 50px;
+  height: 50px;
   border-radius: 15px;
-  color: #fff;
-  box-shadow: 0 8px 16px -10px rgba(0, 0, 0, 0.6);
+  color: #fff3d2;
+  box-shadow: 0 8px 16px -10px rgba(0, 0, 0, 0.7), inset 0 0 0 2px rgba(242, 194, 90, 0.75);
 }
 .xpl-sheet-ic svg {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
 }
-.xpl-sheet-body {
+.xpl-sheet-titles {
   display: grid;
-  gap: 6px;
+  gap: 2px;
   min-width: 0;
+}
+.xpl-kicker {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #a2741f;
 }
 .xpl-sheet h2 {
   margin: 0;
-  font-size: 19px;
+  font-family: var(--serif, Georgia, serif);
+  font-size: 21px;
+  line-height: 1.2;
   text-wrap: balance;
+}
+.xpl-sheet-body {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
 }
 .xpl-sheet p {
   margin: 0;
   font-size: 13.5px;
-  line-height: 1.55;
+  line-height: 1.6;
   color: #4b5146;
 }
 .xpl-row {
@@ -211,8 +270,8 @@
   box-shadow: none;
 }
 .xpl-cta {
-  grid-column: 1 / -1;
-  height: 46px;
+  height: 48px;
+  margin-top: 2px;
   border: 0;
   border-radius: 14px;
   background: linear-gradient(180deg, #d6334a, #a3192f);
@@ -221,7 +280,14 @@
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 10px 20px -12px rgba(200, 50, 63, 0.9);
+  box-shadow: 0 10px 20px -12px rgba(200, 50, 63, 0.9), inset 0 0 0 1px rgba(255, 220, 150, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.2);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.xpl-cta:hover {
+  filter: brightness(1.06);
+}
+.xpl-cta:active {
+  transform: scale(0.98);
 }
 .xpl-cta:disabled {
   background: rgba(60, 50, 30, 0.18);
@@ -230,33 +296,31 @@
   cursor: default;
 }
 .xpl-cta.is-ghost {
-  background: #1f2c4f;
-  box-shadow: 0 10px 20px -12px rgba(20, 30, 70, 0.9);
-}
-.xpl-sheet-body + .xpl-cta {
-  margin-top: 2px;
+  background: linear-gradient(180deg, #2a3a66, #1a2546);
+  box-shadow: 0 10px 20px -12px rgba(20, 30, 70, 0.9), inset 0 0 0 1px rgba(242, 194, 90, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.12);
 }
 .xpl-back {
-  position: absolute;
-  top: -48px;
-  left: 50%;
-  height: 38px;
-  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 12px 0 9px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: rgba(14, 26, 20, 0.72);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  color: #fbf3dc;
+  border: 1px solid rgba(184, 144, 74, 0.45);
+  background: rgba(255, 255, 255, 0.7);
+  color: #5a4520;
   font: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 700;
   cursor: pointer;
-  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.xpl-back:hover {
+  background: #fff;
 }
 .xpl-cta:focus-visible,
 .xpl-back:focus-visible {
-  outline: 2px solid #f2c25a;
+  outline: 2px solid #c8323f;
   outline-offset: 2px;
 }
 .xpl-count {
@@ -974,15 +1038,27 @@
     width: 128px;
   }
   .xpl-sheet {
-    grid-template-columns: 44px minmax(0, 1fr);
-    padding: 14px 14px 12px;
+    padding: 18px 14px 14px;
+  }
+  .xpl-sheet-head {
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    gap: 10px;
   }
   .xpl-sheet-ic {
-    width: 44px;
-    height: 44px;
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+  }
+  .xpl-sheet-ic svg {
+    width: 24px;
+    height: 24px;
   }
   .xpl-sheet h2 {
-    font-size: 17px;
+    font-size: 17.5px;
+  }
+  .xpl-back {
+    height: 32px;
+    padding: 0 10px 0 7px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -991,4 +1067,68 @@
   .xpt-ctrl.is-finger i {
     animation: none;
   }
+}
+
+/* กล้องโทรทรรศน์: ขอบเลนส์กลม มืดรอบนอก เส้นเล็ง */
+.xpl-scope {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 46%, transparent 0 min(38vw, 38vh), rgba(4, 8, 18, 0.55) calc(min(38vw, 38vh) + 2px), rgba(2, 4, 10, 0.96) calc(min(38vw, 38vh) + 26px));
+  animation: xsbt-fade 0.6s ease both;
+}
+.xpl-scope svg {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(86vw, 86vh);
+  height: min(86vw, 86vh);
+  transform: translate(-50%, -50%);
+}
+.xpl-scope-chip {
+  position: fixed;
+  left: 50%;
+  top: calc(96px + env(safe-area-inset-top, 0px));
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(10, 16, 32, 0.78);
+  border: 1px solid rgba(242, 210, 122, 0.4);
+  color: #fbe7b0;
+  font-size: 13px;
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+.xpl-scope-chip i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8fb5e6;
+}
+.xpl-scope-chip i.is-live {
+  background: #ff5a6e;
+  box-shadow: 0 0 0 0 rgba(255, 90, 110, 0.7);
+  animation: xpl-ping 1.4s ease-out infinite;
+}
+@keyframes xpl-ping {
+  to {
+    box-shadow: 0 0 0 10px rgba(255, 90, 110, 0);
+  }
+}
+.xpl-scope-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+  z-index: 9;
+  width: min(320px, calc(100vw - 32px));
+  transform: translateX(-50%);
+}
+.xpl-scope-bar .xpl-cta {
+  width: 100%;
 }

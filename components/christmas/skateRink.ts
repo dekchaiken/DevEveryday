@@ -18,16 +18,19 @@ export type Skater = {
 const ICE_R = 4.55; // รัศมีที่ไถลได้ (ขอบลาน 5.1 ลบตัวคน)
 const MAX_SPEED = 6.2;
 
-function buildSkaterModel() {
+// ชุดสีนักสเก็ต: โค้ท ผ้าพันคอ/ถุงมือ หมวก ผม
+export type SkaterLook = { coat: number; scarf: number; hat: number; hair: number; skin?: number };
+export function buildSkaterModel(look: SkaterLook = { coat: 0xc8243b, scarf: 0x1f6b3f, hat: 0xc8243b, hair: 0x3a2a20 }) {
   const root = new THREE.Group();
-  const coat = new THREE.MeshPhysicalMaterial({ color: 0xc8243b, roughness: 0.55, clearcoat: 0.2 });
+  const coat = new THREE.MeshPhysicalMaterial({ color: look.coat, roughness: 0.55, clearcoat: 0.2 });
+  const hatM = new THREE.MeshStandardMaterial({ color: look.hat, roughness: 0.85 });
   const knit = new THREE.MeshStandardMaterial({ color: 0xf6f1e6, roughness: 0.95 });
-  const scarfM = new THREE.MeshStandardMaterial({ color: 0x1f6b3f, roughness: 0.9 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xf0c9a8, roughness: 0.6 });
+  const scarfM = new THREE.MeshStandardMaterial({ color: look.scarf, roughness: 0.9 });
+  const skin = new THREE.MeshStandardMaterial({ color: look.skin ?? 0xf0c9a8, roughness: 0.6 });
   const pants = new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.8 });
   const boot = new THREE.MeshStandardMaterial({ color: 0xf7f4ee, roughness: 0.5 });
   const blade = new THREE.MeshStandardMaterial({ color: 0xd8dde6, roughness: 0.2, metalness: 0.9 });
-  const hair = new THREE.MeshStandardMaterial({ color: 0x3a2a20, roughness: 0.9 });
+  const hair = new THREE.MeshStandardMaterial({ color: look.hair, roughness: 0.9 });
   const torso = new THREE.Group();
   torso.position.y = 0.86;
   root.add(torso);
@@ -44,7 +47,7 @@ function buildSkaterModel() {
   hairM.position.y = 0.83;
   hairM.rotation.x = -0.25;
   torso.add(hairM);
-  const beanie = new THREE.Mesh(new THREE.SphereGeometry(0.182, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), coat);
+  const beanie = new THREE.Mesh(new THREE.SphereGeometry(0.182, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), hatM);
   beanie.position.y = 0.86;
   torso.add(beanie);
   const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.04, 8, 20), knit);
@@ -100,7 +103,18 @@ function buildSkaterModel() {
     legs.push(hip);
   }
   root.traverse((o) => ((o as THREE.Mesh).isMesh ? ((o as THREE.Mesh).castShadow = true) : null));
-  return { root, torso, arms, legs, tail };
+  // ท่าไถล: push = กำลังออกแรงไถล (0..1) lean = เอียงเข้าโค้ง
+  const pose = (phase: number, push: number, lean: number, speed: number) => {
+    const sL = Math.max(0, Math.sin(phase)) * push;
+    const sR = Math.max(0, -Math.sin(phase)) * push;
+    legs[0].rotation.set(-sL * 0.55, 0, 0.12 + sL * 0.25);
+    legs[1].rotation.set(-sR * 0.55, 0, -0.12 - sR * 0.25);
+    torso.rotation.set(0.18 + Math.min(0.2, speed * 0.04), 0, lean * 0.6);
+    arms[0].rotation.set(Math.sin(phase) * (0.1 + push * 0.4), 0, -0.9 - Math.min(0.4, speed * 0.06));
+    arms[1].rotation.set(-Math.sin(phase) * (0.1 + push * 0.4), 0, 0.9 + Math.min(0.4, speed * 0.06));
+    tail.rotation.x = -0.3 - Math.min(0.9, speed * 0.15);
+  };
+  return { root, torso, arms, legs, tail, pose };
 }
 
 export function createSkater(opts: { center: THREE.Vector3; glowTex: THREE.Texture; overlay: HTMLElement; onStar: (n: number) => void; onSpin: () => void; onBump: () => void }): Skater {

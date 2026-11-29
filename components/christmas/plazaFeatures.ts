@@ -7,6 +7,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { AVENUE_ANGLES, AVENUE_FROM, AVENUE_TO, PLAZA_FEATURES, type PlazaFeature } from "@/lib/christmas/layout";
 import { buildReindeer, makeMats } from "./sleighModel";
 import { buildSantaHouse } from "./santaHouse";
+import { buildSkaterModel } from "./skateRink";
 import { buildHouse } from "./exclusiveHouse";
 import { buildItemModel } from "./decorItems";
 
@@ -307,28 +308,31 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
         }
       }
       root.add(b.build());
-      const coats = [M.red, M.green, M.gold, M.white];
-      const skaters: THREE.Group[] = [];
-      for (let k = 0; k < 5; k++) {
-        const sk = new Bake();
-        sk.add(new THREE.CapsuleGeometry(0.22, 0.55, 4, 8), coats[k % 4], [0, 0.75, 0]);
-        sk.add(new THREE.SphereGeometry(0.22, 12, 10), M.skin, [0, 1.4, 0]);
-        sk.add(new THREE.ConeGeometry(0.2, 0.34, 10), k % 2 ? M.red : M.green, [0, 1.72, 0]);
-        sk.add(new THREE.SphereGeometry(0.07, 6, 4), M.white, [0, 1.9, 0]);
-        for (const z of [-0.08, 0.08]) sk.add(new THREE.SphereGeometry(0.03, 6, 4), M.black, [0.19, 1.45, z]);
-        sk.add(new THREE.TorusGeometry(0.17, 0.06, 6, 12), k % 2 ? M.green : M.red, [0, 1.18, 0], [Math.PI / 2, 0, 0]);
-        for (const z of [-0.1, 0.1]) sk.add(new THREE.BoxGeometry(0.32, 0.06, 0.08), M.black, [0.03, 0.12, z]);
-        const s = sk.build();
-        root.add(s);
-        skaters.push(s);
-        rinkNpc.push(s);
-      }
+      // นักสเก็ตประจำลาน: ตัวเดียวกับที่ผู้เล่นใช้ ต่างกันที่ชุด ไถลวนเป็นวงพร้อมท่าออกแรงสลับขา
+      const looks = [
+        { coat: 0x1f6b3f, scarf: 0xc8243b, hat: 0xc8243b, hair: 0x231a15 },
+        { coat: 0xf3ead8, scarf: 0x3f74b8, hat: 0x3f74b8, hair: 0x7a5a3a },
+        { coat: 0x2f3e57, scarf: 0xe0b04f, hat: 0xe0b04f, hair: 0x1b1b1f },
+        { coat: 0x9b2244, scarf: 0xf6f1e6, hat: 0xf6f1e6, hair: 0x5a3c26 },
+        { coat: 0xd9a93a, scarf: 0x2f8a5a, hat: 0x2f8a5a, hair: 0x3a2a20 },
+      ];
+      const skaters = looks.map((lk, k) => {
+        const m = buildSkaterModel({ ...lk, skin: [0xf0c9a8, 0xc99a78, 0xe0b796, 0xa87656, 0xf0c9a8][k] });
+        m.root.scale.setScalar(k === 4 ? 0.78 : 0.95);
+        root.add(m.root);
+        rinkNpc.push(m.root);
+        return m;
+      });
       updates.push((t, r) => {
         skaters.forEach((s, k) => {
-          const rad = 2.2 + (k % 3) * 0.9;
-          const th = (r ? 0 : t * (0.35 + k * 0.05)) + k * 1.3;
-          s.position.set(Math.cos(th) * rad, 0.08, Math.sin(th) * rad);
-          s.rotation.set(0, -th, 0.06);
+          const rad = 1.6 + (k % 3) * 1.1;
+          const dir = k % 2 ? -1 : 1;
+          const w = (0.32 + k * 0.05) * dir;
+          const th = (r ? 0 : t * w) + k * 1.3;
+          s.root.position.set(Math.cos(th) * rad, 0.08, Math.sin(th) * rad);
+          // หันไปทางที่ไถล (สัมผัสวงกลม) เอียงเข้าหาจุดกลาง
+          s.root.rotation.set(0, -th + (dir > 0 ? 0 : Math.PI), 0);
+          s.pose(r ? 0 : t * 4 + k, r ? 0 : 0.6 + 0.4 * Math.sin(t * 0.7 + k), -0.25 * dir, Math.abs(w) * rad);
         });
       });
     } else if (f.kind === "market") {
