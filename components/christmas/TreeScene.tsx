@@ -461,7 +461,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const gifts = buildGiftHunt({ glowTex });
     gifts.group.name ||= "gifts";
     scene.add(gifts.group);
-    if (process.env.NODE_ENV !== "production") Object.assign(window as object, { __gifts: gifts, __cam: camera, __scene: scene });
+    if (process.env.NODE_ENV !== "production") Object.assign(window as object, { __gifts: gifts, __cam: camera, __scene: scene, __renderer: renderer });
     let huntSeed = "";
     let huntFound: number[] = [];
     let huntCount = 5;
@@ -747,27 +747,39 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const ro = new ResizeObserver(resize);
     ro.observe(mount);
 
-    // ความละเอียดปรับเองตามความเร็วเครื่อง: วาดไม่ทัน 60 fps ต่อเนื่อง 1.5 วินาที ลดลงทีละขั้น
+    // ความละเอียดปรับเองตามความเร็วเครื่อง: วาดไม่ทันต่อเนื่อง 1.5 วินาที ลดลงทีละขั้น
     // และเครื่องเหลือแรงต่อเนื่อง 5 วินาที เพิ่มกลับ (ไม่เกินค่าตั้งต้น)
+    // เกณฑ์ต้องเทียบกับจังหวะจอจริง: จอ 60 Hz หนึ่งเฟรมคือ 16.7 มิลลิวินาที
+    // (เดิมตั้งเกณฑ์ "เหลือแรง" ไว้ที่ 15 ซึ่งต่ำกว่าจังหวะจอ ความละเอียดจึงลดแล้วไม่เคยคืน)
+    const SLOW_MS = 21; // ช้ากว่านี้ถือว่าวาดไม่ทัน (ต่ำกว่าราว 48 fps)
+    const FAST_MS = 17.6; // เร็วกว่านี้ถือว่าเครื่องยังเหลือแรง
     const PR_MAX = renderer.getPixelRatio();
     const PR_MIN = isSmall ? 0.75 : 0.9;
     let frameAvg = 16.7;
     let slowFor = 0;
     let fastFor = 0;
+    // ถ้าลดความละเอียดจนต่ำสุดแล้วยังวาดไม่ทัน (เช่น มือถือร้อนจนเครื่องลดความเร็วลงเองหลังเล่นไปสักพัก)
+    // ให้เข้าขั้นประหยัด: หยุดหิมะและลดความละเอียดลงได้อีก แล้วคืนให้เมื่อเครื่องกลับมาไหวต่อเนื่อง
+    // ไม่ปิดเงาเพราะต้องคอมไพล์เชดเดอร์ใหม่ จะกระตุกตอนสลับเอง
+    const PR_ECO = isSmall ? 0.55 : 0.7;
+    let eco = false;
+    let ecoSlow = 0;
+    let ecoFast = 0;
     function governPixelRatio(dtMs: number) {
       if (dtMs > 200) return; // แท็บเพิ่งกลับมาจากเบื้องหลัง ไม่นับ
       frameAvg += (dtMs - frameAvg) * 0.05;
       const pr = renderer.getPixelRatio();
-      if (frameAvg > 19) {
+      const floor = eco ? PR_ECO : PR_MIN;
+      if (frameAvg > SLOW_MS) {
         slowFor += dtMs;
         fastFor = 0;
-        if (slowFor > 1500 && pr > PR_MIN) {
-          renderer.setPixelRatio(Math.max(PR_MIN, pr - 0.15));
+        if (slowFor > 1500 && pr > floor) {
+          renderer.setPixelRatio(Math.max(floor, pr - 0.15));
           resize();
           slowFor = 0;
           frameAvg = 16.7;
         }
-      } else if (frameAvg < 15 && pr < PR_MAX) {
+      } else if (frameAvg < FAST_MS && pr < PR_MAX) {
         fastFor += dtMs;
         slowFor = 0;
         if (fastFor > 5000) {
@@ -779,7 +791,30 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         slowFor = 0;
         fastFor = 0;
       }
+      // ขั้นประหยัด: ดูจากความเร็วเฟรมตอนที่ความละเอียดลงไปต่ำสุดแล้ว
+      if (!eco && pr <= PR_MIN + 0.001 && frameAvg > SLOW_MS + 3) {
+        ecoFast = 0;
+        ecoSlow += dtMs;
+        if (ecoSlow > 6000) {
+          eco = true;
+          ecoSlow = 0;
+          frameAvg = 16.7;
+        }
+      } else if (frameAvg < FAST_MS) {
+        ecoSlow = 0;
+        ecoFast += dtMs;
+        if (eco && ecoFast > 20000) {
+          eco = false;
+          ecoFast = 0;
+          renderer.setPixelRatio(Math.min(PR_MAX, Math.max(pr, PR_MIN)));
+          resize();
+        }
+      } else {
+        ecoSlow = 0;
+        ecoFast = 0;
+      }
     }
+    const ecoOn = () => eco;
 
     // คลิกหรือแตะ: ถ้าโดนลูกบอลให้แสดงคำอวยพร ถ้าโดนผิวต้นให้เลือกตำแหน่งแขวน
     const raycaster = new THREE.Raycaster();
@@ -1256,7 +1291,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         (previewMesh.material as THREE.MeshBasicMaterial).opacity = 0.5 + 0.2 * Math.sin(t * 4);
       }
 
-      snow.visible = snowingRef.current;
+      snow.visible = snowingRef.current && !ecoOn();
       const pos = snowGeo.getAttribute("position") as THREE.BufferAttribute;
       if (!reduced && snowingRef.current) {
         for (let i = 0; i < SNOW; i++) {
@@ -1602,21 +1637,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ---------- เดินกล้องตามจุดสำคัญ (ตำแหน่ง + จุดที่มอง) ----------
     // ทิศที่มองถูกแปลงเป็นมุมส่าย/มุมก้มแล้วต่อกันอย่างต่อเนื่อง กล้องจึงหันอย่างนุ่มนวลไม่สะบัดหรือหันกลับหลังเอง
     type Key = { p: THREE.Vector3; look: THREE.Vector3; fov?: number; turn?: 1 | -1 }; // turn: บังคับทิศหันเมื่อหันเกือบกลับหลัง
-    type PathAnim = {
-      curve: THREE.CatmullRomCurve3;
-      len: number;
-      keyS: number[]; // ระยะทางสะสมของจุดผ่านแต่ละจุด
-      keys: Key[];
-      dur: number; // วินาที
-      accel: number; // วินาทีที่ใช้ออกตัว/ชะลอ
-      start: number;
-      last: number;
-      dir: THREE.Vector3; // ทิศที่สายตามองอยู่ (หันแบบหน่วง ไม่สะบัด)
-      out: THREE.Vector3; // ทิศที่กล้องมองจริง (จำกัดความเร็วการหัน)
-      end: Key;
-      endMin: number;
-      done?: () => void;
-    };
+    type PathAnim = { pc: THREE.CatmullRomCurve3; vc: THREE.CatmullRomCurve3; times: number[]; start: number; dur: number; end: Key; endMin: number; done?: () => void };
     let walkAnim: PathAnim | null = null;
     // arc = บินโค้งขึ้นสูงกลางทาง (ระยะไกล ๆ จะได้ไม่ลอดผ่านกำแพงหรือแนวเขาจนภาพกระตุก)
     function animateCam(toPos: THREE.Vector3, toTgt: THREE.Vector3, dur = 900, arc = 0) {
@@ -1630,149 +1651,71 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const zoneFov = () => (renderer.domElement.clientHeight < 520 && camera.aspect > 1 ? 76 : camera.aspect < 0.7 ? (renderer.domElement.clientHeight < 700 ? 80 : 74) : camera.aspect < 1 ? 62 : 50);
     // มุมกล้องปกติ (จอแคบกว้างกว่า) ใช้ปลายทางของการเดินกลับ
     const baseFov = () => (camera.aspect < 0.8 ? 50 : 38);
-    // เดินตามเส้นทางแบบคนเดินจริง: ความเร็วคงที่ตามระยะทางจริงของเส้นโค้ง ออกตัวและหยุดนุ่ม ๆ
-    // สายตามองไปข้างหน้าตามทางที่เดิน (หันแบบหน่วง) ผสมกับจุดที่อยากให้มอง แล้วค่อย ๆ หันไปหาจุดหมายช่วงท้าย
     function playPath(keys: Key[], opts: { speed?: number; turn?: number; maxDur?: number; endMin?: number; done?: () => void } = {}) {
       camAnim = null;
       controls.minDistance = 0.2;
-      // ตัดจุดที่ซ้อนกันออก (เส้นโค้งจะหักถ้ามีจุดซ้ำ)
-      const pts: Key[] = [];
-      for (const k of keys) if (!pts.length || pts[pts.length - 1].p.distanceTo(k.p) > 0.05) pts.push(k);
-      if (pts.length < 2) pts.push({ ...keys[keys.length - 1], p: keys[keys.length - 1].p.clone().add(new THREE.Vector3(0, 0.001, 0)) });
-      const curve = new THREE.CatmullRomCurve3(
-        pts.map((k) => k.p.clone()),
-        false,
-        "centripetal",
-      );
-      curve.arcLengthDivisions = Math.max(400, pts.length * 120); // ละเอียดพอให้ความเร็วตามระยะทางคงที่จริง
-      const lens = curve.getLengths();
-      const len = Math.max(lens[lens.length - 1], 0.001);
-      const keyS = pts.map((_, i) => lens[Math.round((i / (pts.length - 1)) * (lens.length - 1))]);
       const speed = opts.speed ?? 4.2;
-      // เวลา: ตามระยะทาง บวกเวลาหันถ้าต้องหันมาก ทางยาวเกินจะเร่งขึ้นแต่ไม่เกินที่กำหนด
-      const startDir = controls.target.clone().sub(camera.position).normalize();
-      const last = pts[pts.length - 1];
-      const endDir = last.look.clone().sub(last.p).normalize();
-      const turnSec = (Math.acos(Math.min(1, Math.max(-1, startDir.dot(endDir)))) / (opts.turn ?? 1.6)) * 0.5;
-      const dur = Math.min(Math.max(len / speed + turnSec, 1.1), opts.maxDur ?? Infinity);
-      const now = performance.now();
+      // มุมส่ายต่อกันแบบไม่กระโดดข้าม ±180°
+      let prevYaw = 0;
+      const views = keys.map((k, i) => {
+        const d = k.look.clone().sub(k.p);
+        let yaw = Math.atan2(d.x, d.z);
+        if (i > 0) {
+          while (yaw - prevYaw > Math.PI) yaw -= Math.PI * 2;
+          while (yaw - prevYaw < -Math.PI) yaw += Math.PI * 2;
+          if (k.turn && Math.sign(yaw - prevYaw) !== k.turn && Math.abs(yaw - prevYaw) > 0.3) yaw += k.turn * Math.PI * 2;
+        }
+        prevYaw = yaw;
+        const pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+        return new THREE.Vector3(yaw, pitch, k.fov ?? camera.fov);
+      });
+      const segs: number[] = [];
+      for (let i = 1; i < keys.length; i++) {
+        const move = keys[i].p.distanceTo(keys[i - 1].p) / speed;
+        const turn = Math.abs(views[i].x - views[i - 1].x) / (opts.turn ?? 1.5); // จำกัดความเร็วการหัน ไม่ให้ภาพสะบัด
+        segs.push(Math.max(move, turn, 0.25));
+      }
+      // ทางยาวแค่ไหนก็จบในเวลาที่กำหนด (ความเร็วเพิ่มขึ้นเท่ากันทุกช่วง จึงยังลื่นเหมือนเดิม)
+      const total = Math.min(segs.reduce((a, b) => a + b, 0), opts.maxDur ?? Infinity);
+      const rawTotal = segs.reduce((a, b) => a + b, 0);
+      const times = [0];
+      segs.forEach((sg) => times.push(times[times.length - 1] + sg / rawTotal));
       walkRef.v = true;
       walkAnim = {
-        curve,
-        len,
-        keyS,
-        keys: pts,
-        dur,
-        accel: Math.min(0.9, dur * 0.3),
-        start: now,
-        last: now,
-        dir: startDir,
-        out: startDir.clone(),
+        pc: new THREE.CatmullRomCurve3(keys.map((k) => k.p.clone()), false, "centripetal"),
+        vc: new THREE.CatmullRomCurve3(views, false, "catmullrom", 0.5),
+        times,
+        start: performance.now(),
+        dur: total * 1000,
         end: keys[keys.length - 1],
         endMin: opts.endMin ?? 0.5,
         done: opts.done,
       };
     }
-    const tmpLook = new THREE.Vector3();
-    const FWD = new THREE.Vector3(0, 0, 1);
-    const qA = new THREE.Quaternion();
-    const qB = new THREE.Quaternion();
-    const qStep = new THREE.Quaternion();
-    const rotAxis = new THREE.Vector3();
-    const tmpAhead = new THREE.Vector3();
-    const tmpKey = new THREE.Vector3();
-    const tmpWant = new THREE.Vector3();
-    // ระยะที่เดินได้ ณ เวลา t: เร่งขึ้นช่วงแรก ความเร็วคงที่ตรงกลาง ชะลอช่วงท้าย (ความเร็วต่อเนื่อง ไม่กระตุก)
-    function travelled(t: number, w: PathAnim) {
-      const T = w.dur;
-      const a = w.accel;
-      const v = w.len / (T - a);
-      if (t <= 0) return 0;
-      if (t >= T) return w.len;
-      if (t < a) return (v * t * t) / (2 * a);
-      if (t > T - a) {
-        const r = T - t;
-        return w.len - (v * r * r) / (2 * a);
-      }
-      return (v * a) / 2 + v * (t - a);
-    }
+    const tmpDir = new THREE.Vector3();
     function stepWalk(now: number) {
       if (!walkAnim) return;
       const w = walkAnim;
-      const t = (now - w.start) / 1000;
-      const dt = Math.min(0.1, Math.max(0, (now - w.last) / 1000));
-      w.last = now;
-      const sNow = travelled(t, w);
-      const arrived = t >= w.dur;
-      const pos = arrived ? w.end.p.clone() : w.curve.getPointAt(Math.min(1, sNow / w.len));
-      // ช่วงของจุดผ่านที่อยู่ตอนนี้
+      const k = Math.min((now - w.start) / Math.max(w.dur, 1), 1);
+      // ออกตัวและหยุดแบบนุ่ม ช่วงกลางความเร็วคงที่
+      const e = k < 0.12 ? (k * k) / 0.24 : k > 0.88 ? 1 - ((1 - k) * (1 - k)) / 0.24 : 0.06 + (k - 0.12) * (0.88 / 0.76);
+      const n = w.times.length - 1;
       let j = 0;
-      while (j < w.keyS.length - 2 && sNow > w.keyS[j + 1]) j++;
-      const f = Math.min(1, Math.max(0, (sNow - w.keyS[j]) / Math.max(w.keyS[j + 1] - w.keyS[j], 1e-4)));
-      const fs = f * f * (3 - 2 * f);
-      // จุดที่อยากให้มองของช่วงนี้ กับทิศข้างหน้าตามทางเดิน
-      // ทิศที่อยากให้มอง: หมุนระหว่างทิศมองของจุดผ่านสองจุด (slerp) ไม่ผสมตำแหน่งจุดมอง ซึ่งอาจลอดหลังกล้องจนภาพสะบัด
-      tmpLook.copy(w.keys[j].look).sub(w.keys[j].p).normalize();
-      qA.setFromUnitVectors(FWD, tmpLook);
-      tmpLook.copy(w.keys[j + 1].look).sub(w.keys[j + 1].p).normalize();
-      qB.setFromUnitVectors(FWD, tmpLook);
-      qA.slerp(qB, fs);
-      tmpKey.copy(FWD).applyQuaternion(qA).normalize();
-      // ทิศข้างหน้า = ทิศของทางตรงจุดที่อยู่ถัดไปเล็กน้อย (นิ่งกว่าการเล็งไปจุดข้างหน้า ซึ่งจะแกว่งตอนใกล้สุดทาง)
-      w.curve.getTangentAt(Math.min(1, (sNow + 2) / w.len), tmpAhead);
-      if (tmpAhead.lengthSq() < 1e-6) tmpAhead.copy(tmpKey);
-      tmpAhead.normalize();
-      // สายตาระดับเกือบตรงเหมือนคนเดิน ไม่ก้มตามทางลาด (ตอนลงจากมุมสูงจะได้ไม่จ้องพื้นหิมะจนจอขาว)
-      tmpAhead.y = 0;
-      if (tmpAhead.lengthSq() < 1e-6) tmpAhead.copy(tmpKey).setY(0);
-      tmpAhead.normalize();
-      tmpAhead.y = -0.05;
-      tmpAhead.normalize();
-      const progress = sNow / w.len;
-      // กลางทางมองข้างหน้าเป็นหลัก ช่วง 40% สุดท้ายค่อย ๆ หันไปหาจุดหมาย (หันช้า ๆ ไม่สะบัดตอนใกล้ถึง)
-      const tail = Math.min(1, Math.max(0, (progress - 0.6) / 0.4));
-      const keyW = 0.35 + 0.65 * tail * tail * (3 - 2 * tail);
-      tmpWant.copy(tmpAhead).multiplyScalar(1 - keyW).addScaledVector(tmpKey, keyW).normalize();
-      // หันแบบหน่วงเหมือนหันศีรษะ ช่วงท้ายหน่วงน้อยลงให้ตรงจุดหมายพอดี
-      const k = 1 - Math.exp(-dt / (0.42 - 0.27 * tail));
-      w.dir.lerp(tmpWant, k).normalize();
-      // เดินระดับสายตา: โยกขึ้นลงเบา ๆ ตามจังหวะก้าว (ไม่โยกตอนลอยสูง ตอนออกตัว และตอนหยุด)
-      const speedK = Math.max(0, Math.min(1, t / w.accel, (w.dur - t) / w.accel));
-      const bob = pos.y < 2.4 && !reduced ? Math.sin((sNow / 0.75) * Math.PI) * 0.028 * speedK : 0;
+      while (j < n - 1 && e > w.times[j + 1]) j++;
+      const f = Math.min(Math.max((e - w.times[j]) / Math.max(w.times[j + 1] - w.times[j], 1e-6), 0), 1);
+      const u = (j + f) / n;
+      const pos = w.pc.getPoint(u);
+      const v = w.vc.getPoint(u);
       camera.position.copy(pos);
-      camera.position.y += bob;
-      // ช่วงท้ายสุดล็อกเข้าหาจุดหมายทีละนิด ถึงแล้วให้หันไปหาจุดหมายเต็มที่
-      const lock = arrived ? 1 : tail * tail * tail;
-      if (arrived) tmpKey.copy(w.end.look).sub(w.end.p).normalize();
-      tmpWant.copy(w.dir).lerp(tmpKey, lock).normalize();
-      // จำกัดความเร็วการหันเหมือนคนหันศีรษะ (~130°/วินาที) ทางเลี้ยวหักศอกจึงไม่สะบัด
-      const ang = w.out.angleTo(tmpWant);
-      const maxStep = 2.3 * dt;
-      if (ang > 1e-4) {
-        if (ang <= maxStep) w.out.copy(tmpWant);
-        else {
-          rotAxis.crossVectors(w.out, tmpWant);
-          if (rotAxis.lengthSq() < 1e-8) rotAxis.set(0, 1, 0);
-          w.out.applyQuaternion(qStep.setFromAxisAngle(rotAxis.normalize(), maxStep)).normalize();
-        }
-      }
-      controls.target.copy(camera.position).addScaledVector(w.out, 3);
-      // มุมกว้างของเลนส์: ไล่ตามระยะทาง
-      const fA = w.keys[j].fov ?? camera.fov;
-      const fB = w.keys[j + 1].fov ?? fA;
-      const fov = fA + (fB - fA) * fs;
-      if (Math.abs(camera.fov - fov) > 0.01) {
-        camera.fov = fov;
+      tmpDir.set(Math.sin(v.x) * Math.cos(v.y), Math.sin(v.y), Math.cos(v.x) * Math.cos(v.y));
+      controls.target.copy(pos).addScaledVector(tmpDir, 3);
+      if (Math.abs(camera.fov - v.z) > 0.01) {
+        camera.fov = v.z;
         camera.updateProjectionMatrix();
       }
-      // ถึงที่หมายแล้ว: หยุดเดิน หันต่อจนตรงจุดหมาย แล้วจึงจบ (ไม่ดีดภาพไปที่มุมสุดท้าย)
-      if (arrived && (ang < 0.01 || t > w.dur + 2.5)) {
+      if (k >= 1) {
         camera.position.copy(w.end.p);
         controls.target.copy(w.end.look);
-        if (w.end.fov) {
-          camera.fov = w.end.fov;
-          camera.updateProjectionMatrix();
-        }
         controls.minDistance = w.endMin;
         walkAnim = null;
         walkRef.v = false;
@@ -2075,7 +2018,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         camera.updateProjectionMatrix();
         controls.minDistance = 1.2;
       } else {
-        playPath(keys, { speed: 6, turn: 1.8, maxDur: 8, endMin: 1.2 });
+        playPath(keys, { speed: 9, turn: 1.8, maxDur: 6.8, endMin: 1.2 });
       }
       reportStop();
     }
@@ -2083,41 +2026,30 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     function tunnelRoute(stop: number, part: number): Key[] {
       const gateDir = new THREE.Vector3(ZONE_GATE.x, 0, ZONE_GATE.z).normalize();
       const gateDist = Math.hypot(ZONE_GATE.x, ZONE_GATE.z);
-      // จุดบนแนวทางเดินตรงจากต้นไม้ไปประตูโซน (ทางนี้ถูกปรับพื้นให้เรียบและไม่มีของวางขวาง)
       const at = (s: number, y = EYE) => gateDir.clone().multiplyScalar(s).setY(y);
-      // จุดรอบต้นไม้ที่รัศมีเดียวกัน (นอกวงเสาไฟที่ 7.7 จึงไม่เดินชนเสา)
-      const ring = (a: number, r: number, y = EYE) => new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
-      const base = baseFov();
+      const keys: Key[] = [{ p: camera.position.clone(), look: controls.target.clone(), fov: camera.fov }];
       const camA = Math.atan2(camera.position.z, camera.position.x);
       const gA = Math.atan2(gateDir.z, gateDir.x);
       const diff = wrap(gA - camA);
-      const WALK_R = 10; // รัศมีที่เดินอ้อมต้น (นอกวงเสาไฟที่ 7.7)
-      const keys: Key[] = [{ p: camera.position.clone(), look: controls.target.clone(), fov: camera.fov }];
-
-      // 1) ค่อย ๆ ลดระดับลงมายืนบนลาน: เริ่มลดตั้งแต่ก้าวแรกและลงถึงระดับสายตาระหว่างเดินอ้อมต้น
+      // วนรอบต้น (สูงเหนือหลังคาบ้าน Exclusive) กล้องหันมองต้นตลอด
+      const ringR = 7.2; // วงเสาไฟอยู่ที่ 7.7 แต่กล้องลอยสูงกว่าหัวเสา
       const sgn = Math.sign(diff) || 1;
-      const y0 = Math.max(EYE, camera.position.y);
-      keys.push({ p: ring(camA, WALK_R, EYE + (y0 - EYE) * 0.7), look: ring(camA + sgn * 0.5, WALK_R + 1, EYE), fov: base });
-
-      // 2) เดินอ้อมต้นที่ระดับสายตา จนมาอยู่ตรงแนวทางเดินเข้าประตู
-      const arcN = Math.abs(diff) > 0.3 ? Math.max(2, Math.ceil(Math.abs(diff) / 0.4)) : 0;
-      for (let i = 1; i <= arcN; i++) {
-        const a = camA + (diff * i) / arcN;
-        // ลดระดับที่เหลือให้หมดภายในหนึ่งในสามแรกของทางโค้ง
-        const drop = Math.max(0, 1 - i / Math.max(1, Math.min(arcN, 3)));
-        keys.push({ p: ring(a, WALK_R, EYE + (y0 - EYE) * 0.7 * drop), look: ring(a + sgn * 0.45, WALK_R, EYE - 0.1), fov: base });
+      if (Math.abs(diff) > 0.35) {
+        const n = Math.max(2, Math.ceil(Math.abs(diff) / 0.4));
+        for (let i = 0; i <= n; i++) {
+          const a = camA + (diff * i) / n;
+          const k = i / n;
+          keys.push({ p: new THREE.Vector3(Math.cos(a) * ringR, 4.0 + k * 0.9, Math.sin(a) * ringR), look: new THREE.Vector3(0, 3.0 + k * 0.6, 0), fov: baseFov() + 4 });
+        }
+      } else {
+        keys.push({ p: at(ringR, 3.8), look: new THREE.Vector3(0, 3.4, 0), fov: baseFov() + 6 });
       }
-
-      // 3) เดินตรงตามทางเดินไปยังประตู มองลอดอุโมงค์ไฟเข้าไปในหมู่บ้าน
-      // มุมเลนส์ค่อย ๆ เปิดกว้างตั้งแต่ก่อนถึงประตูจนเข้าไปในหมู่บ้าน (เปลี่ยนเร็ว ๆ จะดูเหมือนภาพบิด)
-      const fovAt = (k: number) => base + (ZONE_FOV - base) * k;
-      keys.push({ p: at(WALK_R + 1.5, arcN ? EYE : EYE + (y0 - EYE) * 0.35), look: at(gateDist + 8, 1.7), fov: fovAt(0.08) });
-      keys.push({ p: at(gateDist - 5), look: at(gateDist + 8, 1.7), fov: fovAt(0.25) });
-      keys.push({ p: at(gateDist - 2), look: at(gateDist + 6, 1.8), fov: fovAt(0.45) });
-      keys.push({ p: at(gateDist - 0.2), look: ZC.clone().setY(1.8), fov: fovAt(0.65) });
-
-      // 4) ลอดประตูเข้าทางเดินวงนอก แล้วผ่านช่องกำแพงวงกลางเข้าทางเดินวงใน (ถ้าจุดชมอยู่วงใน)
-      keys.push({ p: polar(GA, ZONE_WALKWAYS[1].r + 2.5), look: polar(GA, 4.0, 1.7), fov: fovAt(0.84) });
+      // ยกกล้องขึ้นแล้วหันกลับไปทางหมู่บ้าน (เห็นวิวลานและอุโมงค์ไฟจากมุมสูง) จากนั้นร่อนลงหัวอุโมงค์
+      keys.push({ p: at(ringR + 0.6, 6.0), look: at(gateDist + 10, 1.5), fov: baseFov() + 10, turn: -sgn as 1 | -1 }); // มุมส่ายลดลงเมื่อเดินทวนเข็ม จึงหันต่อในทิศเดียวกับที่วนมา
+      keys.push({ p: at(8.6, 2.1), look: at(gateDist + 6, 1.7), fov: baseFov() + 10 });
+      keys.push({ p: at(gateDist * 0.6), look: at(gateDist + 6, 1.8), fov: baseFov() + 10 });
+      keys.push({ p: at(gateDist - 1.2), look: ZC.clone().setY(1.9), fov: (baseFov() + ZONE_FOV) / 2 + 4 });
+      // ลอดประตูเข้าทางเดินวงนอก แล้วผ่านช่องกำแพงวงกลางเข้าทางเดินวงใน (ถ้าจุดชมอยู่วงใน)
       keys.push({ p: polar(GA, ZONE_WALKWAYS[1].r), look: polar(GA, 4.0, 1.7), fov: ZONE_FOV });
       const wTo = ZONE_STOPS[stop].walkway;
       if (wTo === 0) keys.push({ p: polar(GA, ZONE_WALKWAYS[0].r), look: polar(GA, 2.0, 1.6), fov: ZONE_FOV });
@@ -2163,37 +2095,23 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       const w = walkwayOf(camera.position);
       keys.push(...arcKeys(angleOf(camera.position), GA, ZONE_WALKWAYS[w].r));
       if (w === 0) keys.push({ p: polar(GA, ZONE_WALKWAYS[1].r), look: polar(GA, 30), fov: ZONE_FOV });
-      const base = baseFov();
-      // ออกประตูแล้วเดินตามทางกลับที่ระดับสายตา มองไปทางต้นคริสต์มาส (ไม่ลอยขึ้นกลางอากาศ)
-      // มุมเลนส์ค่อย ๆ แคบกลับตลอดทางเดิน ไม่หุบทีเดียวตอนออกประตู
-      const fovAt = (k: number) => base + (ZONE_FOV - base) * k;
-      const WALK_R = 10;
-      keys.push({ p: polar(GA, ZONE_WALKWAYS[1].r + 2.5), look: at(gateDist - 6, 1.9), fov: fovAt(0.8) });
-      keys.push({ p: at(gateDist + 0.5), look: new THREE.Vector3(0, 2.2, 0), fov: fovAt(0.55) });
-      keys.push({ p: at(gateDist - 2), look: new THREE.Vector3(0, 2.3, 0), fov: fovAt(0.33) });
-      keys.push({ p: at(gateDist - 6), look: new THREE.Vector3(0, 2.4, 0), fov: fovAt(0.12) });
-      keys.push({ p: at(WALK_R + 1.5), look: new THREE.Vector3(0, 2.6, 0), fov: base });
+      keys.push({ p: at(gateDist + 0.5), look: new THREE.Vector3(0, 2.4, 0), fov: baseFov() + 10 });
+      keys.push({ p: at(gateDist * 0.55, 1.9), look: new THREE.Vector3(0, 2.8, 0), fov: baseFov() + 8 });
+      // ออกจากอุโมงค์แล้ววนรอบต้น (มองต้นตลอด) กลับไปยังมุมเดิม
+      keys.push({ p: at(8.2, 3.4), look: new THREE.Vector3(0, 3.0, 0), fov: baseFov() + 4 });
       const gA = Math.atan2(gateDir.z, gateDir.x);
       const bA = Math.atan2(back.pos.z, back.pos.x);
       const d = wrap(bA - gA);
-      const sgn = Math.sign(d) || 1;
-      // เดินอ้อมต้นที่ระดับสายตา แล้วค่อยถอยขึ้นไปยังมุมมองเดิมตอนท้าย
-      if (Math.abs(d) > 0.3) {
-        const n = Math.max(2, Math.ceil(Math.abs(d) / 0.4));
-        for (let i = 1; i <= n; i++) {
+      if (Math.abs(d) > 0.35) {
+        const n = Math.max(2, Math.ceil(Math.abs(d) / 0.45));
+        for (let i = 1; i < n; i++) {
           const a = gA + (d * i) / n;
-          keys.push({
-            p: new THREE.Vector3(Math.cos(a) * WALK_R, EYE, Math.sin(a) * WALK_R),
-            look: new THREE.Vector3(Math.cos(a + sgn * 0.45) * (WALK_R + 1), EYE - 0.1, Math.sin(a + sgn * 0.45) * (WALK_R + 1)),
-            fov: base,
-          });
+          const r = 7.6 + (i / n) * Math.max(0, Math.hypot(back.pos.x, back.pos.z) - 7.6) * 0.5;
+          keys.push({ p: new THREE.Vector3(Math.cos(a) * r, 3.8 + (i / n) * 0.4, Math.sin(a) * r), look: new THREE.Vector3(0, 3.0, 0), fov: baseFov() + 2 });
         }
       }
-      // ยืนตรงแนวเดิมแล้วค่อยถอยกลับขึ้นมุมมองเดิม
-      const bR = Math.max(WALK_R, Math.hypot(back.pos.x, back.pos.z));
-      keys.push({ p: new THREE.Vector3(Math.cos(bA) * bR, EYE + 0.3, Math.sin(bA) * bR), look: new THREE.Vector3(0, 2.6, 0), fov: base });
-      keys.push({ p: back.pos.clone(), look: back.tgt.clone(), fov: base });
-      playPath(keys, { speed: 6, turn: 1.9, maxDur: 8, endMin: back.min });
+      keys.push({ p: back.pos.clone(), look: back.tgt.clone(), fov: baseFov() });
+      playPath(keys, { speed: 9, turn: 1.9, maxDur: 5.5, endMin: back.min });
     }
     // ตุ๊กตาหิมะที่คลิก: กล้องเลื่อนไปหา และตุ๊กตาโยกทักทายเบา ๆ ตอนเปิดดู
     let focusDecorGroup: THREE.Group | null = null;
@@ -2700,6 +2618,19 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // คอมไพล์ shader ทุกตัวล่วงหน้า แล้ววาดหนึ่งภาพให้ข้อมูลขึ้นการ์ดจอครบ ก่อนเริ่มวนลูป
     // ภาพแรกที่ผู้ใช้เห็นจึงไม่สะดุด และบอกหน้าเปิดว่าเริ่มลูกแก้วได้แล้ว
     let disposed = false;
+    // หน้าถูกซ่อน (สลับแอปหรือปิดจอ): หยุดวาดจนกว่าจะกลับมา ไม่เผาแบตและไม่ทำให้เครื่องร้อน
+    const onVisible = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      } else if (sceneBuilt && !disposed && !raf) {
+        lastFrameAt = performance.now();
+        lastGovAt = performance.now();
+        lastFlightFrame = performance.now();
+        frame();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
     const begin = () => {
       if (disposed) return;
       sceneBuilt = true;
@@ -2731,6 +2662,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
 
     teardown = () => {
       disposed = true;
+      document.removeEventListener("visibilitychange", onVisible);
       window.clearTimeout(batchTimer);
       delete document.documentElement.dataset.sceneReady;
       cancelAnimationFrame(raf);
