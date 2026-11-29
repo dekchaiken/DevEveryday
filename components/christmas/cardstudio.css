@@ -1301,7 +1301,9 @@
   position: relative;
   width: 100%;
   aspect-ratio: 3 / 2;
-  transform-style: preserve-3d;
+  /* ไม่ใช้ preserve-3d: Safari จะเรียงชั้นตามความลึกแทน z-index ทำให้การ์ดทะลุฝาซอง */
+  transform-style: flat;
+  isolation: isolate;
   transition: transform 1.1s cubic-bezier(0.45, 0, 0.3, 1), opacity 1.1s ease;
 }
 .xcs-send-env .xc-env-body {
@@ -1321,7 +1323,7 @@
   background: var(--env-front);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
   transform-origin: 50% 0;
-  transform: rotateX(180deg);
+  transform: perspective(700px) rotateX(180deg);
   transition: transform 0.55s cubic-bezier(0.3, 1.3, 0.6, 1);
   filter: brightness(1.05);
 }
@@ -1447,9 +1449,17 @@
   transform: scale(0.94);
 }
 /* ขั้นที่ 3: ฝาปิด ตราครั่งประทับ */
+.xcs-send-flap {
+  z-index: 1 !important;
+}
 .xcs-send.is-seal .xcs-send-flap,
 .xcs-send.is-fly .xcs-send-flap {
-  transform: rotateX(0deg);
+  z-index: 4 !important;
+  transform: perspective(700px) rotateX(0deg);
+}
+/* ตอนพับ การ์ดอยู่หน้าซอง ตอนใส่ลงซองค่อยลงไปอยู่ระหว่างตัวซองกับกระเป๋าหน้า */
+.xcs-send.is-fold .xcs-send-card {
+  z-index: 6;
 }
 .xcs-send.is-seal .xcs-seal,
 .xcs-send.is-fly .xcs-seal {
@@ -1515,16 +1525,19 @@
   .xcs-stage.is-env {
     grid-template-rows: minmax(0, 1fr) auto;
   }
+  /* ขนาดการ์ดคิดจากพื้นที่เวทีด้วย container units (Safari ไม่คิดความกว้างจาก aspect-ratio + ความสูงแบบ % ใน grid) */
+  .xcs-stage {
+    container-type: size;
+  }
   .xcs-card {
-    height: 100%;
+    width: min(92cqw, calc((100cqh - 46px) * 0.75));
+    height: auto;
     min-height: 0;
-    width: auto;
+    align-self: center;
   }
   .xcs-card .xc-card {
-    height: 100%;
-    width: auto;
-    max-width: 100%;
-    aspect-ratio: 3 / 4;
+    width: 100%;
+    height: auto;
   }
   .xcs-env-wrap {
     align-self: center;
@@ -1555,4 +1568,10 @@
   .xcs-steps button.is-need {
     animation: none;
   }
+}
+/* ปิดฝาแล้ว การ์ดอยู่ในซอง ไม่ให้โผล่ตรงมุมระหว่างฝากับกระเป๋าหน้า */
+.xcs-send.is-seal .xcs-send-card,
+.xcs-send.is-fly .xcs-send-card {
+  opacity: 0;
+  transition: bottom 0.9s cubic-bezier(0.5, 0, 0.3, 1), transform 0.9s cubic-bezier(0.5, 0, 0.3, 1), opacity 0.2s 0.25s ease;
 }

@@ -1184,3 +1184,25 @@
   font-size: 13px;
   color: rgba(251, 243, 220, 0.75);
 }
+
+.xld.from-gold::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(ellipse at 50% 45%, #fff6dc, #f3cf7a 70%, #e2a94a);
+  pointer-events: none;
+  animation: xld-gold-out 1s 0.1s ease forwards;
+}
+.xld-card {
+  position: relative;
+  z-index: 2;
+}
+.xld.from-gold .xld-card {
+  animation: xsbt-fade 0.6s 0.4s ease both;
+}
+@keyframes xld-gold-out {
+  to {
+    opacity: 0;
+  }
+}
