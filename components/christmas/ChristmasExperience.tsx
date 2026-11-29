@@ -57,6 +57,17 @@ const TreeScene = dynamic(() => import("./TreeScene").then((m) => m.default), {
 
 
 const POLL_MS = 3000;
+// คำอวยพรนำโชคในกล่องของขวัญ (เปิดกล่องละหนึ่งข้อ)
+const HUNT_FORTUNES = [
+  "ปีหน้าจะมีเรื่องดี ๆ เข้ามาไม่ขาดสาย",
+  "เงินทองไหลมาเทมา กระเป๋าตุงทั้งปี",
+  "ได้เจอคนที่ใช่ในจังหวะที่ใช่",
+  "สุขภาพแข็งแรง ยิ้มได้ทุกวัน",
+  "งานที่ตั้งใจจะสำเร็จเกินคาด",
+  "จะได้ไปเที่ยวที่ที่อยากไปมานาน",
+  "คนรอบตัวจะรักและคิดถึงคุณมากขึ้น",
+  "ความฝันเล็ก ๆ จะเป็นจริงเร็ว ๆ นี้",
+];
 
 // ---------- นาฬิกากลาง: แปลงเวลาเครื่องให้ตรงกับเวลาเซิร์ฟเวอร์ ----------
 function useServerClock() {
@@ -162,6 +173,42 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const [zonePins, setZonePins] = useState<{ id: string; x: number; y: number; visible: boolean; angle: number }[]>([]);
   const [myOrns, setMyOrns] = useState<Set<string>>(() => new Set()); // ลูกบอลที่เครื่องนี้แขวน
   const [myOrnIdx, setMyOrnIdx] = useState(0); // กด "ลูกบอลของฉัน" ซ้ำ = ไปลูกถัดไป
+  // ---------- ล่าของขวัญประจำวัน: 5 กล่องซ่อนในลาน เปลี่ยนทุกวัน (เวลาไทย) แยกตามห้อง ----------
+  const huntSeed = useMemo(() => `${roomId}:${new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" })}`, [roomId]);
+  const [huntFound, setHuntFound] = useState<number[]>([]);
+  const [huntOpen, setHuntOpen] = useState(false);
+  const [huntHint, setHuntHint] = useState<string | null>(null);
+  const [huntDone, setHuntDone] = useState(false);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(`xmas-hunt:${huntSeed}`);
+      const v: unknown = raw ? JSON.parse(raw) : [];
+      setHuntFound(Array.isArray(v) ? v.filter((x): x is number => typeof x === "number") : []);
+    } catch {
+      setHuntFound([]);
+    }
+  }, [huntSeed]);
+  const onGiftFound = useCallback(
+    (i: number, total: number) => {
+      setHuntFound((prev) => {
+        if (prev.includes(i)) return prev;
+        const next = [...prev, i];
+        try {
+          localStorage.setItem(`xmas-hunt:${huntSeed}`, JSON.stringify(next));
+        } catch {
+          /* โหมดส่วนตัว: นับได้เฉพาะรอบนี้ */
+        }
+        const fortune = HUNT_FORTUNES[(i + huntSeed.length) % HUNT_FORTUNES.length];
+        notifyRef.current("ok", `เจอของขวัญ ${next.length}/${total} · ${fortune}`);
+        if (next.length >= total) {
+          window.setTimeout(() => setHuntDone(true), 900);
+          [0, 350, 700].forEach((ms, k) => window.setTimeout(() => treeRef.current?.launchFirework(["gold", "red", "green"][k]), ms));
+        }
+        return next;
+      });
+    },
+    [huntSeed],
+  );
   useEffect(() => {
     setMineIds(myCardIds());
     setMyOrns(myOrnamentIds());
@@ -931,6 +978,9 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           }}
           snowing={snowOn}
           crowd={{ count: online?.count ?? 0, seed: room.id }}
+          hunt={{ seed: huntSeed, found: huntFound }}
+          onGiftFound={onGiftFound}
+          greetName={profile?.name ?? ""}
           key={room.id}
         />
       ) : (
@@ -1199,6 +1249,44 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             <span className="xmas-tree-count-pct">{hung > 0 && hungPct === 0 ? "<1%" : `${hungPct}%`}</span>
             <span className="xmas-mission-tag" aria-hidden>ภารกิจ</span>
           </button>
+          {!missionOpen && (
+            <button
+              type="button"
+              className={`xhunt-chip ${huntFound.length >= 5 ? "is-done" : ""}`}
+              onClick={() => {
+                setHuntHint(treeRef.current?.huntHint() ?? null);
+                setHuntOpen((v) => !v);
+              }}
+              aria-expanded={huntOpen}
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+                <path d="M4 11h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9zM3 7h18v4H3zM12 7v14M12 7c-1.5-3.5-5.5-3.5-5.5-1S9 7 12 7zm0 0c1.5-3.5 5.5-3.5 5.5-1S15 7 12 7z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+              </svg>
+              {huntFound.length >= 5 ? "ล่าของขวัญครบแล้ว" : "ล่าของขวัญ"}
+              <b>{Math.min(huntFound.length, 5)}/5</b>
+            </button>
+          )}
+          {huntOpen && !missionOpen && (
+            <div className="xhunt-pop" role="dialog" aria-label="ล่าของขวัญประจำวัน">
+              <button type="button" className="xmas-mission-x" aria-label="ปิด" onClick={() => setHuntOpen(false)}>
+                ×
+              </button>
+              <span className="xmas-mission-kicker">กิจกรรมประจำวัน</span>
+              <b className="xmas-mission-title">ล่าของขวัญ 5 กล่อง</b>
+              <p>กล่องของขวัญเรืองแสงซ่อนอยู่ทั่วลาน หมุนและซูมกล้องหา แล้วแตะเพื่อเปิด แต่ละกล่องมีคำอวยพรนำโชค ตำแหน่งเปลี่ยนใหม่ทุกวัน</p>
+              <div className="xhunt-dots" aria-label={`เจอแล้ว ${huntFound.length} จาก 5`}>
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <i key={i} className={huntFound.includes(i) ? "is-on" : ""} />
+                ))}
+              </div>
+              {huntFound.length < 5 ? (
+                <p className="xhunt-hint">เบาะแส: กล่องที่ใกล้ที่สุดอยู่{huntHint ?? "ในลาน"}</p>
+              ) : (
+                <p className="xhunt-hint">เก่งมาก! พรุ่งนี้มีกล่องชุดใหม่ซ่อนอยู่ที่อื่น</p>
+              )}
+              <p className="xhunt-tip">แตะคนที่เดินอยู่ในลานเพื่อทักทายได้ด้วยนะ</p>
+            </div>
+          )}
           {myInRoom.length > 0 && !missionOpen && (
             <button type="button" className="xmo-find" onClick={() => openMyOrnament()} aria-label={`ไปที่ลูกบอลของฉัน มี ${myInRoom.length} ลูก`}>
               <span className="xmo-find-dot" aria-hidden />
@@ -1255,6 +1343,18 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
         </div>
       )}
 
+      {huntDone && (
+        <div className="xmas-celebrate xhunt-done" role="dialog" aria-modal="true" aria-label="ล่าของขวัญครบแล้ว" onClick={() => setHuntDone(false)}>
+          <div className="xmas-celebrate-card" onClick={(e) => e.stopPropagation()}>
+            <span className="xmas-mission-kicker">ล่าของขวัญประจำวัน</span>
+            <h2>เจอครบทั้ง 5 กล่องแล้ว!</h2>
+            <p>ขอให้คำอวยพรนำโชคทั้งห้าข้อเป็นจริงนะ พรุ่งนี้กลับมาหากล่องชุดใหม่ได้อีก</p>
+            <button type="button" className="xmas-submit" aria-label="ปิด" onClick={() => setHuntDone(false)}>
+              เยี่ยมเลย
+            </button>
+          </div>
+        </div>
+      )}
       {/* ฉลองต้นครบ 999 คำอวยพร */}
       {celebrateOpen && (
         <div className="xmas-celebrate" role="dialog" aria-modal="true" aria-labelledby="xmas-celebrate-title" onClick={() => setCelebrateOpen(false)}>

@@ -470,6 +470,9 @@ export default function SnowGlobe3D({ opening, onOpen, onFinish, onFlash }: Prop
       if (!started) {
         started = true;
         cv.style.opacity = "1";
+        // บอกฉากหลักว่าลูกแก้วขึ้นจอแล้ว เริ่มสร้างฉากหลักเบื้องหลังได้
+        document.documentElement.dataset.globeShown = "1";
+        window.dispatchEvent(new Event("xmas-globe-shown"));
       }
     }
 
@@ -485,6 +488,7 @@ export default function SnowGlobe3D({ opening, onOpen, onFinish, onFlash }: Prop
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
+      delete document.documentElement.dataset.globeShown;
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onPointer);
       scene.traverse((o) => {
