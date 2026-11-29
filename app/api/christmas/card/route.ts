@@ -4,7 +4,7 @@ import { getRoom } from "@/lib/christmas/rooms";
 import { rateOk } from "@/lib/christmas/store";
 import { getConfig } from "@/lib/christmas/config";
 import { hasBlocked } from "@/lib/christmas/validate";
-import { parseCard, CARDS_PER_PERSON } from "@/lib/christmas/cardSpec";
+import { parseCard } from "@/lib/christmas/cardSpec";
 import { addCard, findCard, pageCards, releaseCardSlot, reserveCardSlot, toPublic, usedCardSlots } from "@/lib/christmas/cards";
 import { likesFor } from "@/lib/christmas/likes";
 import { maskIp, writeLog } from "@/lib/christmas/log";
@@ -30,7 +30,8 @@ export async function GET(req: Request) {
   // แบ่งเป็นหน้า: หน้าละไม่เกิน 300 ใบ อ่านเฉพาะหน้าที่ขอจากดัชนีเวลา (ไม่ดึงทั้งห้อง)
   const size = Math.min(300, Math.max(1, Number(url.searchParams.get("size")) || 60));
   const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
-  const [{ items, total }, used] = await Promise.all([pageCards(room.id, page, size), clientId ? usedCardSlots(room.id, clientId) : Promise.resolve(0)]);
+  const [{ items, total }, used, cfgGet] = await Promise.all([pageCards(room.id, page, size), clientId ? usedCardSlots(room.id, clientId) : Promise.resolve(0), getConfig()]);
+  const limit = cfgGet.activities.cardQuota;
   const likes = await likesFor(room.id, items.map((c) => c.id));
   return NextResponse.json(
     {
@@ -38,7 +39,8 @@ export async function GET(req: Request) {
       total,
       page,
       size,
-      left: clientId ? Math.max(0, CARDS_PER_PERSON - used) : CARDS_PER_PERSON,
+      left: clientId ? Math.max(0, limit - used) : limit,
+      limit,
     },
     { headers: { "Cache-Control": "no-store" } },
   );
@@ -80,8 +82,9 @@ export async function POST(req: Request) {
     ...(Object.keys(social).length ? { social } : {}),
   };
   // จองโควตาก่อนบันทึก ถ้าบันทึกไม่สำเร็จจะคืนโควตาให้
-  if (!(await reserveCardSlot(room.id, clientId))) {
-    return NextResponse.json({ error: `ส่งการ์ดในห้องนี้ครบ ${CARDS_PER_PERSON} ใบแล้ว ลองไปอวยพรห้องอื่นดูนะ` }, { status: 409 });
+  const limit = cfg.activities.cardQuota;
+  if (!(await reserveCardSlot(room.id, clientId, limit))) {
+    return NextResponse.json({ error: `ส่งการ์ดในห้องนี้ครบ ${limit} ใบแล้ว ลองไปอวยพรห้องอื่นดูนะ`, left: 0, limit }, { status: 409 });
   }
   try {
     await addCard(card);
@@ -91,5 +94,5 @@ export async function POST(req: Request) {
   }
   await writeLog({ type: "ornament", room: room.id, actor: maskIp(ip), text: `การ์ด ${card.name}` });
   const used = await usedCardSlots(room.id, clientId);
-  return NextResponse.json({ ok: true, card: toPublic(card, 0), left: Math.max(0, CARDS_PER_PERSON - used) });
+  return NextResponse.json({ ok: true, card: toPublic(card, 0), left: Math.max(0, limit - used), limit });
 }

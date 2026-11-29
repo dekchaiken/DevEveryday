@@ -11,6 +11,7 @@ import { createNavGrid, type NavGrid } from "./navGrid";
 export type PlazaCrowd = {
   group: THREE.Group;
   setOnline: (online: number) => void;
+  setLimit: (max: number) => void; // เพดานจำนวนคนจากหน้าแอดมิน (เครื่องเล็กใช้ครึ่งหนึ่ง) 0 = ปิด
   // สร้างแผนที่เดินได้จากกลุ่มวัตถุในฉาก (เรียกหลังฉากสร้างครบ)
   buildNav: (roots: THREE.Object3D[], skip: (o: THREE.Object3D) => boolean) => void;
   setObstacles: (snowmen: { x: number; z: number }[], houses: { x: number; z: number }[]) => void;
@@ -21,6 +22,10 @@ export type PlazaCrowd = {
   navFree: (x: number, z: number) => boolean; // ใช้ตรวจงานตอนพัฒนา
   pick: (raycaster: THREE.Raycaster) => number | null; // แตะโดนคนไหน (id)
   greet: (id: number, name: string) => void; // คนนั้นหันมาโบกมือทักผู้ใช้
+  // เกมปาหิมะ: ลำตัวของทุกคน (ไว้ตรวจว่าก้อนหิมะโดนใคร) และท่าทางตอนโดนปา
+  bodies: () => { id: number; x: number; z: number; h: number; r: number }[];
+  hit: (id: number, fromX: number, fromZ: number, allowThrow: boolean) => HitReaction | null;
+  onThrowBack: (fn: ((x: number, y: number, z: number) => void) | null) => void; // คนที่ปาคืนปล่อยก้อนหิมะตรงนี้
   // จุดว่างที่เดินถึงได้ กระจายทั่วลาน สุ่มแบบกำหนดค่าได้ (ใช้ซ่อนของขวัญประจำวัน)
   scatterSpots: (seed: string, n: number) => { x: number; z: number }[];
   dispose: () => void;
@@ -58,7 +63,15 @@ const SHOULDER_X = 0.215;
 const ARM = 0.56;
 const SEAT_Y = 0.47;
 
-type Activity = "walk" | "idle" | "look" | "card" | "sit" | "photo" | "chat" | "plan" | "greet";
+type Activity = "walk" | "idle" | "look" | "card" | "sit" | "photo" | "chat" | "plan" | "greet" | "hit";
+export type HitReaction = "flinch" | "laugh" | "brush" | "throw";
+const HIT_SAY: Record<HitReaction, string[]> = {
+  flinch: ["โอ๊ะ!", "เฮ้ย! เย็นนน", "ตกใจหมดเลย"],
+  laugh: ["ฮ่า ๆ โดนซะแล้ว!", "แม่นมากเลยนะ!", "555 ยอมแล้ว ๆ"],
+  brush: ["เย็นจัง! ปัดก่อน", "หิมะเต็มเสื้อเลย", "โดนจนได้นะ"],
+  throw: ["เอาคืนบ้าง!", "รับนี่ไป!", "ระวังนะ!"],
+};
+const THROW_AT = 1.2; // วินาทีหลังโดนปาที่ปล่อยก้อนหิมะคืน
 type PoiKind = "tree" | "card" | "bench" | "photo" | "feature" | "rail" | "wander" | "house";
 type Seat = { x: number; z: number; face: number; taken: boolean };
 type Poi = { kind: PoiKind; x: number; z: number; face: number; dur: [number, number]; seat?: Seat };
@@ -92,6 +105,8 @@ type Npc = {
   sitK: number;
   faceTo: number | null;
   slot: number;
+  react: HitReaction;
+  thrown: boolean;
 };
 type Bubble = { npc: Npc; t: number; dur: number; el: HTMLDivElement };
 
@@ -158,8 +173,9 @@ function preferredWalk(x: number, z: number) {
 
 export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; overlay: HTMLElement }): PlazaCrowd {
   const { small, camera } = opts;
-  const MAX = small ? 20 : 40;
-  const MIN = small ? 6 : 8;
+  const CAP = small ? 30 : 60; // ความจุของ InstancedMesh (เพดานสูงสุดที่แอดมินตั้งได้)
+  let MAX = small ? 20 : 40;
+  let MIN = small ? 6 : 8;
   const MAX_CHATS = small ? 2 : 4;
   const MAX_BUBBLES = small ? 3 : 6;
   const PLANS_PER_FRAME = small ? 1 : 2;
@@ -184,24 +200,24 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     meshes.push(im);
     return im;
   };
-  const coatM = inst(coatGeometry(seg), clothMat, MAX);
-  const headM = inst(new THREE.SphereGeometry(0.112, seg, Math.round(seg * 0.75)), skinMat, MAX);
+  const coatM = inst(coatGeometry(seg), clothMat, CAP);
+  const headM = inst(new THREE.SphereGeometry(0.112, seg, Math.round(seg * 0.75)), skinMat, CAP);
   // ผม: คลุมกระหม่อมและท้ายทอย เปิดหน้าไว้ (มองจากด้านหลังจึงไม่เห็นหัวโล่ง)
-  const hairM = inst(new THREE.SphereGeometry(0.119, seg, 10, Math.PI * 0.775, Math.PI * 1.45, 0, Math.PI * 0.62), knitMat, MAX);
-  const thighM = inst(capsule(0.072, THIGH, limbSeg), clothMat, MAX * 2);
-  const shinM = inst(capsule(0.064, SHIN, limbSeg), clothMat, MAX * 2);
-  const bootM = inst(bootGeometry(limbSeg), clothMat, MAX * 2);
-  const armM = inst(capsule(0.056, ARM, limbSeg), clothMat, MAX * 2);
-  const mittenM = inst(new THREE.SphereGeometry(0.058, limbSeg, 6).scale(0.9, 1.1, 0.8), knitMat, MAX * 2);
-  const scarfM = inst(new THREE.TorusGeometry(0.095, 0.042, 8, seg).rotateX(Math.PI / 2), knitMat, MAX);
-  const tailM = inst(new THREE.CapsuleGeometry(0.035, 0.18, 2, 6).scale(1.3, 1, 0.5).translate(0, -0.12, 0), knitMat, MAX);
-  const beanieM = inst(new THREE.SphereGeometry(0.122, seg, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), knitMat, MAX);
-  const cuffM = inst(new THREE.TorusGeometry(0.112, 0.028, 6, seg).rotateX(Math.PI / 2), knitMat, MAX);
-  const santaM = inst(new THREE.ConeGeometry(0.118, 0.3, seg, 1, true).translate(0, 0.15, 0).rotateX(-0.42), knitMat, MAX);
-  const pomM = inst(new THREE.SphereGeometry(0.042, 8, 6), knitMat, MAX);
+  const hairM = inst(new THREE.SphereGeometry(0.119, seg, 10, Math.PI * 0.775, Math.PI * 1.45, 0, Math.PI * 0.62), knitMat, CAP);
+  const thighM = inst(capsule(0.072, THIGH, limbSeg), clothMat, CAP * 2);
+  const shinM = inst(capsule(0.064, SHIN, limbSeg), clothMat, CAP * 2);
+  const bootM = inst(bootGeometry(limbSeg), clothMat, CAP * 2);
+  const armM = inst(capsule(0.056, ARM, limbSeg), clothMat, CAP * 2);
+  const mittenM = inst(new THREE.SphereGeometry(0.058, limbSeg, 6).scale(0.9, 1.1, 0.8), knitMat, CAP * 2);
+  const scarfM = inst(new THREE.TorusGeometry(0.095, 0.042, 8, seg).rotateX(Math.PI / 2), knitMat, CAP);
+  const tailM = inst(new THREE.CapsuleGeometry(0.035, 0.18, 2, 6).scale(1.3, 1, 0.5).translate(0, -0.12, 0), knitMat, CAP);
+  const beanieM = inst(new THREE.SphereGeometry(0.122, seg, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), knitMat, CAP);
+  const cuffM = inst(new THREE.TorusGeometry(0.112, 0.028, 6, seg).rotateX(Math.PI / 2), knitMat, CAP);
+  const santaM = inst(new THREE.ConeGeometry(0.118, 0.3, seg, 1, true).translate(0, 0.15, 0).rotateX(-0.42), knitMat, CAP);
+  const pomM = inst(new THREE.SphereGeometry(0.042, 8, 6), knitMat, CAP);
   const shadowTex = shadowTexture();
   const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false });
-  const shadowM = inst(new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2), shadowMat, MAX);
+  const shadowM = inst(new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2), shadowMat, CAP);
   shadowM.renderOrder = -1;
 
   // ---------- แผนที่เดินได้และจุดกิจกรรม ----------
@@ -402,6 +418,8 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       sitK: 0,
       faceTo: null,
       slot: -1,
+      react: "flinch",
+      thrown: false,
     };
     if (initial) {
       // เริ่มที่จุดกิจกรรมเลย (ทำกิจกรรมค้างอยู่แล้ว) ลานจึงดูมีชีวิตตั้งแต่เปิดหน้า
@@ -460,7 +478,8 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     if (n.poi?.seat && n.act === "sit") n.poi.seat.taken = false;
   }
   function wanted() {
-    return Math.max(MIN, Math.min(MAX, Math.round(4 + online * 0.32)));
+    if (MAX <= 0) return 0;
+    return Math.max(Math.min(MIN, MAX), Math.min(MAX, Math.round(4 + online * 0.32)));
   }
   function sync() {
     if (!nav) return;
@@ -664,6 +683,10 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       if (n.t > n.dur && n.partner && n.id < n.partner.id) endChat(n);
       return;
     }
+    if (n.act === "hit" && n.react === "throw" && !n.thrown && n.t > THROW_AT) {
+      n.thrown = true;
+      throwBack?.(n.x + Math.sin(n.yaw) * 0.25 + Math.cos(n.yaw) * 0.2, 1.85 * n.scale, n.z + Math.cos(n.yaw) * 0.25 - Math.sin(n.yaw) * 0.2);
+    }
     if (n.t > n.dur) {
       if (n.act === "sit" && n.poi) {
         // ลุกขึ้นกลับไปยืนหน้าม้านั่งก่อนเดินต่อ
@@ -698,10 +721,20 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     const k = n.scale * Math.min(1, Math.max(0, n.fade));
     const walking = n.act === "walk";
     const sit = n.sitK;
-    const bob = walking ? Math.abs(Math.sin(n.phase)) * 0.03 : Math.sin(t * 1.3 + n.id) * 0.005;
+    // โดนปาหิมะ: สะดุ้งเอนหลัง แล้วหัวเราะตัวโยก ปัดเสื้อ หรือก้มปั้นหิมะปาคืน
+    const ht = n.act === "hit" ? n.t : -1;
+    const jolt = ht >= 0 ? Math.max(0, 1 - ht / 0.5) * Math.sin(Math.min(1, ht / 0.1) * Math.PI * 0.5) : 0;
+    let hitLean = -0.26 * jolt;
+    let hitBob = 0;
+    if (ht >= 0 && n.react === "laugh" && ht > 0.4 && ht < 2.3) {
+      hitBob = Math.abs(Math.sin(ht * 15)) * 0.03;
+      hitLean += 0.1;
+    }
+    if (ht >= 0 && n.react === "throw" && ht > 0.4 && ht < 0.95) hitLean += 0.42 * Math.sin(((ht - 0.4) / 0.55) * Math.PI);
+    const bob = (walking ? Math.abs(Math.sin(n.phase)) * 0.03 : Math.sin(t * 1.3 + n.id) * 0.005) + hitBob;
     const lowered = -(HIP_Y - SEAT_Y) * sit;
     root.compose(v.set(n.x, (bob + lowered) * n.scale, n.z), q.setFromAxisAngle(up, n.yaw), sc.set(k, k, k));
-    const lean = walking ? 0.05 : -0.04 * sit;
+    const lean = (walking ? 0.05 : -0.04 * sit) + hitLean;
     part(coatM, i, 0, 0, 0, lean, 0, 0);
     let hx = 0;
     let hy = 0;
@@ -710,6 +743,10 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     else if (n.act === "chat") hx = Math.sin(t * 5 + n.id) * 0.05;
     else if (n.act === "idle" || n.act === "plan") hy = Math.sin(t * 0.5 + n.id) * 0.4;
     else if (n.act === "sit") hy = Math.sin(t * 0.3 + n.id) * 0.3;
+    else if (n.act === "hit") {
+      hx = -0.3 * jolt + (n.react === "laugh" && ht > 0.4 && ht < 2.3 ? -0.22 : n.react === "brush" && ht > 0.45 ? 0.28 : 0);
+      hy = n.react === "brush" && ht > 0.45 ? 0.25 : 0;
+    }
     const headY = 1.6;
     part(headM, i, 0, headY, lean * 0.3, hx, hy, 0);
     part(hairM, i, 0, headY + 0.004, lean * 0.3 - 0.004, hx, hy, 0);
@@ -767,6 +804,32 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
         ax = 0;
         az = n.t < 2.4 ? 2.6 + Math.sin(t * 10) * 0.25 : 0.12;
       } else if (n.act === "card" && side > 0) ax = -0.25;
+      else if (n.act === "hit") {
+        if (ht < 0.45) {
+          // ยกแขนกันหน้า
+          ax = -0.9 * Math.min(1, ht / 0.08);
+          az = side * 0.75;
+        } else if (n.react === "laugh") {
+          ax = -0.62 + Math.sin(ht * 15) * 0.06; // กุมท้องหัวเราะ
+          az = side * -0.18;
+        } else if (n.react === "brush" && side > 0) {
+          ax = -1.25;
+          az = -0.35 + Math.sin(ht * 13) * 0.4; // ปัดหิมะออกจากอก
+        } else if (n.react === "brush") {
+          ax = -0.2;
+        } else if (n.react === "throw" && side > 0) {
+          if (ht < 0.95) ax = -0.4 - Math.sin(((ht - 0.45) / 0.5) * Math.PI) * 0.5; // ก้มกอบหิมะ
+          else if (ht < THROW_AT) ax = -0.4 + ((ht - 0.95) / (THROW_AT - 0.95)) * 3.0; // ง้างแขนไปด้านหลัง
+          else if (ht < THROW_AT + 0.22) ax = 2.6 - ((ht - THROW_AT) / 0.22) * 4.2; // เหวี่ยงไปข้างหน้า
+          else ax = -1.6 + Math.min(1, (ht - THROW_AT - 0.22) / 0.5) * 1.6;
+          az = 0.18;
+        } else if (n.react === "throw") {
+          ax = ht > 0.95 && ht < THROW_AT + 0.3 ? -0.9 : -0.2; // แขนซ้ายชี้เล็ง
+        } else {
+          ax = -0.9 * Math.max(0, 1 - (ht - 0.45) / 0.4);
+          az = side * (0.12 + 0.63 * Math.max(0, 1 - (ht - 0.45) / 0.4));
+        }
+      }
       part(armM, j, side * SHOULDER_X, SHOULDER_Y, 0, ax, 0, az);
       // ปลายแขน = ไหล่ + ทิศของแขน (หมุน Rz ก่อนแล้ว Rx ตามลำดับ YXZ)
       const lx = Math.sin(az) * ARM;
@@ -890,7 +953,7 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
         tryChats();
       }
     }
-    const count = Math.min(npcs.length, MAX);
+    const count = Math.min(npcs.length, CAP);
     let recolor = false;
     for (let i = 0; i < count; i++) {
       const n = npcs[i];
@@ -951,6 +1014,40 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     const who = name.trim();
     say(n, who ? `สวัสดี ${who}! ${pick(HELLO)}` : `สวัสดี! ${pick(HELLO)}`, 3.2);
   }
+  let throwBack: ((x: number, y: number, z: number) => void) | null = null;
+  function hitNpc(id: number, fromX: number, fromZ: number, allowThrow: boolean): HitReaction | null {
+    const n = npcs.find((m) => m.id === id);
+    if (!n || n.leaving || n.act === "hit") return null;
+    if (n.partner) endChat(n);
+    if (n.act === "sit" && n.poi) {
+      release(n);
+      n.x = n.poi.x;
+      n.z = n.poi.z;
+    }
+    const r = Math.random();
+    const react: HitReaction = allowThrow
+      ? r < 0.32 ? "throw" : r < 0.62 ? "laugh" : r < 0.86 ? "brush" : "flinch"
+      : r < 0.42 ? "laugh" : r < 0.78 ? "brush" : "flinch";
+    n.act = "hit";
+    n.react = react;
+    n.thrown = false;
+    n.t = 0;
+    n.dur = react === "throw" ? 2.4 : react === "flinch" ? 1.3 : 2.6;
+    n.path = [];
+    n.faceTo = Math.atan2(fromX - n.x, fromZ - n.z);
+    // ถูกดันถอยเล็กน้อยตามแรงก้อนหิมะ
+    const dx = n.x - fromX;
+    const dz = n.z - fromZ;
+    const d = Math.hypot(dx, dz) || 1;
+    const nx = n.x + (dx / d) * 0.14;
+    const nz = n.z + (dz / d) * 0.14;
+    if (!nav || nav.free(nx, nz)) {
+      n.x = nx;
+      n.z = nz;
+    }
+    say(n, pick(HIT_SAY[react]), react === "throw" ? 1.6 : 2);
+    return react;
+  }
   function scatter(seed: string, count: number) {
     if (!nav) return [];
     let h = 2166136261;
@@ -980,9 +1077,23 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     group,
     pick: pickNpc,
     greet: greetNpc,
+    hit: hitNpc,
+    onThrowBack: (fn) => {
+      throwBack = fn;
+    },
+    bodies: () =>
+      npcs
+        .filter((n) => !n.leaving && n.fade > 0.5)
+        .map((n) => ({ id: n.id, x: n.x, z: n.z, h: (1.82 - (HIP_Y - SEAT_Y) * n.sitK) * n.scale, r: 0.3 * n.scale })),
     scatterSpots: scatter,
     setOnline: (o) => {
       online = Math.max(0, o);
+      sync();
+    },
+    setLimit: (max) => {
+      const m = Math.max(0, Math.round(max));
+      MAX = small ? Math.ceil(m / 2) : m;
+      MIN = small ? 6 : 8;
       sync();
     },
     buildNav: (roots, skip) => {

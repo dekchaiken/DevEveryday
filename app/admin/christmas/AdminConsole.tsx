@@ -4,6 +4,7 @@
 // แจ้งเตือนคำสั่งใหม่และการชำระเงินเป็นกล่องข้อความมุมจอ (และส่งต่อผ่าน Webhook ถ้าตั้งค่าไว้)
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import "./admin.css";
+import type { ActivityConfig } from "@/lib/christmas/activities";
 
 type Config = {
   enabled: boolean;
@@ -15,6 +16,7 @@ type Config = {
   messagePrice: number;
   blockedWords: string[];
   celebrateMessage: string;
+  activities: ActivityConfig;
 };
 type Order = { id: string; room: string; kind: string; amount: number; name: string; message: string; mode: string; status: string; createdAt: number; paidAt: number | null; providerRef: string };
 type Dash = {
@@ -32,7 +34,7 @@ type Card = { id: string; room: string; name: string; theme: string; createdAt: 
 type Log = { id: string; at: number; type: string; room: string; actor: string; text: string };
 type Flag = { kind: string; room: string; id: string; slot?: number; text: string };
 type Toast = { id: number; tone: "gold" | "ok" | "bad"; text: string };
-type Section = "overview" | "orders" | "giants" | "cards" | "data" | "log" | "filter" | "settings";
+type Section = "overview" | "orders" | "giants" | "cards" | "data" | "play" | "log" | "filter" | "settings";
 
 const NAV: { id: Section; label: string }[] = [
   { id: "overview", label: "ภาพรวม" },
@@ -40,6 +42,7 @@ const NAV: { id: Section; label: string }[] = [
   { id: "giants", label: "Exclusive" },
   { id: "cards", label: "การ์ดอวยพร" },
   { id: "data", label: "ลูกบอล · ตุ๊กตา" },
+  { id: "play", label: "กิจกรรมในลาน" },
   { id: "log", label: "Log" },
   { id: "filter", label: "คำต้องห้าม" },
   { id: "settings", label: "ตั้งค่า" },
@@ -202,6 +205,7 @@ export default function AdminConsole() {
         {dash && section === "giants" && <GiantsSection dash={dash} reload={load} toast={toast} />}
         {dash && section === "cards" && <CardsSection dash={dash} reload={load} toast={toast} />}
         {dash && section === "data" && <DataSection dash={dash} moderate={moderate} />}
+        {dash && section === "play" && <ActivitiesSection dash={dash} reload={load} toast={toast} />}
         {section === "log" && <LogSection toast={toast} />}
         {dash && section === "filter" && <FilterSection dash={dash} moderate={moderate} reload={load} toast={toast} />}
         {dash && section === "settings" && <Settings dash={dash} reload={load} toast={toast} />}
@@ -1189,6 +1193,170 @@ function FilterSection({
         )}
       </section>
     </>
+  );
+}
+
+// ---------- กิจกรรมในลาน: เปิด/ปิดและปรับค่าแต่ละกิจกรรม มีผลกับผู้เล่นภายในราว 30 วินาที ----------
+type ActKey = keyof ActivityConfig;
+const ACT_GROUPS: { title: string; note: string; toggle: ActKey; extra?: { key: ActKey; label: string; kind: "num" | "bool"; min?: number; max?: number; unit?: string; note?: string }[] }[] = [
+  {
+    title: "ผู้คนเดินเล่นในลาน",
+    note: "หุ่นคนเดินชมต้นไม้ อ่านการ์ด นั่งม้านั่ง คุยกัน จำนวนเพิ่มตามคนออนไลน์",
+    toggle: "crowd",
+    extra: [
+      { key: "crowdMax", label: "จำนวนสูงสุด (คอม)", kind: "num", min: 4, max: 60, unit: "คน", note: "มือถือใช้ครึ่งหนึ่งเพื่อให้ลื่น" },
+      { key: "greet", label: "แตะคนแล้วหันมาทักด้วยชื่อ", kind: "bool" },
+    ],
+  },
+  {
+    title: "ล่าของขวัญประจำวัน",
+    note: "กล่องของขวัญซ่อนทั่วลาน ตำแหน่งเปลี่ยนทุกวันและต่างกันในแต่ละห้อง",
+    toggle: "giftHunt",
+    extra: [{ key: "huntCount", label: "จำนวนกล่องต่อวัน", kind: "num", min: 1, max: 10, unit: "กล่อง" }],
+  },
+  {
+    title: "เกมปาก้อนหิมะ",
+    note: "กดค้างเพื่อเล็ง ปล่อยตอนวงแหวนอยู่ในช่องทอง ปาโดนเป้ากวางหรือคนในลานได้คะแนน",
+    toggle: "snowball",
+    extra: [
+      { key: "snowTargets", label: "เป้ากวางเรนเดียร์ลอยรอบลาน (+3 คะแนน)", kind: "bool" },
+      { key: "snowThrowBack", label: "คนที่โดนปามีโอกาสปาคืน (หิมะกระเด็นใส่จอ)", kind: "bool" },
+    ],
+  },
+  {
+    title: "สอนวิธีเล่นครั้งแรก",
+    note: "แสดงคำแนะนำพร้อมภาพเคลื่อนไหวเมื่อผู้เล่นเปิดกิจกรรมครั้งแรก (กดปุ่ม ? เพื่อดูซ้ำได้เสมอ)",
+    toggle: "tutorial",
+  },
+];
+
+function ActivitiesSection({ dash, reload, toast }: { dash: Dash; reload: () => void; toast: (t: Toast["tone"], s: string) => void }) {
+  const [acts, setActs] = useState<ActivityConfig>(dash.config.activities);
+  const [saving, setSaving] = useState(false);
+  const dirty = JSON.stringify(acts) !== JSON.stringify(dash.config.activities);
+  const set = <K extends ActKey>(k: K, v: ActivityConfig[K]) => setActs((a) => ({ ...a, [k]: v }));
+
+  async function save() {
+    setSaving(true);
+    const res = await fetch("/api/admin/christmas/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...dash.config, activities: acts }),
+    });
+    const data = (await res.json()) as { error?: string };
+    setSaving(false);
+    toast(res.ok ? "ok" : "bad", res.ok ? "บันทึกกิจกรรมแล้ว ผู้เล่นจะเห็นภายในราว 30 วินาที" : data.error ?? "บันทึกไม่สำเร็จ");
+    if (res.ok) reload();
+  }
+
+  return (
+    <>
+      <section className="adm-card">
+        <header className="adm-card-head">
+          <h2>กิจกรรมในลาน</h2>
+          <span className="adm-muted">{Object.values(ACT_GROUPS).filter((g) => acts[g.toggle]).length}/{ACT_GROUPS.length} เปิดอยู่</span>
+        </header>
+        <p className="adm-hint">ปิดกิจกรรมแล้วปุ่มและสิ่งของในฉากจะหายไปจากหน้าผู้เล่นทันทีที่โหลดการตั้งค่าใหม่ (ไม่ต้องรีเฟรช)</p>
+        <div className="adm-acts">
+          {ACT_GROUPS.map((g) => {
+            const on = acts[g.toggle] as boolean;
+            return (
+              <div key={g.toggle} className={`adm-act ${on ? "is-on" : ""}`}>
+                <div className="adm-act-head">
+                  <div>
+                    <b>{g.title}</b>
+                    <small>{g.note}</small>
+                  </div>
+                  <Switch on={on} label={g.title} onChange={(v) => set(g.toggle, v)} />
+                </div>
+                {g.extra && (
+                  <div className="adm-act-extra" aria-disabled={!on}>
+                    {g.extra.map((x) =>
+                      x.kind === "num" ? (
+                        <label key={x.key} className="adm-act-num">
+                          <span>{x.label}</span>
+                          <span className="adm-stepper">
+                            <button type="button" aria-label={`ลด${x.label}`} disabled={!on || (acts[x.key] as number) <= (x.min ?? 0)} onClick={() => set(x.key, Math.max(x.min ?? 0, (acts[x.key] as number) - 1) as never)}>
+                              −
+                            </button>
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              min={x.min}
+                              max={x.max}
+                              disabled={!on}
+                              value={acts[x.key] as number}
+                              onChange={(e) => set(x.key, Math.round(Number(e.target.value)) as never)}
+                            />
+                            <button type="button" aria-label={`เพิ่ม${x.label}`} disabled={!on || (acts[x.key] as number) >= (x.max ?? 99)} onClick={() => set(x.key, Math.min(x.max ?? 99, (acts[x.key] as number) + 1) as never)}>
+                              +
+                            </button>
+                            {x.unit && <em>{x.unit}</em>}
+                          </span>
+                          {x.note && <small>{x.note}</small>}
+                        </label>
+                      ) : (
+                        <div key={x.key} className="adm-act-bool">
+                          <span>{x.label}</span>
+                          <Switch on={acts[x.key] as boolean} small disabled={!on} label={x.label} onChange={(v) => set(x.key, v as never)} />
+                        </div>
+                      ),
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="adm-card">
+        <header className="adm-card-head">
+          <h2>โควตาต่อคนต่อห้อง</h2>
+        </header>
+        <p className="adm-hint">นับที่เซิร์ฟเวอร์ตามเครื่องของผู้เล่น รีเฟรชก็ไม่ได้สิทธิ์ใหม่ ลดโควตาแล้วคนที่ใช้เกินไปแล้วจะแขวน/ส่งเพิ่มไม่ได้ (ของเดิมยังอยู่)</p>
+        <div className="adm-acts two">
+          {(
+            [
+              { key: "ornamentQuota", label: "ลูกบอลคำอวยพร", unit: "ลูก" },
+              { key: "cardQuota", label: "การ์ดอวยพร", unit: "ใบ" },
+            ] as const
+          ).map((x) => (
+            <label key={x.key} className="adm-act adm-act-num is-on">
+              <b>{x.label}</b>
+              <span className="adm-stepper">
+                <button type="button" aria-label={`ลดโควตา${x.label}`} disabled={acts[x.key] <= 1} onClick={() => set(x.key, Math.max(1, acts[x.key] - 1))}>
+                  −
+                </button>
+                <input type="number" inputMode="numeric" min={1} max={20} value={acts[x.key]} onChange={(e) => set(x.key, Math.round(Number(e.target.value)))} />
+                <button type="button" aria-label={`เพิ่มโควตา${x.label}`} disabled={acts[x.key] >= 20} onClick={() => set(x.key, Math.min(20, acts[x.key] + 1))}>
+                  +
+                </button>
+                <em>{x.unit} / คน / ห้อง</em>
+              </span>
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <div className={`adm-savebar ${dirty ? "is-dirty" : ""}`}>
+        <span>{dirty ? "มีการเปลี่ยนแปลงที่ยังไม่บันทึก" : "บันทึกล่าสุดแล้ว"}</span>
+        <button type="button" className="adm-btn" disabled={!dirty || saving} onClick={() => setActs(dash.config.activities)}>
+          ยกเลิก
+        </button>
+        <button type="button" className="adm-btn primary" disabled={!dirty || saving} onClick={save}>
+          {saving ? "กำลังบันทึก…" : "บันทึกกิจกรรม"}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function Switch({ on, onChange, label, small = false, disabled = false }: { on: boolean; onChange: (v: boolean) => void; label: string; small?: boolean; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={`adm-switch ${on ? "is-on" : ""} ${small ? "is-small" : ""}`} onClick={() => onChange(!on)}>
+      <i />
+    </button>
   );
 }
 

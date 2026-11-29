@@ -89,24 +89,24 @@ export function toPublic(c: StoredCard, likes: number): CardRecord {
   return { ...rest, likes };
 }
 
-export function cardsLeft(cards: StoredCard[], clientId: string): number {
+export function cardsLeft(cards: StoredCard[], clientId: string, limit = CARDS_PER_PERSON): number {
   const used = cards.filter((c) => c.owner === clientId).length;
-  return Math.max(0, CARDS_PER_PERSON - used);
+  return Math.max(0, limit - used);
 }
 
 // โควตาต่อคนต่อห้องนับแบบอะตอมิกด้วย INCR (กันการส่งพร้อมกันเกินโควตา)
 const memQuota = new Map<string, number>();
 const quotaKey = (room: string, clientId: string) => `xmas:${room}:quota:${clientId}`;
 
-export async function reserveCardSlot(room: string, clientId: string): Promise<boolean> {
+export async function reserveCardSlot(room: string, clientId: string, limit = CARDS_PER_PERSON): Promise<boolean> {
   if (!storeConfigured()) {
     const n = (memQuota.get(quotaKey(room, clientId)) ?? 0) + 1;
-    if (n > CARDS_PER_PERSON) return false;
+    if (n > limit) return false;
     memQuota.set(quotaKey(room, clientId), n);
     return true;
   }
   const n = await cmd<number>("INCR", quotaKey(room, clientId));
-  if (n > CARDS_PER_PERSON) {
+  if (n > limit) {
     await cmd("DECR", quotaKey(room, clientId));
     return false;
   }

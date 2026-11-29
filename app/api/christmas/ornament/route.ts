@@ -5,7 +5,7 @@ import { addOrnament, rateOk } from "@/lib/christmas/store";
 import { parseOrnament } from "@/lib/christmas/validate";
 import { getConfig } from "@/lib/christmas/config";
 import { maskIp, writeLog } from "@/lib/christmas/log";
-import { ORNAMENTS_PER_PERSON, ornamentsLeft, releaseOrnamentSlot, reserveOrnamentSlot } from "@/lib/christmas/ornamentQuota";
+import { ornamentsLeft, releaseOrnamentSlot, reserveOrnamentSlot } from "@/lib/christmas/ornamentQuota";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,11 +16,12 @@ export async function GET(req: Request) {
   const room = getRoom(url.searchParams.get("room"));
   if (!room) return NextResponse.json({ error: "ไม่พบห้องนี้" }, { status: 400 });
   const clientId = (url.searchParams.get("clientId") ?? "").slice(0, 64);
-  const left = await ornamentsLeft(room.id, clientId);
-  return NextResponse.json({ left, limit: ORNAMENTS_PER_PERSON }, { headers: { "Cache-Control": "no-store" } });
+  const limit = (await getConfig()).activities.ornamentQuota;
+  const left = await ornamentsLeft(room.id, clientId, limit);
+  return NextResponse.json({ left, limit }, { headers: { "Cache-Control": "no-store" } });
 }
 
-// แขวนลูกบอลหนึ่งชิ้นในห้องที่เลือก: คนละไม่เกิน 3 ลูกต่อห้อง และจำกัด 6 ชิ้นต่อนาทีต่อ IP
+// แขวนลูกบอลหนึ่งชิ้นในห้องที่เลือก: คนละไม่เกินโควตาที่แอดมินตั้งต่อห้อง และจำกัด 6 ชิ้นต่อนาทีต่อ IP
 export async function POST(req: Request) {
   let body: Record<string, unknown>;
   try {
@@ -46,13 +47,14 @@ export async function POST(req: Request) {
 
   const ornament = { ...parsed.value, id: crypto.randomUUID(), createdAt: Date.now() };
   // จองสิทธิ์ก่อนบันทึก ถ้าบันทึกไม่สำเร็จ (ต้นเต็ม) จะคืนสิทธิ์ให้
-  if (!(await reserveOrnamentSlot(room.id, clientId))) {
-    return NextResponse.json({ error: `แขวนครบ ${ORNAMENTS_PER_PERSON} ลูกในห้องนี้แล้ว ลองไปอวยพรจังหวัดอื่นดูนะ`, left: 0 }, { status: 409 });
+  const limit = cfg.activities.ornamentQuota;
+  if (!(await reserveOrnamentSlot(room.id, clientId, limit))) {
+    return NextResponse.json({ error: `แขวนครบ ${limit} ลูกในห้องนี้แล้ว ลองไปอวยพรจังหวัดอื่นดูนะ`, left: 0, limit }, { status: 409 });
   }
   if (!(await addOrnament(room.id, ornament))) {
     await releaseOrnamentSlot(room.id, clientId);
     return NextResponse.json({ error: "ต้นคริสต์มาสห้องนี้แขวนครบ 999 คำอวยพรแล้ว ขอบคุณทุกคนมาก ๆ" }, { status: 409 });
   }
   await writeLog({ type: "ornament", room: room.id, actor: maskIp(ip), text: `${ornament.name} · ${ornament.shape}/${ornament.color}: ${ornament.wish || "-"}` });
-  return NextResponse.json({ ok: true, ornament, left: await ornamentsLeft(room.id, clientId) });
+  return NextResponse.json({ ok: true, ornament, left: await ornamentsLeft(room.id, clientId, limit), limit });
 }

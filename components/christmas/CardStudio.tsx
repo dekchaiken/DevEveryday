@@ -84,13 +84,17 @@ export function CardStudio({
   const rootRef = useRef<HTMLDivElement>(null);
   const sendEnvRef = useRef<HTMLDivElement>(null);
   const [sending, setSending] = useState(false);
+  const [limit, setLimit] = useState(CARDS_PER_PERSON); // โควตาจากหน้าแอดมิน
   const [previewMode, setPreviewMode] = useState<"paper" | "env">("paper");
 
   // โหลดโควตาที่เหลือของผู้ใช้ในห้องนี้
   useEffect(() => {
     fetch(`/api/christmas/card?room=${roomId}&clientId=${encodeURIComponent(getClientId())}`, { cache: "no-store" })
       .then((r) => r.json())
-      .then((d: { left?: number }) => setLeft(typeof d.left === "number" ? d.left : CARDS_PER_PERSON))
+      .then((d: { left?: number; limit?: number }) => {
+        if (typeof d.limit === "number") setLimit(d.limit);
+        setLeft(typeof d.left === "number" ? d.left : CARDS_PER_PERSON);
+      })
       .catch(() => setLeft(CARDS_PER_PERSON));
   }, [roomId]);
 
@@ -228,7 +232,7 @@ export function CardStudio({
   }
 
   async function send() {
-    if (!canSend) return setErr(left === 0 ? `ส่งการ์ดครบ ${CARDS_PER_PERSON} ใบในห้องนี้แล้ว` : "กรุณาใส่ชื่อและข้อความอย่างน้อย 1 กล่อง");
+    if (!canSend) return setErr(left === 0 ? `ส่งการ์ดครบ ${limit} ใบในห้องนี้แล้ว` : "กรุณาใส่ชื่อและข้อความอย่างน้อย 1 กล่อง");
     setBusy(true);
     setErr("");
     try {
@@ -564,8 +568,8 @@ export function CardStudio({
               </p>
               <p className="xc-review-note">
                 {left === 0
-                  ? `ส่งการ์ดครบ ${CARDS_PER_PERSON} ใบในห้องนี้แล้ว ลองไปอวยพรห้องอื่นดูนะ`
-                  : `ส่งได้อีก ${left ?? CARDS_PER_PERSON} ใบในห้องนี้ การ์ดจะไปอยู่ที่โซนคำอวยพร ทุกคนเปิดอ่านและกดถูกใจได้`}
+                  ? `ส่งการ์ดครบ ${limit} ใบในห้องนี้แล้ว ลองไปอวยพรห้องอื่นดูนะ`
+                  : `ส่งได้อีก ${left ?? limit} ใบในห้องนี้ การ์ดจะไปอยู่ที่โซนคำอวยพร ทุกคนเปิดอ่านและกดถูกใจได้`}
               </p>
             </div>
           )}

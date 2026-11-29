@@ -25,6 +25,7 @@ import { buildBackdrop, HILL_SCALE } from "./roomBackdrop";
 import { buildRailway } from "./plazaRailway";
 import { buildPlazaCrowd } from "./plazaCrowd";
 import { areaName, buildGiftHunt } from "./giftHunt";
+import { buildSnowballGame, type SnowHitKind } from "./snowballGame";
 import { buildPlazaFeatures } from "./plazaFeatures";
 import { avenueDist, PLAZA_FEATURES } from "@/lib/christmas/layout";
 import type { Landmark, SceneKind } from "@/lib/christmas/rooms";
@@ -90,7 +91,20 @@ type Props = {
   hunt?: { seed: string; found: number[] }; // ล่าของขวัญประจำวัน: รหัสวัน+ห้อง และกล่องที่เก็บแล้ว
   onGiftFound?: (index: number, total: number) => void;
   greetName?: string; // ชื่อผู้ใช้ ให้คนในลานทักด้วยชื่อ
+  play?: ScenePlay; // กิจกรรมที่แอดมินเปิดไว้
+  onSnowHit?: (kind: SnowHitKind, points: number, perfect: boolean) => void;
+  onSnowThrow?: () => void;
+  onSnowSplat?: () => void;
 };
+
+// กิจกรรมในลานที่ฉากต้องรู้ (มาจากการตั้งค่าในหน้าแอดมิน)
+export type ScenePlay = {
+  crowdMax: number; // 0 = ปิดผู้คนในลาน
+  greet: boolean;
+  huntCount: number; // 0 = ปิดล่าของขวัญ
+  snow: false | { targets: boolean; throwBack: boolean }; // เปิดโหมดปาหิมะอยู่หรือไม่
+};
+const DEFAULT_PLAY: ScenePlay = { crowdMax: 40, greet: true, huntCount: 5, snow: false };
 
 // รวมเมชที่ไม่เคลื่อนไหวภายในกลุ่มเป็นไม่กี่ชิ้นต่อวัสดุ
 // ทุกเมชเป็นคำสั่งวาดแยกกันบน GPU ของที่นิ่งหลายร้อยชิ้นจึงกินเฟรมไปมาก การรวมแล้วจำนวนคำสั่งวาดลดลงมาก
@@ -162,7 +176,7 @@ function mergeStaticMeshes(root: THREE.Group, keep: Set<THREE.Object3D>) {
 const TREE_VARIANT: TreeVariant = "classic";
 
 // ฉากต้นคริสต์มาสด้วย Three.js: ใบไม้แบบจุดระยิบ ไฟประดับ ลูกบอลโลหะ หิมะ และพลุ
-export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "" }: Props) {
+export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat }: Props) {
   const snowingRef = useRef(snowing);
   snowingRef.current = snowing;
   const mountRef = useRef<HTMLDivElement>(null);
@@ -174,6 +188,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     firework: (color: string) => void;
     setReduced: (v: boolean) => void;
     setHunt: (seed: string, found: number[]) => void;
+    setPlay: (p: ScenePlay) => void;
     huntHint: () => string | null; // ย่านของกล่องของขวัญที่ยังไม่เจอ ซึ่งใกล้มุมกล้องที่สุด
     setCrowd: (count: number, seed: string) => void;
     highlightDecor: (slot: number) => void;
@@ -183,13 +198,13 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     setMarker: (slot: number | null) => void;
     setPickMode: (mode: false | "doll" | "giant", taken: number[], giant?: { taken: number[]; held: number[]; spot: number | null } | null) => void;
   } | null>(null);
-  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName });
-  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName };
+  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat });
+  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat };
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   // ค่าล่าสุดของข้อมูลห้อง: ฉากสร้างแบบแบ่งช่วง ข้อมูลที่มาระหว่างนั้นจะถูกใส่ให้ครบตอนฉากพร้อม
-  const latest = useRef({ crowd, decor, giants, ornaments, preview, reducedMotion, markerSlot, pickMode, giantPickState, zoneCards, hunt });
-  latest.current = { crowd, decor, giants, ornaments, preview, reducedMotion, markerSlot, pickMode, giantPickState, zoneCards, hunt };
+  const latest = useRef({ crowd, decor, giants, ornaments, preview, reducedMotion, markerSlot, pickMode, giantPickState, zoneCards, hunt, play });
+  latest.current = { crowd, decor, giants, ornaments, preview, reducedMotion, markerSlot, pickMode, giantPickState, zoneCards, hunt, play };
 
   // สร้างฉากครั้งเดียวเมื่อ mount
   useEffect(() => {
@@ -404,12 +419,45 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     if (process.env.NODE_ENV !== "production") Object.assign(window as object, { __gifts: gifts, __cam: camera });
     let huntSeed = "";
     let huntFound: number[] = [];
+    let huntCount = 5;
     let navReady = false;
     const placeHunt = () => {
       if (!navReady || !huntSeed) return;
-      gifts.place(people.scatterSpots(huntSeed, 5), huntFound);
+      gifts.place(huntCount > 0 ? people.scatterSpots(huntSeed, huntCount) : [], huntFound);
       markShadows();
     };
+    // ---------- เกมปาก้อนหิมะ: กดค้างเล็ง ปล่อยปา (เปิด/ปิดจากปุ่มในหน้าและหน้าแอดมิน) ----------
+    const snowGame = buildSnowballGame({
+      camera,
+      dom: renderer.domElement,
+      overlay: mount,
+      crowd: people,
+      small: isSmall,
+      pixelRatio: () => renderer.getPixelRatio(),
+      onHit: (kind, pts, perfect) => callbacks.current.onSnowHit?.(kind, pts, perfect),
+      onThrow: () => callbacks.current.onSnowThrow?.(),
+      onSplat: () => callbacks.current.onSnowSplat?.(),
+    });
+    scene.add(snowGame.group);
+    if (process.env.NODE_ENV !== "production") Object.assign(window as object, { __snow: snowGame, __stepCrowd: (dt: number, t: number) => people.update(dt, t, false) });
+    let snowOn = false;
+    let greetOn = true;
+    const savedInput = { left: controls.mouseButtons.LEFT, right: controls.mouseButtons.RIGHT, one: controls.touches.ONE, two: controls.touches.TWO };
+    // โหมดปาหิมะ: นิ้วเดียว/คลิกซ้าย = เล็งปา สองนิ้วหรือคลิกขวาลาก = หมุนกล้อง ล้อเมาส์/บีบนิ้ว = ซูม
+    function setSnowInput(on: boolean) {
+      if (on) {
+        Object.assign(savedInput, { left: controls.mouseButtons.LEFT, right: controls.mouseButtons.RIGHT, one: controls.touches.ONE, two: controls.touches.TWO });
+        controls.mouseButtons.LEFT = -1 as unknown as THREE.MOUSE;
+        controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
+        controls.touches.ONE = -1 as unknown as THREE.TOUCH;
+        controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
+      } else {
+        controls.mouseButtons.LEFT = savedInput.left;
+        controls.mouseButtons.RIGHT = savedInput.right;
+        controls.touches.ONE = savedInput.one;
+        controls.touches.TWO = savedInput.two;
+      }
+    }
     if (process.env.NODE_ENV !== "production") (window as unknown as { __people?: typeof people }).__people = people;
     function setCrowd(count: number, seed: string) {
       void seed;
@@ -620,9 +668,28 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const raycaster = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
     let down: { x: number; y: number } | null = null;
-    const onDown = (e: PointerEvent) => (down = { x: e.clientX, y: e.clientY });
+    const touching = new Set<number>();
+    const onDown = (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY };
+      touching.add(e.pointerId);
+      if (!snowOn || !sceneBuilt) return;
+      // นิ้วที่สองแตะลง = จะหมุน/ซูมกล้อง ยกเลิกการเล็ง
+      if (touching.size > 1) return snowGame.aimCancel();
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      snowGame.aimStart(e.clientX, e.clientY, e.pointerType !== "mouse");
+    };
+    const onCancel = (e: PointerEvent) => {
+      touching.delete(e.pointerId);
+      snowGame.aimCancel();
+    };
     const onUp = (e: PointerEvent) => {
+      touching.delete(e.pointerId);
       if (!sceneBuilt) return;
+      if (snowOn) {
+        down = null;
+        if (snowGame.aiming()) snowGame.aimEnd();
+        return;
+      }
       if (!down) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       down = null;
@@ -646,7 +713,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
           burst(pos, 0xffd76a, isSmall ? 50 : 90, 0.6);
           burst(pos, 0xff6b7f, isSmall ? 20 : 40, 0.45);
         }
-        callbacks.current.onGiftFound?.(giftIdx, 5);
+        callbacks.current.onGiftFound?.(giftIdx, huntCount);
         return;
       }
       const picked = ornLayer.pick(raycaster);
@@ -654,7 +721,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         callbacks.current.onOrnamentClick(picked);
         return;
       }
-      const personId = people.pick(raycaster);
+      const personId = greetOn ? people.pick(raycaster) : null;
       if (personId !== null) {
         people.greet(personId, callbacks.current.greetName ?? "");
         return;
@@ -705,6 +772,11 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // เมื่อเลื่อนเมาส์ไปโดนลูกบอลให้เปลี่ยนเคอร์เซอร์เป็นมือชี้
     const onMove = (e: PointerEvent) => {
       if (!sceneBuilt) return;
+      if (snowGame.aiming()) {
+        snowGame.aimMove(e.clientX, e.clientY);
+        return;
+      }
+      if (snowOn) return;
       if (e.pointerType !== "mouse") return;
       const rect = renderer.domElement.getBoundingClientRect();
       ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
@@ -738,6 +810,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     renderer.domElement.addEventListener("pointerdown", onDown);
     renderer.domElement.addEventListener("pointerup", onUp);
     renderer.domElement.addEventListener("pointermove", onMove);
+    renderer.domElement.addEventListener("pointercancel", onCancel);
 
     // ตอนพัฒนา: วัดเวลาวาดจริงด้วยการวาดซ้ำแล้วรอ GPU ทำเสร็จ (ใช้ได้แม้แท็บอยู่เบื้องหลัง)
     if (process.env.NODE_ENV !== "production") {
@@ -885,6 +958,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       aura.update(frameDt, t, reduced);
       people.update(frameDt, t, reduced);
       gifts.update(t, frameDt);
+      snowGame.update(frameDt, t);
 
       if (marker.visible) {
         const k = (1 + 0.12 * Math.sin(t * 4)) * ((marker.userData.base as number | undefined) ?? 1);
@@ -1966,6 +2040,20 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         left.sort((a, b) => Math.hypot(a.x - tx, a.z - tz) - Math.hypot(b.x - tx, b.z - tz));
         return areaName(left[0].x, left[0].z);
       },
+      setPlay: (p) => {
+        people.setLimit(p.crowdMax);
+        greetOn = p.greet;
+        if (p.huntCount !== huntCount) {
+          huntCount = p.huntCount;
+          placeHunt();
+        }
+        const wantSnow = p.snow !== false;
+        if (wantSnow !== snowOn) setSnowInput(wantSnow);
+        snowOn = wantSnow;
+        snowGame.setActive(wantSnow, p.snow || { targets: true, throwBack: true });
+        renderer.domElement.style.cursor = wantSnow ? "crosshair" : "";
+        renderer.domElement.style.touchAction = wantSnow ? "none" : "";
+      },
       setHunt: (seed, found) => {
         if (seed !== huntSeed) {
           huntSeed = seed;
@@ -2085,6 +2173,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     {
       const L = latest.current;
       const a = api.current!;
+      a.setPlay(L.play);
       a.setCrowd(L.crowd.count, L.crowd.seed);
       a.setDecor(L.decor);
       a.setGiants(L.giants);
@@ -2121,6 +2210,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       renderer.domElement.removeEventListener("pointerdown", onDown);
       renderer.domElement.removeEventListener("pointerup", onUp);
       renderer.domElement.removeEventListener("pointermove", onMove);
+      renderer.domElement.removeEventListener("pointercancel", onCancel);
       controls.dispose();
       celebrateTimers.forEach((id) => clearTimeout(id));
       tree.dispose();
@@ -2130,6 +2220,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       window.clearTimeout(navTimer);
       people.dispose();
       gifts.dispose();
+      snowGame.dispose();
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose?.();
@@ -2207,6 +2298,12 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
   useEffect(() => {
     api.current?.setReduced(reducedMotion);
   }, [reducedMotion]);
+
+  const playKey = JSON.stringify(play);
+  useEffect(() => {
+    api.current?.setPlay(play);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playKey]);
 
   const huntSeedKey = hunt?.seed ?? "";
   useEffect(() => {
