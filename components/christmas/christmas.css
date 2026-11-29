@@ -8254,3 +8254,401 @@ body:has(.xmas-focus) .xmas-inbox-btn {
   order: 3;}
 .xmas-mission > .xmas-mission-pop {
   order: 4;}
+
+/* ---------- สิทธิ์ที่เหลือ: ลูกบอล/การ์ดต่อคนต่อห้อง ---------- */
+.xq-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);}
+.xq-line.is-done {
+  color: #9b2244;}
+.xq-pips {
+  display: inline-flex;
+  gap: 4px;}
+.xq-pips i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff6d6, #e0b04f 55%, #a5772a);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);}
+.xq-pips i.is-used {
+  background: rgba(29, 43, 34, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(29, 43, 34, 0.15);}
+.xq-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: 2px;
+  color: #5a4314;
+  background: rgba(249, 220, 138, 0.55);}
+.xq-badge.is-done {
+  color: #fff;
+  background: #9b2244;}
+
+/* ==========================================================================
+   หน้าเลือกจังหวัด (ใหม่): กระดานแข่งแขวนให้ครบ 999 แท่นแชมป์ 5 อันดับนำ และอันดับในรายการจังหวัด
+   ========================================================================== */
+.xpk-race {
+  margin: 28px 0 8px;
+  padding: 24px;
+  border-radius: 28px;
+  color: #fbf3dc;
+  background:
+    radial-gradient(80% 120% at 100% 0%, rgba(232, 199, 118, 0.18), transparent 60%),
+    radial-gradient(60% 90% at 0% 100%, rgba(47, 138, 90, 0.35), transparent 65%),
+    linear-gradient(160deg, #143a2b, #0b2419);
+  box-shadow: 0 30px 60px -36px rgba(6, 24, 18, 0.9), inset 0 0 0 1px rgba(232, 209, 154, 0.22);}
+.xpk-race-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;}
+.xpk-kicker {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #e8c776;}
+.xpk-race-head h2 {
+  margin: 4px 0 0;
+  font-size: clamp(22px, 3vw, 30px);
+  line-height: 1.15;
+  text-wrap: balance;}
+.xpk-race-head p {
+  margin: 6px 0 0;
+  max-width: 52ch;
+  font-size: 14px;
+  line-height: 1.6;
+  color: rgba(251, 243, 220, 0.72);}
+.xpk-stats {
+  display: flex;
+  gap: 10px;}
+.xpk-stats span {
+  display: grid;
+  min-width: 118px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(232, 209, 154, 0.18);}
+.xpk-stats b {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  color: #f9dc8a;}
+.xpk-stats small {
+  font-size: 12px;
+  color: rgba(251, 243, 220, 0.65);}
+.xpk-race-body {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr);
+  gap: 18px;
+  margin-top: 20px;}
+.xpk-podium {
+  display: grid;
+  gap: 8px;
+  align-content: start;}
+.xpk-champ {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 18px;
+  text-decoration: none;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(232, 209, 154, 0.2);
+  transition: transform 0.15s ease, background 0.15s ease;}
+.xpk-champ:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.1);}
+.xpk-champ.is-1 {
+  padding: 16px;
+  background: linear-gradient(135deg, rgba(249, 220, 138, 0.28), rgba(249, 220, 138, 0.06));
+  box-shadow: inset 0 0 0 1px rgba(249, 220, 138, 0.6), 0 12px 30px -18px rgba(249, 220, 138, 0.6);}
+.xpk-medal {
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  font-weight: 800;
+  color: #3a2a0c;
+  background: radial-gradient(circle at 35% 30%, #fff6d6, #e0b04f 60%, #a5772a);
+  box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.6);}
+.xpk-champ.is-2 .xpk-medal {
+  background: radial-gradient(circle at 35% 30%, #ffffff, #c9d1da 60%, #8a95a3);}
+.xpk-champ.is-3 .xpk-medal {
+  background: radial-gradient(circle at 35% 30%, #ffe0c4, #c98a52 60%, #8a5428);}
+.xpk-champ.is-1 .xpk-medal {
+  width: 46px;
+  height: 46px;
+  font-size: 18px;}
+.xpk-champ b {
+  font-size: 17px;}
+.xpk-champ.is-1 b {
+  font-size: 21px;}
+.xpk-champ small {
+  font-size: 12px;
+  color: rgba(251, 243, 220, 0.7);}
+.xpk-champ-empty {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  height: 100%;
+  min-height: 180px;
+  align-content: center;
+  padding: 18px;
+  border-radius: 20px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(232, 209, 154, 0.2);}
+.xpk-trophy {
+  color: #f9dc8a;
+  filter: drop-shadow(0 6px 14px rgba(249, 220, 138, 0.35));}
+.xpk-champ-empty b {
+  font-size: 18px;}
+.xpk-champ-empty small {
+  max-width: 30ch;
+  font-size: 13px;
+  line-height: 1.55;
+  color: rgba(251, 243, 220, 0.7);}
+.xpk-top {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;}
+.xpk-top a {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 16px;
+  text-decoration: none;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.05);
+  transition: background 0.15s ease, transform 0.15s ease;}
+.xpk-top a:hover {
+  background: rgba(255, 255, 255, 0.1);
+  transform: translateX(2px);}
+.xpk-rank {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #f9dc8a;
+  background: rgba(249, 220, 138, 0.12);}
+.xpk-top li:first-child .xpk-rank {
+  color: #3a2a0c;
+  background: #f9dc8a;}
+.xpk-top-main {
+  display: grid;
+  gap: 6px;
+  min-width: 0;}
+.xpk-top-name {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;}
+.xpk-top-name b {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;}
+.xpk-top-name small {
+  flex: none;
+  font-size: 11.5px;
+  color: rgba(251, 243, 220, 0.6);}
+.xpk-top-num {
+  display: flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;}
+.xpk-top-num b {
+  font-size: 17px;}
+.xpk-top-num small {
+  font-size: 11.5px;
+  color: rgba(251, 243, 220, 0.55);}
+.xpk-bar {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);}
+.xpk-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #d9a93a, #f9dc8a);
+  box-shadow: 0 0 12px rgba(249, 220, 138, 0.5);
+  transition: width 0.6s ease;}
+.xpk-bar.is-thin {
+  height: 5px;}
+/* การ์ดยอดนิยมและรายการจังหวัดบนพื้นครีม */
+.xpk-card-tree {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0 2px;
+  font-size: 12px;
+  color: var(--ink-2);}
+.xpk-card-tree b {
+  color: var(--ink);}
+.xmas-picker .xpk-bar.is-thin,
+.xmas-room-card .xpk-bar.is-thin {
+  background: rgba(29, 43, 34, 0.1);}
+.xpk-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: rgba(29, 43, 34, 0.25);
+  vertical-align: 1px;}
+.xpk-dot.is-live {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);}
+.xpk-sort {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(29, 43, 34, 0.07);
+  justify-self: start;}
+.xpk-sort button {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;}
+.xpk-sort button.is-on {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 4px 10px -6px rgba(0, 0, 0, 0.4);}
+.xmas-picker .xmas-prov-body {
+  gap: 2px;}
+.xmas-picker .xmas-prov-body .xpk-bar {
+  margin-top: 4px;}
+.xpk-prov-rank {
+  margin-right: 6px;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--foil);}
+.xpk-prov-champ {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 10.5px;
+  color: #3a2a0c;
+  background: #f9dc8a;}
+.xpk-prov-side {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  flex: none;}
+.xpk-prov-side b {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;}
+@media (max-width: 759px) {
+  .xpk-race {
+    margin: 20px -6px 4px;
+    padding: 18px 14px;
+    border-radius: 22px;}
+  .xpk-stats {
+    width: 100%;}
+  .xpk-stats span {
+    flex: 1;
+    min-width: 0;}
+  .xpk-stats b {
+    font-size: 19px;}
+  .xpk-race-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 14px;}
+  .xpk-podium {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(150px, 1fr);
+    overflow-x: auto;
+    scrollbar-width: none;}
+  .xpk-champ-empty {
+    min-height: 0;
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: start;
+    text-align: left;
+    column-gap: 12px;}
+  .xpk-champ-empty .xpk-trophy {
+    grid-row: 1 / 3;}
+  .xpk-champ-empty .xpk-trophy svg {
+    width: 42px;
+    height: 42px;}
+  .xpk-top a {
+    padding: 9px 10px 9px 8px;
+    gap: 10px;}
+  .xpk-top-name {
+    flex-direction: column;
+    gap: 0;}
+  .xmas-picker .xmas-prov-grid {
+    grid-template-columns: minmax(0, 1fr);}}
+/* ชื่อจังหวัดยาว (เช่น พระนครศรีอยุธยา): ภูมิภาคขึ้นบรรทัดใหม่ ไม่ล้นการ์ด */
+.xmas-room-head {
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 0;}
+.xmas-room-head b {
+  min-width: 0;
+  overflow-wrap: anywhere;}
+@media (max-width: 759px) {
+  .xpk-champ,
+  .xpk-champ.is-1 {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto;
+    row-gap: 6px;
+    padding: 12px;}
+  .xpk-medal,
+  .xpk-champ.is-1 .xpk-medal {
+    grid-row: auto;
+    width: 32px;
+    height: 32px;
+    font-size: 15px;}
+  .xpk-champ b,
+  .xpk-champ.is-1 b {
+    font-size: 17px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;}
+  .xpk-champ small {
+    grid-column: 1 / -1;
+    font-size: 11.5px;
+    line-height: 1.4;}}
+.xq-race {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  text-decoration: none;
+  color: #3a2a0c;
+  background: linear-gradient(90deg, rgba(249, 220, 138, 0.6), rgba(249, 220, 138, 0.18));
+  font-size: 12.5px;}
+.xq-race b {
+  font-size: 15px;}
