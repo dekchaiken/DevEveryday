@@ -16,7 +16,21 @@ const SHOW_MEMORY_MS = 10 * 60 * 1000; // เก็บเหตุการณ�
 const GAP_MS = 1500; // เว้นช่วงระหว่างพลุ/ข้อความ
 // เวลานำหน้าก่อนเริ่มเล่น ต้องมากกว่าความล่าช้าของการโพลสถานะ (ประมาณ 3–4 วินาที)
 const LEAD_MS = 5000;
-const ONLINE_MS = 45 * 1000; // ถือว่าออนไลน์ถ้าส่ง heartbeat ภายในช่วงนี้
+const ONLINE_MS = 75 * 1000; // ถือว่าออนไลน์ถ้าส่ง heartbeat ภายในช่วงนี้ (หน้าเว็บส่งทุก 30 วินาที ช่วงไม่ได้แตะจอส่งทุก 60 วินาที)
+
+// แคชในหน่วยความจำของเซิร์ฟเวอร์ (ต่ออินสแตนซ์) ลดจำนวนคำสั่งที่ยิงไปฐานข้อมูล
+// คำขอที่มาพร้อมกันใช้ผลลัพธ์เดียวกัน ข้อมูลที่เปลี่ยนไม่บ่อย (บ้าน Exclusive จุดที่จองไว้) เก็บไว้นานกว่า
+const memoStore = new Map<string, { at: number; p: Promise<unknown> }>();
+function memo<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  const hit = memoStore.get(key);
+  if (hit && now - hit.at < ttlMs) return hit.p as Promise<T>;
+  const p = fn();
+  memoStore.set(key, { at: now, p });
+  p.catch(() => memoStore.delete(key));
+  if (memoStore.size > 500) for (const [k, v] of memoStore) if (now - v.at > 60000) memoStore.delete(k);
+  return p;
+}
 
 export const persistent = () => storeConfigured();
 
@@ -66,14 +80,16 @@ export async function readState(room: string, now: number, have?: number, knownC
     };
   }
   const [[ver, cutRaw, len, evtRaw], giants, holds] = await Promise.all([
-    pipeline<string | number | string[] | null>([
-      ["GET", K.ver(room)],
-      ["GET", K.cut(room)],
-      ["LLEN", K.orn(room)],
-      ["ZRANGEBYSCORE", K.evt(room), now, "+inf"],
-    ]),
-    publicGiants(room),
-    listHeldSpots(room, now),
+    memo(`st:${room}`, 1500, () =>
+      pipeline<string | number | string[] | null>([
+        ["GET", K.ver(room)],
+        ["GET", K.cut(room)],
+        ["LLEN", K.orn(room)],
+        ["ZRANGEBYSCORE", K.evt(room), now, "+inf"],
+      ]),
+    ),
+    memo(`gi:${room}`, 10000, () => publicGiants(room)),
+    memo(`ho:${room}`, 8000, () => listHeldSpots(room, now)),
   ]);
   const cut = Number(cutRaw ?? 0);
   const total = Number(len ?? 0);

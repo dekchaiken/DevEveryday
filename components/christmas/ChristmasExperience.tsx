@@ -70,7 +70,18 @@ const TreeScene = dynamic(() => import("./TreeScene").then((m) => m.default), {
 // ประตูเปลี่ยนห้อง: โหลดเฉพาะตอนกด ไม่กระทบเวลาเปิดหน้า
 
 
-const POLL_MS = 3000;
+const POLL_MS = 4000;
+
+// ประหยัดฐานข้อมูล: หยุดดึงข้อมูลเมื่อแท็บ/แอปถูกซ่อน (เช่น ล็อกจอมือถือ) ดึงช้าลงเมื่อไม่ได้แตะจอนาน
+// และเว้นระยะยาวขึ้นเมื่อเซิร์ฟเวอร์ตอบผิดพลาดติดกัน (ไม่ยิงซ้ำถี่ ๆ ตอนระบบมีปัญหา)
+let lastInputAt = Date.now();
+if (typeof window !== "undefined")
+  for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) window.addEventListener(ev, () => (lastInputAt = Date.now()), { passive: true, capture: true });
+function nextDelay(base: number, fails: number): number | null {
+  if (typeof document !== "undefined" && document.hidden) return null;
+  const idle = Date.now() - lastInputAt > 120000;
+  return Math.min(60000, (idle ? base * 4 : base) * Math.pow(2, Math.min(fails, 4)));
+}
 // คำอวยพรนำโชคในกล่องของขวัญ (เปิดกล่องละหนึ่งข้อ)
 const HUNT_FORTUNES = [
   "ปีหน้าจะมีเรื่องดี ๆ เข้ามาไม่ขาดสาย",
@@ -691,6 +702,8 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     setReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
+    let fails = 0;
+    let paused = false;
     stateRef.current = null; // เปลี่ยนห้อง: เริ่มโหลดรายการใหม่ทั้งหมด
     async function poll() {
       try {
@@ -709,16 +722,30 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
         stateRef.current = next;
         setState(next);
         setLoadError(false);
+        fails = 0;
       } catch {
         setLoadError(true);
+        fails++;
       } finally {
-        if (!stopped) timer = setTimeout(poll, document.hidden ? POLL_MS * 4 : POLL_MS);
+        const d = nextDelay(POLL_MS, fails);
+        if (stopped) return;
+        if (d === null) paused = true;
+        else timer = setTimeout(poll, d);
       }
     }
+    // กลับมาที่แท็บ: ดึงข้อมูลทันที
+    const onVis = () => {
+      if (!document.hidden && paused && !stopped) {
+        paused = false;
+        poll();
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
     poll();
     return () => {
       stopped = true;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
 
@@ -735,6 +762,8 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       clientId = crypto.randomUUID();
     }
     let stopped = false;
+    let paused = false;
+    let fails = 0;
     let timer: ReturnType<typeof setTimeout>;
     async function beat() {
       try {
@@ -759,16 +788,30 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           prevOnline.current = data.count;
           setOnline({ count: data.count, capacity: data.capacity ?? 150 });
         }
+        fails = res.ok ? 0 : fails + 1;
       } catch {
-        /* ลองใหม่รอบถัดไป */
+        fails++; // ลองใหม่รอบถัดไป
       } finally {
-        if (!stopped) timer = setTimeout(beat, 20000);
+        // จอถูกซ่อน: หยุดแจ้งว่าอยู่ในห้อง (คนที่ปิดจอทิ้งไว้จะหลุดจากจำนวนคนออนไลน์เอง)
+        const d = nextDelay(30000, fails);
+        if (!stopped) {
+          if (d === null) paused = true;
+          else timer = setTimeout(beat, Math.min(d, 60000));
+        }
       }
     }
+    const onVis = () => {
+      if (!document.hidden && paused && !stopped) {
+        paused = false;
+        beat();
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
     beat();
     return () => {
       stopped = true;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, [roomId, router]);
 
