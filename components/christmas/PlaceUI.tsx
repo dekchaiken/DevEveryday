@@ -444,7 +444,25 @@ export function SkateArt({ coarse, step }: { coarse: boolean; step: number }) {
 }
 
 // ---------- กำลังโหลดฉาก 0–100%: ใช้ความคืบหน้าจริงจากการสร้างฉาก ค่อย ๆ ไล่ตัวเลขให้ลื่น ----------
-export function SceneLoader({ show }: { show: boolean }) {
+// ปิดเมื่อฉากวาดภาพแรกเสร็จจริง (สัญญาณ xmas-scene-ready หลังคอมไพล์ shader) และข้อมูลห้องโหลดแล้ว
+// ไม่ใช้สถานะ "ฉากพร้อม" ของ React เพราะมาก่อนภาพแรกหลายวินาทีบนมือถือช้า (เห็นพื้นหลังเปล่า)
+export function SceneLoader({ dataReady }: { dataReady: boolean }) {
+  const [drawn, setDrawn] = useState(() => typeof document !== "undefined" && document.documentElement.dataset.sceneReady === "1");
+  useEffect(() => {
+    if (drawn) return;
+    const on = () => setDrawn(true);
+    window.addEventListener("xmas-scene-ready", on);
+    if (document.documentElement.dataset.sceneReady === "1") setDrawn(true);
+    return () => window.removeEventListener("xmas-scene-ready", on);
+  }, [drawn]);
+  // ข้อมูลห้องช้าผิดปกติ: รอไม่เกิน 12 วินาทีหลังฉากพร้อม แล้วเปิดให้เล่นได้ (ข้อมูลจะตามมาเอง)
+  const [dataTimeout, setDataTimeout] = useState(false);
+  useEffect(() => {
+    if (!drawn || dataReady) return;
+    const t = window.setTimeout(() => setDataTimeout(true), 12000);
+    return () => window.clearTimeout(t);
+  }, [drawn, dataReady]);
+  const show = !drawn || (!dataReady && !dataTimeout);
   const [target, setTarget] = useState(() => {
     if (typeof document === "undefined") return 0;
     return Number(document.documentElement.dataset.sceneProgress ?? 0) / 100;
@@ -476,7 +494,8 @@ export function SceneLoader({ show }: { show: boolean }) {
     const tick = () => {
       setShown((v) => {
         // ไล่เข้าหาค่าจริง และค่อย ๆ คืบเองเล็กน้อยระหว่างรอช่วงถัดไป (ไม่ค้างนิ่ง) แต่ไม่เกินค่าจริง + 6%
-        const cap = Math.min(0.99, target + (target < 1 ? 0.06 : 0));
+        // ยังไม่มีสัญญาณเลย (กำลังดาวน์โหลดโค้ดฉาก): คืบเองช้า ๆ ได้ถึง 15% จะได้ไม่ดูค้าง
+        const cap = Math.min(0.99, target <= 0.04 ? 0.15 : target + (target < 1 ? 0.06 : 0));
         const nv = v < target ? v + (target - v) * 0.12 + 0.002 : v < cap ? v + 0.0009 : v;
         return Math.min(target >= 1 ? 1 : cap, nv);
       });
@@ -486,7 +505,7 @@ export function SceneLoader({ show }: { show: boolean }) {
     return () => cancelAnimationFrame(raf);
   }, [target]);
   if (gone) return null;
-  const pct = Math.round(shown * 100);
+  const pct = Math.round((drawn && show ? Math.max(shown, 0.96) : shown) * 100);
   const tips = ["กำลังปลูกต้นคริสต์มาส…", "กำลังแขวนไฟประดับ…", "กำลังโรยหิมะทั่วลาน…", "กำลังเปิดไฟหมู่บ้านคำอวยพร…", "ซานต้ากำลังเตรียมรถเลื่อน…", "เกือบเสร็จแล้ว!"];
   return (
     <div className={`xld ${show ? "" : "is-done"} ${fromGold ? "from-gold" : ""}`} role="status" aria-live="polite" aria-label={`กำลังโหลดฉาก ${pct}%`}>

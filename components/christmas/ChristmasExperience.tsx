@@ -55,7 +55,7 @@ type TipState = { kicker: string; title: string; cta: string; x: number; y: numb
 // Three.js โหลดเฉพาะฝั่งเบราว์เซอร์ ไม่ให้กระทบเวลาเปิดหน้าแรก
 const TreeScene = dynamic(() => import("./TreeScene").then((m) => m.default), {
   ssr: false,
-  loading: () => <div className="xmas-loading">กำลังจุดไฟต้นคริสต์มาส…</div>,
+  loading: () => null, // ระหว่างโหลดโค้ดฉาก SceneLoader เป็นคนแสดงความคืบหน้า
 });
 
 // ประตูเปลี่ยนห้อง: โหลดเฉพาะตอนกด ไม่กระทบเวลาเปิดหน้า
@@ -1365,7 +1365,8 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             {loadError ? "กำลังเชื่อมต่อใหม่…" : null}
             {online && (
               <span className="xmas-online">
-                {online.count}/{online.capacity}
+                {online.count}
+                <span className="xmas-online-cap">/{online.capacity}</span>
                 <span className="xmas-online-unit"> คน</span>
               </span>
             )}
@@ -1472,7 +1473,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       {snowPlay && !zoneOpen && coarse && <SnowJoystick onMove={snowMove} />}
       {snowPlay && <SnowSplat n={splatN} />}
       {snowTut && <SnowballTutorial coarse={coarse} onClose={() => setSnowTut(false)} />}
-      {webglOk && giftDone && <SceneLoader show={!sceneReady} />}
+      {webglOk && giftDone && <SceneLoader dataReady={state !== null || loadError} />}
       {/* สถานที่: แผงล่าง หน้าจอลานสเก็ต โรงงานห่อของขวัญ ป้ายของขวัญ และพลุพร้อมกันทุกจังหวัด */}
       {place === "santa" && !wrapOpen && <SantaPanel left={giftLeft} limit={giftLimit} total={giftTotal} onWrap={() => setWrapOpen(true)} onBack={leavePlace} />}
       {place === "rink" && !skating && <RinkPanel best={skateBest} onStart={startSkating} onBack={leavePlace} />}
