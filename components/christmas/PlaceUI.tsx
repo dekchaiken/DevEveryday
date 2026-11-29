@@ -451,6 +451,11 @@ export function SceneLoader({ show }: { show: boolean }) {
   });
   const [shown, setShown] = useState(0);
   const [gone, setGone] = useState(!show);
+  // มาจากแสงทองของลูกแก้ว: เริ่มเป็นสีทองแล้วค่อยเปลี่ยนเป็นหน้าโหลด
+  const [fromGold] = useState(() => typeof document !== "undefined" && document.documentElement.dataset.loaderFromGold === "1");
+  useEffect(() => {
+    delete document.documentElement.dataset.loaderFromGold;
+  }, []);
   useEffect(() => {
     const on = (e: Event) => setTarget((e as CustomEvent<number>).detail);
     window.addEventListener("xmas-scene-progress", on);
@@ -484,7 +489,7 @@ export function SceneLoader({ show }: { show: boolean }) {
   const pct = Math.round(shown * 100);
   const tips = ["กำลังปลูกต้นคริสต์มาส…", "กำลังแขวนไฟประดับ…", "กำลังโรยหิมะทั่วลาน…", "กำลังเปิดไฟหมู่บ้านคำอวยพร…", "ซานต้ากำลังเตรียมรถเลื่อน…", "เกือบเสร็จแล้ว!"];
   return (
-    <div className={`xld ${show ? "" : "is-done"}`} role="status" aria-live="polite" aria-label={`กำลังโหลดฉาก ${pct}%`}>
+    <div className={`xld ${show ? "" : "is-done"} ${fromGold ? "from-gold" : ""}`} role="status" aria-live="polite" aria-label={`กำลังโหลดฉาก ${pct}%`}>
       <div className="xld-card">
         <svg className="xld-tree" viewBox="0 0 64 80" aria-hidden>
           <defs>

@@ -155,6 +155,12 @@ export default function SnowGlobe3D({ opening, onOpen, onFinish, onFlash }: Prop
     renderer.toneMappingExposure = 0.9;
     renderer.setClearColor(0x000000, 0);
     const cv = renderer.domElement;
+    // Safari บนมือถืออาจตัดบริบทกราฟิกของลูกแก้วทิ้งเมื่อหน่วยความจำไม่พอ: ข้ามไปหน้าหลักทันทีแทนที่จะค้าง
+    const onLost = (e: Event) => {
+      e.preventDefault();
+      finishRef.current();
+    };
+    cv.addEventListener("webglcontextlost", onLost);
     cv.style.width = "100%";
     cv.style.height = "100%";
     cv.style.display = "block";
@@ -488,6 +494,7 @@ export default function SnowGlobe3D({ opening, onOpen, onFinish, onFlash }: Prop
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
+      cv.removeEventListener("webglcontextlost", onLost);
       delete document.documentElement.dataset.globeShown;
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onPointer);

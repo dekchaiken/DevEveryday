@@ -51,20 +51,27 @@ export default function GiftIntro({ children }: { children: ReactNode }) {
     window.dispatchEvent(new Event("xmas-gift-done"));
   }, [phase]);
 
+  const finished = useRef(false);
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
   const open = () => setPhase((p) => (p === "play" && globeOn ? "open" : p));
+  // กันค้าง: บนมือถือบางรุ่นเฟรมของลูกแก้วอาจหยุด (หน่วยความจำกราฟิกไม่พอ) จนไม่เคยเรียกจบ
+  // หลังแตะไม่เกิน 5 วินาทีต้องไปต่อเสมอ
+  useEffect(() => {
+    if (phase !== "open") return;
+    const t = window.setTimeout(() => finish(), 5000);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
   // จบช่วงพุ่งเข้าลูกแก้ว: ถ้าฉากหลักยังไม่พร้อม ค้างแสงทองไว้ก่อน พร้อมเมื่อไหร่ค่อยเผยห้อง (ไม่เจอจอว่าง)
+  // ฉากหลักยังไม่พร้อม: ไม่ค้างแสงทองไว้เฉย ๆ (บนมือถืออาจนานหลายวินาที) แต่ส่งต่อให้หน้าโหลด 0–100% ทันที
+  // หน้าโหลดเริ่มจากสีทองเดียวกันแล้วค่อยเปลี่ยนเป็นหน้าโหลด จึงต่อกันเนียน
   const finish = () => {
-    const go = () => setPhase((p) => (p === "open" ? "leaving" : p));
-    if (document.documentElement.dataset.sceneReady === "1") return go();
-    const t = window.setTimeout(go, 8000);
-    window.addEventListener(
-      "xmas-scene-ready",
-      () => {
-        window.clearTimeout(t);
-        go();
-      },
-      { once: true },
-    );
+    if (finished.current || phaseRef.current !== "open") return;
+    finished.current = true;
+    if (document.documentElement.dataset.sceneReady === "1") return setPhase((p) => (p === "open" ? "leaving" : p));
+    document.documentElement.dataset.loaderFromGold = "1";
+    setPhase((p) => (p === "open" ? "done" : p));
   };
   const skip = () => setPhase("done");
 
