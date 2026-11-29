@@ -19,12 +19,17 @@ export type PlazaCrowd = {
   count: () => number;
   list: () => { x: number; z: number; yaw: number; act: string; poi: string | null; free: boolean }[]; // ใช้ตรวจงานตอนพัฒนา
   navFree: (x: number, z: number) => boolean; // ใช้ตรวจงานตอนพัฒนา
+  pick: (raycaster: THREE.Raycaster) => number | null; // แตะโดนคนไหน (id)
+  greet: (id: number, name: string) => void; // คนนั้นหันมาโบกมือทักผู้ใช้
+  // จุดว่างที่เดินถึงได้ กระจายทั่วลาน สุ่มแบบกำหนดค่าได้ (ใช้ซ่อนของขวัญประจำวัน)
+  scatterSpots: (seed: string, n: number) => { x: number; z: number }[];
   dispose: () => void;
 };
 
 // ---------- ประโยคที่ใช้คุยกัน ----------
 const GREET = ["สุขสันต์วันคริสต์มาส!", "สวัสดีปีใหม่นะ", "ไม่เจอกันนานเลย!", "หวัดดี สบายดีไหม", "Merry Christmas!", "มาเที่ยวลานด้วยเหรอ"];
 const REPLY = ["สบายดี ขอบคุณนะ", "ขอให้ปีนี้มีแต่เรื่องดี ๆ", "แขวนลูกบอลหรือยัง?", "ไปดูการ์ดที่โซนกัน", "ต้นปีนี้สวยมากเลย", "หนาวแต่ใจฟูมาก"];
+const HELLO = ["ยินดีที่ได้เจอนะ!", "สุขสันต์วันคริสต์มาส!", "มาแขวนคำอวยพรด้วยกันนะ", "ขอให้ปีหน้าปังกว่าเดิม!", "อากาศดีจัง ใช่มั้ย", "ไปดูการ์ดที่โซนกันมั้ย"];
 const CLOSE = ["ขอให้มีความสุขมาก ๆ นะ", "ปีใหม่เจอกันอีกนะ", "รักษาสุขภาพด้วยนะ", "ขอให้สมหวังทุกอย่าง", "ไปถ่ายรูปกับต้นกัน"];
 const MUSE: Record<string, string[]> = {
   tree: ["ต้นใหญ่มากเลย", "ไฟสวยจัง", "อยากแขวนอีกลูก"],
@@ -53,7 +58,7 @@ const SHOULDER_X = 0.215;
 const ARM = 0.56;
 const SEAT_Y = 0.47;
 
-type Activity = "walk" | "idle" | "look" | "card" | "sit" | "photo" | "chat" | "plan";
+type Activity = "walk" | "idle" | "look" | "card" | "sit" | "photo" | "chat" | "plan" | "greet";
 type PoiKind = "tree" | "card" | "bench" | "photo" | "feature" | "rail" | "wander" | "house";
 type Seat = { x: number; z: number; face: number; taken: boolean };
 type Poi = { kind: PoiKind; x: number; z: number; face: number; dur: [number, number]; seat?: Seat };
@@ -258,11 +263,26 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     pois = next;
   }
 
+  // จุดนี้มีคนจองหรือยืนอยู่แล้วหรือยัง (กันคนสองคนไปยืนซ้อนที่จุดเดียวกัน)
+  const SPOT_GAP = 0.95;
+  function spotTaken(x: number, z: number, self: Npc) {
+    for (const m of npcs) {
+      if (m === self || m.leaving) continue;
+      if (m.poi && m.act !== "plan" && Math.hypot(m.poi.x - x, m.poi.z - z) < SPOT_GAP) return true;
+      if (m.act !== "walk" && Math.hypot(m.x - x, m.z - z) < SPOT_GAP) return true;
+    }
+    return false;
+  }
   function choosePoi(n: Npc): Poi | null {
+    const p = choosePoiRaw(n);
+    if (!p || p.seat) return p;
+    return spotTaken(p.x, p.z, n) ? null : p;
+  }
+  function choosePoiRaw(n: Npc): Poi | null {
     if (!nav) return null;
     const r = Math.random();
     if (r < 0.14) {
-      const free = pois.bench.filter((p) => !p.seat!.taken);
+      const free = pois.bench.filter((p) => !p.seat!.taken && !spotTaken(p.x, p.z, n) && !npcs.some((m) => m !== n && m.poi === p));
       if (free.length) return pick(free);
     }
     if (r < 0.26 && snowmen.length) {
@@ -281,7 +301,7 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       // เลือกหมวดก่อน แล้วในหมวดเลือกจุดใกล้บ่อยกว่า คนจึงกระจายพอดี ไม่ข้ามลานตลอดเวลา
       const c = Math.random();
       const pool = c < 0.36 ? pois.tree : c < 0.62 ? pois.card : c < 0.88 ? pois.feature : pois.rail;
-      const cands = pool.filter((p) => p !== n.poi);
+      const cands = pool.filter((p) => p !== n.poi && !spotTaken(p.x, p.z, n));
       if (!cands.length) return null;
       let best = pick(cands);
       for (let k = 0; k < 5; k++) {
@@ -312,7 +332,7 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       const n = planQueue.shift()!;
       if (!npcs.includes(n) || n.act !== "plan") continue;
       let ok = false;
-      for (let tries = 0; tries < 3 && !ok; tries++) {
+      for (let tries = 0; tries < 5 && !ok; tries++) {
         const p = choosePoi(n);
         if (!p) continue;
         const path = nav.findPath(n.x, n.z, p.x, p.z, 9000);
@@ -339,11 +359,15 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
   const npcs: Npc[] = [];
   let nextId = 1;
   let online = 0;
+  const crowdedAt = (x: number, z: number) => npcs.some((m) => !m.leaving && Math.hypot(m.x - x, m.z - z) < 1.1);
   function randomFreeSpot(): { x: number; z: number } | null {
     if (!nav) return null;
     const all = [...pois.tree, ...pois.card, ...pois.feature, ...pois.rail];
-    if (!all.length) return null;
-    return pick(all);
+    for (let k = 0; k < 12 && all.length; k++) {
+      const p = pick(all);
+      if (!crowdedAt(p.x, p.z)) return p;
+    }
+    return null;
   }
   function spawn(initial: boolean) {
     if (!nav) return;
@@ -382,7 +406,7 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     if (initial) {
       // เริ่มที่จุดกิจกรรมเลย (ทำกิจกรรมค้างอยู่แล้ว) ลานจึงดูมีชีวิตตั้งแต่เปิดหน้า
       const p = choosePoi(n);
-      if (p && !p.seat) {
+      if (p && !p.seat && !crowdedAt(p.x, p.z)) {
         n.x = p.x;
         n.z = p.z;
         n.poi = p;
@@ -396,9 +420,13 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
         requestPlan(n);
       }
     } else {
-      // คนใหม่เดินเข้ามาจากปลายถนนไฟ
-      const a = pick(AVENUE_ANGLES);
-      const s = nav.nearestFree(Math.cos(a) * 53, Math.sin(a) * 53, 3);
+      // คนใหม่เดินเข้ามาจากปลายถนนไฟ (เลือกจุดที่ไม่มีคนยืนอยู่ ไม่เกิดซ้อนกัน)
+      let s: { x: number; z: number } | null = null;
+      for (let k = 0; k < 10 && !s; k++) {
+        const a = pick(AVENUE_ANGLES) + (Math.random() - 0.5) * 0.05;
+        const c = nav.nearestFree(Math.cos(a) * (50 + Math.random() * 4), Math.sin(a) * (50 + Math.random() * 4), 3);
+        if (c && !crowdedAt(c.x, c.z)) s = c;
+      }
       if (!s) return;
       n.x = s.x;
       n.z = s.z;
@@ -511,7 +539,7 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       for (const b of npcs) {
         if (b === a || b.leaving || b.partner || b.chatCool > 0 || (b.act !== "walk" && b.act !== "look" && b.act !== "idle")) continue;
         const d = Math.hypot(a.x - b.x, a.z - b.z);
-        if (d < 1.7 && d > 0.75 && Math.random() < 0.5) {
+        if (d < 1.7 && d > 0.85 && Math.random() < 0.5) {
           startChat(a, b);
           return;
         }
@@ -532,10 +560,13 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       const ox = n.x - m.x;
       const oz = n.z - m.z;
       const od = Math.hypot(ox, oz);
-      if (od < 0.8 && od > 1e-4) {
+      // คนที่อยู่ข้างหน้าในทิศที่เดิน เริ่มเบี่ยงหลบตั้งแต่ไกลกว่า
+      const ahead = -(ox * dx + oz * dz) > 0;
+      if (od < (ahead ? 1.3 : 0.8) && od > 1e-4) {
         // หลบไปด้านข้างเป็นหลัก ไม่ผลักถอยหลัง เดินสวนกันจึงเบี่ยงนุ่ม ๆ
-        const w = (0.8 - od) / 0.8;
-        const side = Math.sign(ox * dz - oz * dx) || 1;
+        const lim = ahead ? 1.3 : 0.8;
+        const w = (lim - od) / lim;
+        const side = Math.sign(ox * dz - oz * dx) || (n.id % 2 ? 1 : -1);
         const tx = -dz * side;
         const tz = dx * side;
         dx += (ox / od) * w * 0.8 + tx * w * 0.9;
@@ -592,6 +623,36 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
         n.stuckT = 0;
       }
       return;
+    }
+    // ยืนอยู่กับที่ก็ยังเว้นระยะจากคนข้าง ๆ (ค่อย ๆ ขยับออก ไม่ให้ตัวซ้อนกัน) และไม่ขยับเข้าไปในของ
+    if (n.act !== "sit" && nav) {
+      let px = 0;
+      let pz = 0;
+      for (const m of npcs) {
+        if (m === n || m.fade < 0.3 || m.act === "sit") continue;
+        const ox = n.x - m.x;
+        const oz = n.z - m.z;
+        const od = Math.hypot(ox, oz);
+        if (od < 0.62) {
+          const w = (0.62 - od) / 0.62;
+          if (od < 1e-3) {
+            px += ((n.id % 7) - 3) * 0.1 + 0.05;
+            pz += ((n.id % 5) - 2) * 0.1;
+          } else {
+            px += (ox / od) * w;
+            pz += (oz / od) * w;
+          }
+        }
+      }
+      if (px || pz) {
+        const k = Math.min(0.9 * dt, 0.05);
+        const nx = n.x + px * k * 4;
+        const nz = n.z + pz * k * 4;
+        if (nav.free(nx, nz)) {
+          n.x = nx;
+          n.z = nz;
+        }
+      }
     }
     if (n.act === "sit" && n.poi?.seat) {
       // ค่อย ๆ เลื่อนจากจุดยืนหน้าม้านั่งไปนั่งบนที่นั่ง
@@ -701,6 +762,10 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
           ax = 0;
           az = 2.6 + Math.sin(t * 9) * 0.22;
         } else ax = -0.35 - Math.abs(Math.sin(t * 2.6 + n.id)) * 0.35;
+      } else if (n.act === "greet" && side > 0) {
+        // โบกมือทักผู้ใช้
+        ax = 0;
+        az = n.t < 2.4 ? 2.6 + Math.sin(t * 10) * 0.25 : 0.12;
       } else if (n.act === "card" && side > 0) ax = -0.25;
       part(armM, j, side * SHOULDER_X, SHOULDER_Y, 0, ax, 0, az);
       // ปลายแขน = ไหล่ + ทิศของแขน (หมุน Rz ก่อนแล้ว Rx ตามลำดับ YXZ)
@@ -760,6 +825,49 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     }
   }
 
+  // แยกตัวที่ซ้อนกัน: คู่ที่ใกล้กันเกินความกว้างลำตัว ดันออกคนละครึ่ง (คนนั่งไม่ขยับ) ไม่ดันเข้าไปในของ
+  const BODY_GAP = 0.52;
+  function resolveOverlaps() {
+    if (!nav) return;
+    for (let a = 0; a < npcs.length; a++) {
+      const A = npcs[a];
+      if (A.fade < 0.2) continue;
+      for (let b = a + 1; b < npcs.length; b++) {
+        const B = npcs[b];
+        if (B.fade < 0.2 || (A.act === "sit" && B.act === "sit")) continue;
+        let dx = B.x - A.x;
+        let dz = B.z - A.z;
+        let d = Math.hypot(dx, dz);
+        if (d >= BODY_GAP) continue;
+        if (d < 1e-4) {
+          dx = Math.cos(A.id);
+          dz = Math.sin(A.id);
+          d = 1;
+        } else {
+          dx /= d;
+          dz /= d;
+        }
+        const push = BODY_GAP - (d < 1e-4 ? 0 : d);
+        const aFixed = A.act === "sit";
+        const bFixed = B.act === "sit";
+        const ka = aFixed ? 0 : bFixed ? 1 : 0.5;
+        const kb = bFixed ? 0 : aFixed ? 1 : 0.5;
+        const ax = A.x - dx * push * ka;
+        const az = A.z - dz * push * ka;
+        const bx = B.x + dx * push * kb;
+        const bz = B.z + dz * push * kb;
+        if (ka && nav.free(ax, az)) {
+          A.x = ax;
+          A.z = az;
+        }
+        if (kb && nav.free(bx, bz)) {
+          B.x = bx;
+          B.z = bz;
+        }
+      }
+    }
+  }
+
   let chatTimer = 0;
   function update(dt: number, t: number, reduced: boolean) {
     if (!nav) return;
@@ -774,6 +882,7 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
         npcs.splice(i, 1);
       }
     }
+    if (!reduced) resolveOverlaps();
     if (!reduced) {
       chatTimer -= dt;
       if (chatTimer <= 0) {
@@ -816,8 +925,62 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     }
   }
 
+  // แตะโดนคนไหน: ตรวจกับลำตัวและศีรษะ (InstancedMesh ลำดับเดียวกับรายชื่อคน)
+  function pickNpc(raycaster: THREE.Raycaster): number | null {
+    // คนเดินไปเรื่อย ๆ ขอบเขตรวมที่ three.js จำไว้จึงเก่า ต้องคำนวณใหม่ก่อนตรวจการแตะ
+    for (const m of [coatM, headM]) {
+      m.computeBoundingSphere();
+      m.computeBoundingBox();
+    }
+    const hit = raycaster.intersectObjects([coatM, headM], false)[0];
+    if (!hit || hit.instanceId === undefined) return null;
+    const n = npcs[hit.instanceId];
+    return n && !n.leaving ? n.id : null;
+  }
+  function greetNpc(id: number, name: string) {
+    const n = npcs.find((m) => m.id === id);
+    if (!n || n.leaving) return;
+    if (n.partner) endChat(n);
+    release(n);
+    const cam = (camera as THREE.PerspectiveCamera).position;
+    n.act = "greet";
+    n.t = 0;
+    n.dur = 3.6;
+    n.path = [];
+    n.faceTo = Math.atan2(cam.x - n.x, cam.z - n.z);
+    const who = name.trim();
+    say(n, who ? `สวัสดี ${who}! ${pick(HELLO)}` : `สวัสดี! ${pick(HELLO)}`, 3.2);
+  }
+  function scatter(seed: string, count: number) {
+    if (!nav) return [];
+    let h = 2166136261;
+    for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+    let a = h >>> 0;
+    const rnd = () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const out: { x: number; z: number }[] = [];
+    for (let tries = 0; tries < 400 && out.length < count; tries++) {
+      // กระจายเป็นวงรอบลาน (ใกล้บ้าง ไกลบ้าง) และห่างกันอย่างน้อย 9 เมตร
+      const ang = rnd() * Math.PI * 2;
+      const r = 7 + Math.sqrt(rnd()) * 42;
+      const x = Math.cos(ang) * r;
+      const z = Math.sin(ang) * r;
+      if (!nav.free(x, z) || !nav.free(x + 0.5, z) || !nav.free(x - 0.5, z) || !nav.free(x, z + 0.5) || !nav.free(x, z - 0.5)) continue;
+      if (out.some((p) => Math.hypot(p.x - x, p.z - z) < 9)) continue;
+      out.push({ x, z });
+    }
+    return out;
+  }
+
   return {
     group,
+    pick: pickNpc,
+    greet: greetNpc,
+    scatterSpots: scatter,
     setOnline: (o) => {
       online = Math.max(0, o);
       sync();

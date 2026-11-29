@@ -24,6 +24,7 @@ import { buildSurroundings } from "./treeSurroundings";
 import { buildBackdrop, HILL_SCALE } from "./roomBackdrop";
 import { buildRailway } from "./plazaRailway";
 import { buildPlazaCrowd } from "./plazaCrowd";
+import { areaName, buildGiftHunt } from "./giftHunt";
 import { buildPlazaFeatures } from "./plazaFeatures";
 import { avenueDist, PLAZA_FEATURES } from "@/lib/christmas/layout";
 import type { Landmark, SceneKind } from "@/lib/christmas/rooms";
@@ -43,6 +44,7 @@ export type TreeSceneHandle = {
   launchFirework: (color: string) => void;
   celebrate: () => void; // ฉลองต้นครบ 999 คำอวยพร (ออร่า พลุ ประกายทอง)
   locate: (target: LocateTarget) => void;
+  huntHint: () => string | null; // ย่านของกล่องของขวัญที่ยังไม่เจอซึ่งใกล้ที่สุด
   highlightDecor: (slot: number) => void;
   focusOrnament: (id: string | null) => void;
   focusDecor: (d: Decor | null) => void;
@@ -85,6 +87,9 @@ type Props = {
   onGiantPick?: (spot: number | null) => void;
   snowing: boolean; // เปิด/ปิดหิมะตก
   crowd: { count: number; seed: string }; // จำนวนคนออนไลน์ในโซนนี้ และรหัสโซนสำหรับจัดตำแหน่ง
+  hunt?: { seed: string; found: number[] }; // ล่าของขวัญประจำวัน: รหัสวัน+ห้อง และกล่องที่เก็บแล้ว
+  onGiftFound?: (index: number, total: number) => void;
+  greetName?: string; // ชื่อผู้ใช้ ให้คนในลานทักด้วยชื่อ
 };
 
 // รวมเมชที่ไม่เคลื่อนไหวภายในกลุ่มเป็นไม่กี่ชิ้นต่อวัสดุ
@@ -157,7 +162,7 @@ function mergeStaticMeshes(root: THREE.Group, keep: Set<THREE.Object3D>) {
 const TREE_VARIANT: TreeVariant = "classic";
 
 // ฉากต้นคริสต์มาสด้วย Three.js: ใบไม้แบบจุดระยิบ ไฟประดับ ลูกบอลโลหะ หิมะ และพลุ
-export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick }: Props) {
+export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "" }: Props) {
   const snowingRef = useRef(snowing);
   snowingRef.current = snowing;
   const mountRef = useRef<HTMLDivElement>(null);
@@ -168,6 +173,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     setPreview: (p: Preview) => void;
     firework: (color: string) => void;
     setReduced: (v: boolean) => void;
+    setHunt: (seed: string, found: number[]) => void;
+    huntHint: () => string | null; // ย่านของกล่องของขวัญที่ยังไม่เจอ ซึ่งใกล้มุมกล้องที่สุด
     setCrowd: (count: number, seed: string) => void;
     highlightDecor: (slot: number) => void;
     setGiants: (list: GiantSpec[]) => void;
@@ -176,15 +183,40 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     setMarker: (slot: number | null) => void;
     setPickMode: (mode: false | "doll" | "giant", taken: number[], giant?: { taken: number[]; held: number[]; spot: number | null } | null) => void;
   } | null>(null);
-  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick });
-  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick };
+  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName });
+  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName };
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
+  // ค่าล่าสุดของข้อมูลห้อง: ฉากสร้างแบบแบ่งช่วง ข้อมูลที่มาระหว่างนั้นจะถูกใส่ให้ครบตอนฉากพร้อม
+  const latest = useRef({ crowd, decor, giants, ornaments, preview, reducedMotion, markerSlot, pickMode, giantPickState, zoneCards, hunt });
+  latest.current = { crowd, decor, giants, ornaments, preview, reducedMotion, markerSlot, pickMode, giantPickState, zoneCards, hunt };
 
   // สร้างฉากครั้งเดียวเมื่อ mount
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
+    // สร้างฉากแบบแบ่งช่วง: แต่ละช่วงสั้น แล้วพักให้เบราว์เซอร์วาดเฟรม (เช่น ลูกแก้วหิมะหน้าเปิด) ไม่ค้างยาว
+    let cancelled = false;
+    let teardown: (() => void) | null = null;
+    const nextFrame = () => new Promise<void>((res) => requestAnimationFrame(() => window.setTimeout(res, 0)));
+    // ระหว่างหน้าลูกแก้ว รอให้ลูกแก้วขึ้นจอก่อนค่อยเริ่มสร้างฉากหลัก (ลูกแก้วจึงขึ้นเร็ว)
+    const waitGlobe = () =>
+      new Promise<void>((res) => {
+        const root = document.documentElement;
+        if (root.dataset.intro !== "on" || root.dataset.globeShown === "1") return res();
+        const t = window.setTimeout(res, 2500);
+        window.addEventListener(
+          "xmas-globe-shown",
+          () => {
+            window.clearTimeout(t);
+            window.setTimeout(res, 200);
+          },
+          { once: true },
+        );
+      });
+    void (async () => {
+    await waitGlobe();
+    if (cancelled) return;
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -211,6 +243,16 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     };
     mount.appendChild(renderer.domElement);
     renderer.domElement.style.touchAction = "none";
+    // ถูกถอดออกระหว่างสร้าง: คืนการ์ดจอแล้วหยุด
+    let sceneBuilt = false; // ระหว่างสร้างแบบแบ่งช่วง ยังไม่รับการแตะ (ของบางส่วนยังไม่ถูกสร้าง)
+    const abort = () => {
+      renderer.dispose();
+      renderer.domElement.remove();
+    };
+    const stage = async () => {
+      await nextFrame();
+      return cancelled;
+    };
 
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -300,6 +342,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const glowTex = makeGlowTexture();
     const tree = buildTreeModel({ variant: TREE_VARIANT, small: isSmall, glowTex, starLight: false });
     scene.add(tree.group);
+    if (await stage()) return abort();
     const hitCone = tree.hitMesh;
     // ลานหินลายทองรอบต้น รั้วไม้เท้าลูกกวาดกับโคมไฟ และอุโมงค์ซุ้มไฟตามทางไปโซนคำอวยพร
     const plaza = buildPlaza({ gate: ZONE_GATE, glowTex, small: isSmall });
@@ -317,6 +360,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ---------- ออร่าความคืบหน้า: ไต่จากโคนถึงยอดตามจำนวนคำอวยพร (treeAura.ts) ----------
     const aura = createTreeAura({ small: isSmall, pixelRatio: renderer.getPixelRatio() });
     scene.add(aura.group);
+    if (await stage()) return abort();
 
     // ต้น ลูกบอล และออร่าใช้ instancing ที่เดิมปิดการตัดวัตถุนอกจอ (วาดทุกเฟรมแม้กล้องหันไปทางอื่น)
     // ให้ทุกชิ้นใช้ทรงกลมครอบต้นเดียวกัน เมื่อกล้องอยู่ในหมู่บ้านหรือหันออกจากต้น การ์ดจอจะข้ามไปเลย
@@ -349,10 +393,23 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       blocked: (x, z, pad) => distToPath(x, z) < 1.7 + pad || inZone(x, z, pad),
     });
     scene.add(surroundings.group);
+    if (await stage()) return abort();
 
     // ---------- ผู้คนเดินเล่นในลาน: จำนวนตามคนออนไลน์ (มีเพดานตามเครื่อง) เดิน นั่ง ดูการ์ด และคุยกัน ----------
     const people = buildPlazaCrowd({ small: isSmall, camera, overlay: mount });
     scene.add(people.group);
+    // ล่าของขวัญประจำวัน: วางกล่องเมื่อแผนที่เดินได้พร้อม (ตำแหน่งต้องเดินถึงได้จริง)
+    const gifts = buildGiftHunt({ glowTex });
+    scene.add(gifts.group);
+    if (process.env.NODE_ENV !== "production") Object.assign(window as object, { __gifts: gifts, __cam: camera });
+    let huntSeed = "";
+    let huntFound: number[] = [];
+    let navReady = false;
+    const placeHunt = () => {
+      if (!navReady || !huntSeed) return;
+      gifts.place(people.scatterSpots(huntSeed, 5), huntFound);
+      markShadows();
+    };
     if (process.env.NODE_ENV !== "production") (window as unknown as { __people?: typeof people }).__people = people;
     function setCrowd(count: number, seed: string) {
       void seed;
@@ -379,9 +436,11 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ทางรถไฟคริสต์มาสรอบขอบลาน พร้อมเสาไฟทาง
     const railway = buildRailway({ small: isSmall });
     scene.add(railway.group);
+    if (await stage()) return abort();
     // ลานเทศกาล: ถนนไฟสี่สาย ชิงช้าสวรรค์ ม้าหมุน ลานสเก็ต ตลาด ลูกแก้วหิมะยักษ์ คอกกวาง สวนไฟ
     const festival = buildPlazaFeatures({ small: isSmall, glowTex });
     scene.add(festival.group);
+    if (await stage()) return abort();
 
     // ---------- หิมะตก ----------
     const SNOW = isSmall ? 320 : 800;
@@ -563,6 +622,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     let down: { x: number; y: number } | null = null;
     const onDown = (e: PointerEvent) => (down = { x: e.clientX, y: e.clientY });
     const onUp = (e: PointerEvent) => {
+      if (!sceneBuilt) return;
       if (!down) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       down = null;
@@ -579,9 +639,24 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         }
         return;
       }
+      const giftIdx = gifts.pick(raycaster);
+      if (giftIdx !== null) {
+        const pos = gifts.collect(giftIdx);
+        if (pos) {
+          burst(pos, 0xffd76a, isSmall ? 50 : 90, 0.6);
+          burst(pos, 0xff6b7f, isSmall ? 20 : 40, 0.45);
+        }
+        callbacks.current.onGiftFound?.(giftIdx, 5);
+        return;
+      }
       const picked = ornLayer.pick(raycaster);
       if (picked) {
         callbacks.current.onOrnamentClick(picked);
+        return;
+      }
+      const personId = people.pick(raycaster);
+      if (personId !== null) {
+        people.greet(personId, callbacks.current.greetName ?? "");
         return;
       }
       const decorHit = raycaster.intersectObjects(decorGroup.children, true)[0];
@@ -629,6 +704,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     };
     // เมื่อเลื่อนเมาส์ไปโดนลูกบอลให้เปลี่ยนเคอร์เซอร์เป็นมือชี้
     const onMove = (e: PointerEvent) => {
+      if (!sceneBuilt) return;
       if (e.pointerType !== "mouse") return;
       const rect = renderer.domElement.getBoundingClientRect();
       ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
@@ -808,6 +884,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       ornLayer.update(now, t, reduced);
       aura.update(frameDt, t, reduced);
       people.update(frameDt, t, reduced);
+      gifts.update(t, frameDt);
 
       if (marker.visible) {
         const k = (1 + 0.12 * Math.sin(t * 4)) * ((marker.userData.base as number | undefined) ?? 1);
@@ -996,6 +1073,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ---------- หมู่บ้านคำอวยพร: กำแพงการ์ดสองวงรอบต้นสนกลางลาน บ้านหิมะ เสาไฟ (สร้างใน wishVillage.ts) ----------
     const village = buildWishVillage({ glowTex, small: isSmall });
     scene.add(village.group);
+    if (await stage()) return abort();
     // แผนที่พื้นที่เดินได้ของผู้คน: สร้างจากรูปทรงจริงของลาน (หลังฉากวาดเฟรมแรก ไม่ให้หน้าเปิดช้า)
     // ข้ามแสงฟุ้งและแผ่นโปร่งใส ซึ่งไม่ใช่ของที่เดินชนได้
     const navRoots = [plaza.group, surroundings.group, festival.group, village.group];
@@ -1011,6 +1089,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const buildNavNow = () => {
       const t0 = performance.now();
       people.buildNav(navRoots, (o) => {
+        if (o.parent === gifts.group || gifts.group.children.includes(o.parent as THREE.Object3D)) return true;
         const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
         const m = Array.isArray(mat) ? mat[0] : mat;
         if (!m) return true;
@@ -1018,6 +1097,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         return m.transparent && m.opacity < 0.5;
       });
       if (process.env.NODE_ENV !== "production") console.info(`[crowd] nav grid ${Math.round(performance.now() - t0)}ms`);
+      navReady = true;
+      placeHunt();
     };
     buildNavSoon();
     mergeStaticMeshes(village.staticRoot, new Set<THREE.Object3D>());
@@ -1032,6 +1113,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ซานตากับกวางเรนเดียร์บินข้ามท้องฟ้าเป็นช่วง ๆ (ไม่แสดงเมื่อผู้ใช้ตั้งค่าลดการเคลื่อนไหว)
     const flight = buildSleighFlight();
     scene.add(flight.group);
+    if (await stage()) return abort();
     let lastFlightFrame = performance.now();
     startServerClock();
     const ZONE_FIREWORK_HEX = [0xffd76a, 0xff6b8a, 0x7dd3fc, 0x86efac];
@@ -1097,6 +1179,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     giantGrid.visible = false;
     giantGrid.renderOrder = 3;
     scene.add(giantGrid);
+    if (await stage()) return abort();
     const giantByCell = new Map<string, number>();
     openGiants.forEach((spot) => {
       const c = GIANT_REAL[spot].cell;
@@ -1875,6 +1958,21 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       firework,
       setCrowd,
       highlightDecor,
+      huntHint: () => {
+        const left = gifts.positions().filter((g) => !g.found);
+        if (!left.length) return null;
+        const tx = controls.target.x;
+        const tz = controls.target.z;
+        left.sort((a, b) => Math.hypot(a.x - tx, a.z - tz) - Math.hypot(b.x - tx, b.z - tz));
+        return areaName(left[0].x, left[0].z);
+      },
+      setHunt: (seed, found) => {
+        if (seed !== huntSeed) {
+          huntSeed = seed;
+          huntFound = found;
+          placeHunt();
+        } else huntFound = found;
+      },
       setReduced: (v) => {
         reduced = v;
       },
@@ -1970,6 +2068,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       },
       returnView: () => returnView(),
       locate: (target: LocateTarget) => locate(target),
+      huntHint: () => api.current?.huntHint() ?? null,
       zoomBy: (factor: number) => zoomBy(factor),
       resetView: () => resetView(),
       depart: () => {
@@ -1982,11 +2081,29 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       },
     });
 
+    // ใส่ข้อมูลห้องล่าสุด (ที่อาจมาถึงระหว่างสร้างฉาก) ให้ครบ
+    {
+      const L = latest.current;
+      const a = api.current!;
+      a.setCrowd(L.crowd.count, L.crowd.seed);
+      a.setDecor(L.decor);
+      a.setGiants(L.giants);
+      a.setOrnaments(L.ornaments);
+      a.setZoneCards(L.zoneCards);
+      a.setMarker(L.markerSlot);
+      a.setPreview(L.preview);
+      a.setReduced(L.reducedMotion);
+      if (L.hunt) a.setHunt(L.hunt.seed, L.hunt.found);
+      if (L.pickMode) a.setPickMode(L.pickMode, L.decor.map((d) => d.slot), L.giantPickState);
+    }
+    if (await stage()) return abort();
+
     // คอมไพล์ shader ทุกตัวล่วงหน้า แล้ววาดหนึ่งภาพให้ข้อมูลขึ้นการ์ดจอครบ ก่อนเริ่มวนลูป
     // ภาพแรกที่ผู้ใช้เห็นจึงไม่สะดุด และบอกหน้าเปิดว่าเริ่มลูกแก้วได้แล้ว
     let disposed = false;
     const begin = () => {
       if (disposed) return;
+      sceneBuilt = true;
       renderer.render(scene, camera);
       document.documentElement.dataset.sceneReady = "1";
       window.dispatchEvent(new Event("xmas-scene-ready"));
@@ -1996,7 +2113,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     if (compiling) compiling.then(begin, begin);
     else begin();
 
-    return () => {
+    teardown = () => {
       disposed = true;
       delete document.documentElement.dataset.sceneReady;
       cancelAnimationFrame(raf);
@@ -2012,6 +2129,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       aura.dispose();
       window.clearTimeout(navTimer);
       people.dispose();
+      gifts.dispose();
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose?.();
@@ -2028,6 +2146,12 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       renderer.dispose();
       renderer.domElement.remove();
       api.current = null;
+    };
+    if (cancelled) teardown();
+    })();
+    return () => {
+      cancelled = true;
+      teardown?.();
     };
     // สร้างฉากครั้งเดียว ส่วนข้อมูลจะอัปเดตผ่าน api ด้านล่าง
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2083,6 +2207,12 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
   useEffect(() => {
     api.current?.setReduced(reducedMotion);
   }, [reducedMotion]);
+
+  const huntSeedKey = hunt?.seed ?? "";
+  useEffect(() => {
+    if (hunt) api.current?.setHunt(hunt.seed, hunt.found);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [huntSeedKey]);
 
   return <div ref={mountRef} className="xmas-canvas" data-tree-scene aria-label="ฉากต้นคริสต์มาสสามมิติ" role="img" />;
 }

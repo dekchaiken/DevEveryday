@@ -12,7 +12,7 @@ const LEAVE_MS = 900; // ระยะเวลาแสงทองจางห�
 
 // หน้าเปิดเป็นลูกแก้วหิมะ 3 มิติ: ต้องแตะเพื่อเข้า (ไม่เข้าเองอัตโนมัติ) ข้ามได้ตลอด
 // ระหว่างหน้าเปิด ฉากหลักสร้างเสร็จแล้วแต่หยุดวาดไว้ (html[data-intro="on"]) เครื่องจึงวาดภาพเดียวและลื่นตลอด
-// ลูกแก้วเริ่มวาดหลังฉากหลักสร้างเสร็จ (หรือเกิน 2.5 วินาที) ช่วงสร้างฉากที่หนักจึงไม่ทำให้ลูกแก้วกระตุก
+// ลูกแก้วขึ้นก่อน ฉากหลักสร้างตามหลังแบบแบ่งช่วง (ทีละช่วงสั้น) ลูกแก้วจึงขึ้นเร็วและไม่ค้างยาว
 export default function GiftIntro({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>("play");
   const [globeOn, setGlobeOn] = useState(false);
@@ -24,21 +24,9 @@ export default function GiftIntro({ children }: { children: ReactNode }) {
     else document.documentElement.dataset.intro = "on";
   }, []);
 
-  // ฉากหลักพร้อมเมื่อไหร่ค่อยเริ่มลูกแก้ว
+  // ลูกแก้วเริ่มทันที (เบาแล้ว) ส่วนฉากหลักรอลูกแก้วขึ้นจอก่อนแล้วค่อยสร้างเบื้องหลังแบบแบ่งช่วง
   useEffect(() => {
-    if (phase === "done") return;
-    if (document.documentElement.dataset.sceneReady === "1") {
-      setGlobeOn(true);
-      return;
-    }
-    const on = () => setGlobeOn(true);
-    window.addEventListener("xmas-scene-ready", on);
-    // สำรองเผื่อฉากหลักสร้างไม่สำเร็จ (เดิม 2.5 วินาที เครื่องช้าจะสร้างสองฉากซ้อนกันจนกระตุก)
-    const t = window.setTimeout(on, 7000);
-    return () => {
-      window.removeEventListener("xmas-scene-ready", on);
-      window.clearTimeout(t);
-    };
+    if (phase !== "done") setGlobeOn(true);
   }, [phase]);
 
   useEffect(() => {
@@ -56,7 +44,20 @@ export default function GiftIntro({ children }: { children: ReactNode }) {
   }, [phase]);
 
   const open = () => setPhase((p) => (p === "play" && globeOn ? "open" : p));
-  const finish = () => setPhase((p) => (p === "open" ? "leaving" : p));
+  // จบช่วงพุ่งเข้าลูกแก้ว: ถ้าฉากหลักยังไม่พร้อม ค้างแสงทองไว้ก่อน พร้อมเมื่อไหร่ค่อยเผยห้อง (ไม่เจอจอว่าง)
+  const finish = () => {
+    const go = () => setPhase((p) => (p === "open" ? "leaving" : p));
+    if (document.documentElement.dataset.sceneReady === "1") return go();
+    const t = window.setTimeout(go, 8000);
+    window.addEventListener(
+      "xmas-scene-ready",
+      () => {
+        window.clearTimeout(t);
+        go();
+      },
+      { once: true },
+    );
+  };
   const skip = () => setPhase("done");
 
   return (
