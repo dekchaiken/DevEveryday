@@ -6,13 +6,14 @@ import { RoomSkyline } from "./RoomSkyline";
 import { consumeJourney, markInternalNav, markJourney, type Journey } from "./skipIntro";
 import { JourneyVeil } from "./JourneyVeil";
 import "./christmas.css";
+import "./picker.css";
 
 type RoomInfo = RoomTheme & { online: number; capacity: number; hung: number };
 type Champion = { room: string; at: number };
 type SortKey = "name" | "near" | "online";
 
-// หน้าเลือกห้อง: แต่ละห้องมีฉากและจำนวนคนออนไลน์ของตัวเอง
-// ห้องที่เต็มจะกดเข้าไม่ได้ และระบบจะแนะนำห้องที่ว่างที่สุด
+// หน้าเลือกห้อง: ท้องฟ้ากลางคืน หิมะตก และสายไฟประดับ
+// แต่ละห้องมีฉากและจำนวนคนออนไลน์ของตัวเอง ห้องที่เต็มกดเข้าไม่ได้ และระบบแนะนำห้องที่ว่างที่สุด
 export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [hungMap, setHungMap] = useState<Record<string, number>>({});
@@ -26,11 +27,13 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
   const [arrived, setArrived] = useState<Journey | null>(null);
   const [going, setGoing] = useState<{ id: string; name: string } | null>(null);
   const [fromRoom, setFromRoom] = useState<string | undefined>(undefined);
+
   useEffect(() => {
     const j = consumeJourney();
     setArrived(j);
     setFromRoom(j?.from);
   }, []);
+
   const go = (e: React.MouseEvent, r: RoomTheme, full: boolean) => {
     e.preventDefault();
     if (full || going) return;
@@ -81,7 +84,10 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
   const rankOf = new Map(ranked.map((r, i) => [r.id, i + 1]));
   const totalHung = ROOMS.reduce((n, r) => n + hung(r.id), 0);
   const totalOnline = ROOMS.reduce((n, r) => n + online(r.id), 0);
-  const podium = champs.slice(0, 3).map((c) => ({ c, r: ROOMS.find((x) => x.id === c.room) })).filter((x) => x.r);
+  const podium = champs
+    .slice(0, 3)
+    .map((c) => ({ c, r: ROOMS.find((x) => x.id === c.room) }))
+    .filter((x) => x.r);
   const leaders = ranked.filter((r) => !champAt.has(r.id)).slice(0, 5);
   const days = daysToXmas();
   const query = q.trim();
@@ -90,23 +96,50 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
   );
 
   return (
-    <main className="xmas-picker">
+    <main className="xpick">
       {arrived && !going && <JourneyVeil mode="arrive" to="แผนที่คริสต์มาส" onDone={() => setArrived(null)} />}
       {going && <JourneyVeil mode="leave" from={fromRoom ?? "แผนที่คริสต์มาส"} to={going.name} onDone={() => window.location.assign(`/Christmas?room=${going.id}`)} />}
-      <div className="xmas-picker-inner">
-        <p className="xmas-kicker">ต้นคริสต์มาสร่วมกัน{days !== null ? ` · ${days > 0 ? `อีก ${days} วันถึงคริสต์มาส` : "สุขสันต์วันคริสต์มาส"}` : ""}</p>
-        <h1>เลือกจังหวัดที่อยากไปแขวนคำอวยพร</h1>
-        <p className="xmas-picker-lead">ทุกจังหวัดมีต้นคริสต์มาสของตัวเอง เลือกบ้านเกิดหรือเมืองที่คุณรัก แขวนลูกบอล ส่งการ์ด แล้วชวนเพื่อนมาช่วยกันดันต้นให้ครบ {goal.toLocaleString("th-TH")} ลูกก่อนจังหวัดอื่น</p>
 
-        {/* กระดานแข่ง: จังหวัดไหนแขวนครบ 999 ก่อน */}
-        <section className="xpk-race" aria-label="การแข่งขันแขวนให้ครบทั่วประเทศ">
-          <header className="xpk-race-head">
+      {/* ฉากหลัง: ดาว แสงเหนือ และหิมะตกสามชั้น */}
+      <div className="xpick-bg" aria-hidden>
+        <span className="xpick-aurora" />
+        <span className="xpick-stars" />
+        <span className="xpick-snow">
+          <i />
+          <i />
+          <i />
+        </span>
+      </div>
+      <Garland />
+
+      <div className="xpick-inner">
+        <header className="xp-hero">
+          <span className="xp-chip">
+            <SnowflakeIcon />
+            ต้นคริสต์มาสร่วมกัน{days !== null ? ` · ${days > 0 ? `อีก ${days} วันถึงคริสต์มาส` : "สุขสันต์วันคริสต์มาส"}` : ""}
+          </span>
+          <h1>เลือกจังหวัดที่อยากไปแขวนคำอวยพร</h1>
+          <p className="xp-lead">
+            ทุกจังหวัดมีต้นคริสต์มาสของตัวเอง เลือกบ้านเกิดหรือเมืองที่คุณรัก แขวนลูกบอล ส่งการ์ด แล้วชวนเพื่อนมาช่วยกันดันต้นให้ครบ {goal.toLocaleString("th-TH")} ลูกก่อนจังหวัดอื่น
+          </p>
+          <div className="xp-baubles" aria-hidden>
+            <span />
+            <span />
+            <span />
+            <span />
+            <span />
+          </div>
+        </header>
+
+        {/* กระดานแข่ง: จังหวัดไหนแขวนครบก่อน */}
+        <section className="xp-panel xp-race" aria-label="การแข่งขันแขวนให้ครบทั่วประเทศ">
+          <div className="xp-race-head">
             <div>
-              <span className="xpk-kicker">การแข่งขันทั่วประเทศ</span>
+              <span className="xp-kicker">การแข่งขันทั่วประเทศ</span>
               <h2>จังหวัดไหนแขวนครบ {goal.toLocaleString("th-TH")} ก่อน</h2>
-              <p>ทุกลูกที่คุณแขวน ช่วยดันจังหวัดของคุณขึ้นอันดับ จังหวัดที่ครบก่อนได้ขึ้นแท่นแชมป์</p>
+              <p>ทุกลูกที่คุณแขวนช่วยดันจังหวัดของคุณขึ้นอันดับ จังหวัดที่ครบก่อนได้ขึ้นแท่นแชมป์</p>
             </div>
-            <div className="xpk-stats">
+            <div className="xp-stats">
               <span>
                 <b>{counts ? totalHung.toLocaleString("th-TH") : "—"}</b>
                 <small>ลูกบอลทั่วประเทศ</small>
@@ -116,49 +149,51 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
                 <small>คนออนไลน์ตอนนี้</small>
               </span>
             </div>
-          </header>
-          <div className="xpk-race-body">
-            <div className="xpk-podium" aria-label="แชมป์ที่แขวนครบแล้ว">
+          </div>
+
+          <div className="xp-race-body">
+            <div className="xp-podium" aria-label="แชมป์ที่แขวนครบแล้ว">
               {podium.length ? (
                 podium.map(({ c, r }, i) => (
-                  <a key={c.room} href={`/Christmas?room=${r!.id}`} onClick={(e) => go(e, r!, online(r!.id) >= ROOM_CAPACITY)} className={`xpk-champ is-${i + 1}`}>
-                    <span className="xpk-medal" aria-hidden>
+                  <a key={c.room} href={`/Christmas?room=${r!.id}`} onClick={(e) => go(e, r!, online(r!.id) >= ROOM_CAPACITY)} className={`xp-champ is-${i + 1}`}>
+                    <span className="xp-medal" aria-hidden>
                       {i + 1}
                     </span>
                     <b>{r!.name}</b>
-                    <small>ครบ {goal} ลูกเมื่อ {new Date(c.at).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small>
+                    <small>
+                      ครบ {goal} ลูกเมื่อ {new Date(c.at).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                    </small>
                   </a>
                 ))
               ) : (
-                <div className="xpk-champ-empty">
-                  <span className="xpk-trophy" aria-hidden>
-                    <svg viewBox="0 0 64 64" width="56" height="56">
-                      <path d="M20 8h24v14a12 12 0 0 1-24 0zM20 12H10a8 8 0 0 0 10 12M44 12h10a8 8 0 0 1-10 12M32 34v10M22 54h20l-3-10H25z" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
-                    </svg>
+                <div className="xp-champ-empty">
+                  <span className="xp-trophy" aria-hidden>
+                    <TrophyIcon />
                   </span>
                   <b>ยังไม่มีแชมป์</b>
                   <small>จังหวัดแรกที่แขวนครบ {goal} ลูกจะขึ้นแท่นที่นี่ จังหวัดของคุณอาจเป็นที่หนึ่ง</small>
                 </div>
               )}
             </div>
-            <ol className="xpk-top" aria-label="5 อันดับที่ใกล้ครบที่สุด">
+
+            <ol className="xp-top" aria-label="5 อันดับที่ใกล้ครบที่สุด">
               {leaders.map((r) => {
                 const h = hung(r.id);
                 const pct = Math.min(100, (h / goal) * 100);
                 return (
                   <li key={r.id}>
                     <a href={`/Christmas?room=${r.id}`} onClick={(e) => go(e, r, online(r.id) >= ROOM_CAPACITY)} style={{ "--room-accent": r.accent } as React.CSSProperties}>
-                      <span className="xpk-rank">{rankOf.get(r.id)}</span>
-                      <span className="xpk-top-main">
-                        <span className="xpk-top-name">
+                      <span className="xp-rank">{rankOf.get(r.id)}</span>
+                      <span className="xp-top-main">
+                        <span className="xp-top-name">
                           <b>{r.name}</b>
                           <small>{counts ? (h > 0 ? `อีก ${(goal - h).toLocaleString("th-TH")} ลูก` : "ยังไม่มีใครแขวน") : "กำลังโหลด…"}</small>
                         </span>
-                        <span className="xpk-bar" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={h}>
+                        <span className="xp-bar" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={h}>
                           <i style={{ width: `${Math.max(pct, h > 0 ? 1.5 : 0)}%` }} />
                         </span>
                       </span>
-                      <span className="xpk-top-num">
+                      <span className="xp-top-num">
                         <b>{h.toLocaleString("th-TH")}</b>
                         <small>/{goal}</small>
                       </span>
@@ -170,48 +205,63 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
           </div>
         </section>
 
-        {fullRoom && <p className="xmas-picker-note">ห้องนั้นเต็มแล้ว ลองเลือกห้องอื่นได้เลย</p>}
-        {error && <p className="xmas-picker-note">โหลดจำนวนคนออนไลน์ไม่สำเร็จ ยังเข้าห้องได้ตามปกติ</p>}
+        {fullRoom && <p className="xp-note">ห้องนั้นเต็มแล้ว ลองเลือกห้องอื่นได้เลย</p>}
+        {error && <p className="xp-note">โหลดจำนวนคนออนไลน์ไม่สำเร็จ ยังเข้าห้องได้ตามปกติ</p>}
 
-        <h2 className="xmas-picker-h">ยอดนิยม</h2>
-        <div className="xmas-room-grid">
-          {popular.map((r) => {
+        <h2 className="xp-h">
+          ยอดนิยม <em>จังหวัดที่คนไปกันเยอะ</em>
+        </h2>
+        <div className="xp-pop">
+          {popular.map((r, i) => {
             const n = online(r.id);
             const full = n >= ROOM_CAPACITY;
+            const h = hung(r.id);
             return (
               <a
                 key={r.id}
                 href={full ? undefined : `/Christmas?room=${r.id}`}
                 onClick={(e) => go(e, r, full)}
                 aria-disabled={full}
-                className={`xmas-room-card ${full ? "is-full" : ""}`}
-                style={{ "--sky-top": r.skyTop, "--sky-bottom": r.skyBottom, "--room-accent": r.accent } as React.CSSProperties}
+                className={`xp-card ${full ? "is-full" : ""}`}
+                style={{ "--sky-top": r.skyTop, "--sky-bottom": r.skyBottom, "--room-accent": r.accent, animationDelay: `${i * 55}ms` } as React.CSSProperties}
               >
-                <div className="xmas-room-art" aria-hidden>
-                  <span className="xmas-room-glow" />
-                  <span className="xmas-room-rank">#{r.popular}</span>
+                <div className="xp-art" aria-hidden>
+                  <span className="xp-moon" />
                   <RoomSkyline kind={r.skyline} />
+                  <span className="xp-snowcap" />
+                  <span className="xp-ribbon">#{r.popular}</span>
                 </div>
-                <div className="xmas-room-body">
-                  <div className="xmas-room-head">
+                <div className="xp-body">
+                  <div className="xp-name">
                     <b>{r.name}</b>
                     <span>{r.region}</span>
                   </div>
-                  <p>{r.blurb}</p>
-                  <div className="xpk-card-tree">
-                    <span>
-                      ต้น <b>{hung(r.id).toLocaleString("th-TH")}</b>/{goal} · อันดับ {rankOf.get(r.id)}
-                    </span>
-                    <span className="xpk-bar is-thin" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={hung(r.id)}>
-                      <i style={{ width: `${Math.min(100, (hung(r.id) / goal) * 100)}%` }} />
+                  <p className="xp-blurb">{r.blurb}</p>
+                  <div className="xp-meter">
+                    <div className="xp-meter-top">
+                      <span>
+                        ต้นนี้ <b>{h.toLocaleString("th-TH")}</b>/{goal}
+                      </span>
+                      <span>อันดับ {rankOf.get(r.id)}</span>
+                    </div>
+                    <span className="xp-bar is-thin" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={h}>
+                      <i style={{ width: `${Math.min(100, (h / goal) * 100)}%` }} />
                     </span>
                   </div>
-                  <div className="xmas-room-foot">
+                  <div className="xp-foot">
                     <small>
-                      <span className={`xpk-dot ${n > 0 ? "is-live" : ""}`} aria-hidden />
+                      <span className={`xp-dot ${n > 0 ? "is-live" : ""}`} aria-hidden />
                       {counts ? `${n}/${ROOM_CAPACITY} คนในห้อง` : "กำลังโหลด…"}
                     </small>
-                    {full ? <em>เต็มแล้ว</em> : r.id === quietest ? <em className="is-hot">ว่างที่สุด</em> : <span className="xmas-enter">เข้าห้อง →</span>}
+                    {full ? (
+                      <em className="xp-tag is-full">เต็มแล้ว</em>
+                    ) : r.id === quietest ? (
+                      <em className="xp-tag is-hot">ว่างที่สุด</em>
+                    ) : (
+                      <span className="xp-enter">
+                        เข้าห้อง <ArrowIcon />
+                      </span>
+                    )}
                   </div>
                 </div>
               </a>
@@ -219,71 +269,144 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
           })}
         </div>
 
-        <h2 className="xmas-picker-h">ทุกจังหวัด · {ROOMS.length} จังหวัด</h2>
-        <div className="xmas-prov-tools">
-          <input className="xmas-prov-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาจังหวัด เช่น น่าน" aria-label="ค้นหาจังหวัด" />
-          <div className="xmas-prov-regions" role="radiogroup" aria-label="ภูมิภาค">
+        <h2 className="xp-h">
+          ทุกจังหวัด <em>{ROOMS.length} จังหวัด</em>
+        </h2>
+        <div className="xp-tools">
+          <label className="xp-search">
+            <SearchIcon />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาจังหวัด เช่น น่าน" aria-label="ค้นหาจังหวัด" />
+          </label>
+          <div className="xp-chips" role="radiogroup" aria-label="ภูมิภาค">
             {["all", ...ROOM_REGIONS].map((g) => (
               <button key={g} type="button" role="radio" aria-checked={region === g} className={region === g ? "is-on" : ""} onClick={() => setRegion(g)}>
                 {g === "all" ? "ทั้งหมด" : g}
               </button>
             ))}
           </div>
-          <div className="xpk-sort" role="radiogroup" aria-label="เรียงตาม">
-            {(
-              [
-                ["near", "ใกล้ครบ"],
-                ["online", "คนเยอะ"],
-                ["name", "ก–ฮ"],
-              ] as [SortKey, string][]
-            ).map(([k, label]) => (
-              <button key={k} type="button" role="radio" aria-checked={sort === k} className={sort === k ? "is-on" : ""} onClick={() => setSort(k)}>
-                {label}
-              </button>
-            ))}
+          <div className="xp-tools-row">
+            <span className="xp-sortlabel">เรียงตาม</span>
+            <div className="xp-chips" role="radiogroup" aria-label="เรียงตาม">
+              {(
+                [
+                  ["near", "ใกล้ครบ"],
+                  ["online", "คนเยอะ"],
+                  ["name", "ก–ฮ"],
+                ] as [SortKey, string][]
+              ).map(([k, label]) => (
+                <button key={k} type="button" role="radio" aria-checked={sort === k} className={sort === k ? "is-on" : ""} onClick={() => setSort(k)}>
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
-        <div className="xmas-prov-grid">
+
+        <div className="xp-grid">
           {all.map((r) => {
             const n = online(r.id);
             const full = n >= ROOM_CAPACITY;
+            const h = hung(r.id);
             return (
               <a
                 key={r.id}
                 href={full ? undefined : `/Christmas?room=${r.id}`}
                 onClick={(e) => go(e, r, full)}
                 aria-disabled={full}
-                className={`xmas-prov ${full ? "is-full" : ""}`}
+                className={`xp-row ${full ? "is-full" : ""}`}
                 style={{ "--sky-top": r.skyTop, "--sky-bottom": r.skyBottom, "--room-accent": r.accent } as React.CSSProperties}
               >
-                <span className="xmas-prov-art" aria-hidden>
+                <span className="xp-row-art" aria-hidden>
                   <RoomSkyline kind={r.skyline} />
                 </span>
-                <span className="xmas-prov-body">
-                  <b>
-                    <em className="xpk-prov-rank">#{rankOf.get(r.id)}</em>
-                    {r.name}
-                    {champAt.has(r.id) && <em className="xpk-prov-champ">ครบแล้ว</em>}
-                  </b>
-                  <small>
-                    {r.region}
-                    <span className="xmas-prov-scene"> · {SCENE_LABEL[r.skyline]}</span>
-                  </small>
-                  <span className="xpk-bar is-thin" aria-hidden>
-                    <i style={{ width: `${Math.min(100, (hung(r.id) / goal) * 100)}%` }} />
+                <span className="xp-row-main">
+                  <span className="xp-row-name">
+                    <em className="xp-hash">#{rankOf.get(r.id)}</em>
+                    <b>{r.name}</b>
+                    {champAt.has(r.id) && <em className="xp-crown">ครบแล้ว</em>}
+                  </span>
+                  <span className="xp-row-sub">
+                    {r.region} · {SCENE_LABEL[r.skyline]}
+                  </span>
+                  <span className="xp-bar is-thin" aria-hidden>
+                    <i style={{ width: `${Math.min(100, (h / goal) * 100)}%` }} />
                   </span>
                 </span>
-                <span className="xpk-prov-side">
-                  <b>{hung(r.id).toLocaleString("th-TH")}</b>
-                  <span className={`xmas-prov-online ${n > 0 ? "is-live" : ""}`}>{full ? "เต็ม" : `${n} คน`}</span>
+                <span className="xp-row-side">
+                  <b>{h.toLocaleString("th-TH")}</b>
+                  <span className={n > 0 ? "is-live" : ""}>{full ? "เต็ม" : `${n} คน`}</span>
                 </span>
               </a>
             );
           })}
-          {all.length === 0 && <p className="xmas-picker-note">ไม่พบจังหวัดที่ค้นหา</p>}
+          {all.length === 0 && <p className="xp-empty">ไม่พบจังหวัดที่ค้นหา</p>}
         </div>
       </div>
     </main>
+  );
+}
+
+// สายไฟประดับพาดด้านบนของหน้า หลอดไฟห้อยอยู่บนเส้นสายไฟจริงและกะพริบไล่กัน
+const GARLAND_BULBS = 26;
+const GARLAND_COLORS = ["#e2566c", "#e8d19a", "#6ec8a8", "#7fb3e8", "#f0a35e"];
+// ความสูงของสายไฟที่ตำแหน่ง t (0–1) ปัดเศษให้เซิร์ฟเวอร์กับเบราว์เซอร์ได้ค่าตรงกันเป๊ะ (กัน hydration mismatch)
+const wireY = (t: number) => Math.round((14 + Math.sin(t * Math.PI * 3.6) ** 2 * 20) * 100) / 100;
+
+function Garland() {
+  const path = Array.from({ length: 61 }, (_, i) => {
+    const t = i / 60;
+    return `${i === 0 ? "M" : "L"}${Math.round(t * 1000 * 100) / 100} ${wireY(t)}`;
+  }).join(" ");
+  return (
+    <div className="xpick-garland" aria-hidden>
+      {/* เส้นสายไฟยืดเต็มความกว้าง ส่วนหลอดไฟเป็นวงกลมจริงทุกขนาดจอ (ไม่ถูกยืดตาม SVG) */}
+      <svg viewBox="0 0 1000 72" preserveAspectRatio="none">
+        <path className="wire" d={path} />
+      </svg>
+      {Array.from({ length: GARLAND_BULBS }, (_, i) => {
+        const t = i / (GARLAND_BULBS - 1);
+        return (
+          <b
+            key={i}
+            className="bulb"
+            style={{ left: `${Math.round(t * 10000) / 100}%`, top: `calc(${wireY(t)} / 72 * 100%)`, color: GARLAND_COLORS[i % GARLAND_COLORS.length], animationDelay: `${(i % 7) * 0.28}s` }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function SnowflakeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
+      <path d="M12 2v20M4 6l16 12M20 6L4 18M12 6l-2.5-2.5M12 6l2.5-2.5M12 18l-2.5 2.5M12 18l2.5 2.5" />
+    </svg>
+  );
+}
+
+function TrophyIcon() {
+  return (
+    <svg viewBox="0 0 64 64" width="54" height="54" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" aria-hidden>
+      <path d="M20 8h24v14a12 12 0 0 1-24 0zM20 12H10a8 8 0 0 0 10 12M44 12h10a8 8 0 0 1-10 12M32 34v10M22 54h20l-3-10H25z" />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+  );
+}
+
+function ArrowIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
   );
 }
 
