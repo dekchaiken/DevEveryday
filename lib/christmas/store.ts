@@ -84,6 +84,7 @@ export async function addOrnament(room: string, o: Ornament): Promise<boolean> {
     if (m.ornaments.length >= MAX_ORNAMENTS) return false;
     m.ornaments.unshift(o);
     m.version++;
+    if (m.ornaments.length === MAX_ORNAMENTS) await recordChampion(room, o.createdAt);
     return true;
   }
   const json = JSON.stringify(o);
@@ -93,7 +94,28 @@ export async function addOrnament(room: string, o: Ornament): Promise<boolean> {
     return false;
   }
   await cmd("INCR", K.ver(room));
+  // ลูกที่ 999 พอดี: บันทึกเวลาที่จังหวัดนี้แขวนครบ (ใช้จัดอันดับแชมป์บนหน้าเลือกจังหวัด)
+  if (Number(len) === MAX_ORNAMENTS) await recordChampion(room, o.createdAt);
   return true;
+}
+
+// ---------- การแข่งขันระหว่างจังหวัด: ใครแขวนครบ 999 ก่อน ----------
+// เก็บเวลาที่ครบครั้งแรกของแต่ละห้อง (ZADD NX ไม่เขียนทับ) เรียงจากเร็วไปช้า = อันดับแชมป์
+const memChampions = new Map<string, number>();
+const CHAMP_KEY = "xmas:race:champions";
+export async function recordChampion(room: string, at: number) {
+  if (!persistent()) {
+    if (!memChampions.has(room)) memChampions.set(room, at);
+    return;
+  }
+  await cmd("ZADD", CHAMP_KEY, "NX", at, room);
+}
+export async function champions(): Promise<{ room: string; at: number }[]> {
+  if (!persistent()) return [...memChampions].map(([room, at]) => ({ room, at })).sort((a, b) => a.at - b.at);
+  const raw = (await cmd<string[]>("ZRANGE", CHAMP_KEY, 0, -1, "WITHSCORES")) ?? [];
+  const out: { room: string; at: number }[] = [];
+  for (let i = 0; i + 1 < raw.length; i += 2) out.push({ room: raw[i], at: Number(raw[i + 1]) });
+  return out;
 }
 
 // ---------- จัดคิวเหตุการณ์ของห้อง ----------

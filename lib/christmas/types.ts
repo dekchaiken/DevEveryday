@@ -14,6 +14,8 @@ export const ORNAMENT_FINISHES = ["gloss", "matte", "glitter"] as const;
 export type OrnamentFinish = (typeof ORNAMENT_FINISHES)[number];
 // จำนวนคำอวยพรที่ต้นคริสต์มาสหนึ่งต้นรับได้ (ครบแล้ว = 100% และฉลองทั้งห้อง)
 export const TREE_CAPACITY = 999;
+// ลูกบอลคำอวยพรต่อคนต่อห้อง (นับที่เซิร์ฟเวอร์)
+export const ORNAMENTS_PER_PERSON = 3;
 export type OrnamentShape = (typeof ORNAMENT_SHAPES)[number];
 
 // ลูกบอลหรือของตกแต่งหนึ่งชิ้นบนต้น

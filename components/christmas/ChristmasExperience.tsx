@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import type { ChristmasState, Ornament, OrnamentColor, OrnamentShape, ShowEvent } from "@/lib/christmas/types";
-import { ORNAMENT_COLORS, ORNAMENT_FINISHES, ORNAMENT_SHAPES, TREE_CAPACITY, type OrnamentFinish } from "@/lib/christmas/types";
+import { ORNAMENT_COLORS, ORNAMENT_FINISHES, ORNAMENT_SHAPES, ORNAMENTS_PER_PERSON, TREE_CAPACITY, type OrnamentFinish } from "@/lib/christmas/types";
 import { COLOR_INFO, colorLabel, FINISH_LABEL, isHex, ornamentHex, SHAPE_LABEL } from "@/lib/christmas/ornamentStyle";
 import type { Preview, TreeSceneHandle } from "./TreeScene";
 import { getRoom, type RoomTheme } from "@/lib/christmas/rooms";
@@ -177,6 +177,29 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const huntSeed = useMemo(() => `${roomId}:${new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" })}`, [roomId]);
   const [huntFound, setHuntFound] = useState<number[]>([]);
   const [huntOpen, setHuntOpen] = useState(false);
+  // อันดับของจังหวัดนี้ในการแข่งแขวนครบ 999 (แสดงในป๊อปอัปภารกิจ)
+  const [race, setRace] = useState<{ rank: number; total: number; champion: boolean } | null>(null);
+  useEffect(() => {
+    if (!missionOpen) return;
+    let alive = true;
+    fetch("/api/christmas/rooms")
+      .then((r) => r.json())
+      .then((d: { rooms: { id: string; hung?: number; online?: number; name: string }[]; champions?: { room: string; at: number }[] }) => {
+        if (!alive) return;
+        const champAt = new Map((d.champions ?? []).map((c) => [c.room, c.at]));
+        const sorted = [...d.rooms].sort((a, b) => {
+          const ca = champAt.get(a.id);
+          const cb = champAt.get(b.id);
+          if (ca !== undefined || cb !== undefined) return (ca ?? Infinity) - (cb ?? Infinity);
+          return (b.hung ?? 0) - (a.hung ?? 0) || (b.online ?? 0) - (a.online ?? 0) || a.name.localeCompare(b.name, "th");
+        });
+        setRace({ rank: sorted.findIndex((r) => r.id === roomId) + 1, total: sorted.length, champion: champAt.has(roomId) });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [missionOpen, roomId]);
   const [huntHint, setHuntHint] = useState<string | null>(null);
   const [huntDone, setHuntDone] = useState(false);
   useEffect(() => {
@@ -701,10 +724,24 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [wishTab, setWishTab] = useState<"color" | "shape" | "text">("color");
   const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
-  // รูปทรงที่แขวนไปแล้วในรอบนี้ (รีเฟรชหน้าเพื่อเริ่มรอบใหม่) รูปทรงละ 1 ครั้ง
-  const [usedShapes, setUsedShapes] = useState<OrnamentShape[]>([]);
-  const shapesLeft = ORNAMENT_SHAPES.filter((s) => !usedShapes.includes(s));
-  const allShapesUsed = shapesLeft.length === 0;
+  // สิทธิ์ที่เหลือในห้องนี้ (นับที่เซิร์ฟเวอร์ รีเฟรชก็ไม่ได้สิทธิ์ใหม่): ลูกบอลคนละ 3 ลูก การ์ดคนละ 3 ใบ
+  const [ornLeft, setOrnLeft] = useState<number | null>(null);
+  const [cardLeft, setCardLeft] = useState<number | null>(null);
+  const refreshQuota = useCallback(() => {
+    const cid = getClientId();
+    fetch(`/api/christmas/ornament?room=${roomId}&clientId=${encodeURIComponent(cid)}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: { left?: number }) => typeof d.left === "number" && setOrnLeft(d.left))
+      .catch(() => {});
+    fetch(`/api/christmas/card?room=${roomId}&clientId=${encodeURIComponent(cid)}&size=1`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: { left?: number }) => typeof d.left === "number" && setCardLeft(d.left))
+      .catch(() => {});
+  }, [roomId]);
+  useEffect(() => {
+    refreshQuota();
+  }, [refreshQuota]);
+  const ornDone = ornLeft === 0;
 
   // ชื่อในฟอร์มเริ่มจากโปรไฟล์ ถ้ายังไม่ได้พิมพ์เอง
   useEffect(() => {
@@ -714,13 +751,8 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
 
   async function hang(e: FormEvent) {
     e.preventDefault();
-    if (allShapesUsed) {
-      setMessage({ kind: "err", text: "แขวนครบทุกรูปทรงในรอบนี้แล้ว รีเฟรชหน้าเพื่อเริ่มรอบใหม่" });
-      return;
-    }
-    if (usedShapes.includes(form.shape)) {
-      setWishTab("shape");
-      setMessage({ kind: "err", text: `รูปทรง${SHAPE_LABEL[form.shape]}ใช้ไปแล้ว เลือกรูปทรงอื่น` });
+    if (ornDone) {
+      setMessage({ kind: "err", text: `แขวนครบ ${ORNAMENTS_PER_PERSON} ลูกในห้องนี้แล้ว ลองไปอวยพรจังหวัดอื่นดูนะ` });
       return;
     }
     if (!form.name.trim()) {
@@ -739,19 +771,18 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       const res = await fetch("/api/christmas/ornament", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, ...pick, room: roomId, social: profile?.social ?? {} }),
+        body: JSON.stringify({ ...form, ...pick, room: roomId, clientId: getClientId(), social: profile?.social ?? {} }),
       });
-      const data = (await res.json()) as { error?: string; ornament?: Ornament };
+      const data = (await res.json()) as { error?: string; ornament?: Ornament; left?: number };
+      if (typeof data.left === "number") setOrnLeft(data.left);
       if (!res.ok || !data.ornament) throw new Error(data.error ?? "แขวนไม่สำเร็จ");
       setLocal((l) => [data.ornament!, ...l].slice(0, 20));
       rememberMyOrnament(data.ornament.id);
       setMyOrns(myOrnamentIds());
-      notify("ok", "แขวนคำอวยพรของคุณบนต้นแล้ว");
-      const nextUsed = [...usedShapes, form.shape];
-      setUsedShapes(nextUsed);
+      const leftNow = typeof data.left === "number" ? data.left : null;
+      notify("ok", leftNow === null ? "แขวนคำอวยพรของคุณบนต้นแล้ว" : leftNow > 0 ? `แขวนแล้ว · แขวนได้อีก ${leftNow} ลูกในห้องนี้` : "แขวนแล้ว · ครบสิทธิ์ในห้องนี้แล้ว ขอบคุณนะ");
       setPick(null);
-      // เลื่อนไปรูปทรงที่ยังเหลือ เพื่อให้แขวนรอบถัดไปได้ทันที
-      setForm((f) => ({ ...f, wish: "", shape: ORNAMENT_SHAPES.find((s) => !nextUsed.includes(s)) ?? f.shape }));
+      setForm((f) => ({ ...f, wish: "" }));
       setMessage({ kind: "ok", text: "แขวนลูกบอลของคุณแล้ว" });
       setSheetOpen(false);
     } catch (err) {
@@ -1300,6 +1331,26 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                 ×
               </button>
               <span className="xmas-mission-kicker">ภารกิจของทั้งห้อง</span>
+              {race && race.rank > 0 && (
+                <a
+                  className="xq-race"
+                  href="/Christmas?pick=1"
+                  onClick={(e) => {
+                    // ไปหน้าเลือกจังหวัดแบบเดียวกับปุ่ม "เปลี่ยนห้อง" (ไม่เล่นหน้าลูกแก้วซ้ำ มีเมฆเดินทาง)
+                    e.preventDefault();
+                    if (doorGo) return;
+                    markInternalNav();
+                    markJourney({ from: room.name });
+                    treeRef.current?.depart();
+                    setDoorGo(true);
+                  }}
+                >
+                  <b>{race.champion ? "แชมป์" : "อันดับ"} #{race.rank}</b>
+                  <span>
+                    จาก {race.total} จังหวัด · ดูกระดานแข่ง <span aria-hidden>→</span>
+                  </span>
+                </a>
+              )}
               <b className="xmas-mission-title">{hung >= TREE_CAPACITY ? `ต้น${room.name}เต็มแล้ว 🎉` : `ช่วยกันแขวนให้ครบ ${TREE_CAPACITY} ลูก`}</b>
               <p>
                 {hung >= TREE_CAPACITY
@@ -1644,7 +1695,10 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                 <Icon name="bauble" size={26} />
               </span>
               <span>
-                <b>ทำการ์ดอวยพร</b>
+                <b>
+                  ทำการ์ดอวยพร
+                  {cardLeft !== null && <em className={`xq-badge ${cardLeft === 0 ? "is-done" : ""}`}>{cardLeft === 0 ? "ครบแล้ว" : `เหลือ ${cardLeft}/${CARDS_PER_PERSON} ใบ`}</em>}
+                </b>
                 <small>ออกแบบการ์ด ตกแต่งซอง เขียนข้อความได้หลายกล่อง แล้วส่งไปโซนคำอวยพร ส่งได้ {CARDS_PER_PERSON} ใบต่อห้อง</small>
               </span>
             </button>
@@ -1662,8 +1716,11 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                 <Icon name="tree" size={26} />
               </span>
               <span>
-                <b>แขวนคำอวยพร</b>
-                <small>แขวนลูกบอลบนต้นคริสต์มาส เขียนคำอวยพรสั้น ๆ ไม่ต้องตกแต่งการ์ด</small>
+                <b>
+                  แขวนคำอวยพร
+                  {ornLeft !== null && <em className={`xq-badge ${ornDone ? "is-done" : ""}`}>{ornDone ? "ครบแล้ว" : `เหลือ ${ornLeft}/${ORNAMENTS_PER_PERSON} ลูก`}</em>}
+                </b>
+                <small>แขวนลูกบอลบนต้นคริสต์มาส เลือกสี รูปทรง และเขียนคำอวยพรสั้น ๆ แขวนได้ {ORNAMENTS_PER_PERSON} ลูกต่อห้อง</small>
               </span>
             </button>
           </div>
@@ -1698,8 +1755,12 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           social={profile?.social}
           mandatory={studioMandatory}
           enter={studioEnter}
-          onClose={() => setStudioOpen(false)}
+          onClose={() => {
+            setStudioOpen(false);
+            refreshQuota();
+          }}
           onSent={(card) => {
+            refreshQuota();
             setStudioOpen(false);
             setStudioMandatory(false);
             setStudioEnter(false);
@@ -1873,11 +1934,6 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             ).map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={wishTab === id} className={wishTab === id ? "is-on" : ""} onClick={() => setWishTab(id)}>
                 {label}
-                {id === "shape" && (
-                  <em className="xow-tab-badge" title={`ยังแขวนได้อีก ${shapesLeft.length} จาก ${ORNAMENT_SHAPES.length} รูปทรงในรอบนี้`}>
-                    {shapesLeft.length}
-                  </em>
-                )}
               </button>
             ))}
           </div>
@@ -1930,21 +1986,18 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
 
             {wishTab === "shape" && (
               <>
-                <div className="xow-shapes" aria-label={`รูปทรง เหลือ ${shapesLeft.length} จาก ${ORNAMENT_SHAPES.length} แบบในรอบนี้`}>
+                <div className="xow-shapes" aria-label="รูปทรงลูกบอล">
                   {ORNAMENT_SHAPES.map((sh) => {
-                    const used = usedShapes.includes(sh);
                     return (
                       <button
                         type="button"
                         key={sh}
-                        disabled={used}
-                        className={`xow-shape ${form.shape === sh && !used ? "is-on" : ""} ${used ? "is-used" : ""}`}
+                        className={`xow-shape ${form.shape === sh ? "is-on" : ""}`}
                         aria-pressed={form.shape === sh}
                         onClick={() => setForm({ ...form, shape: sh })}
                       >
                         <OrnamentPreview color={form.color} hex={form.hex} shape={sh} finish={form.finish} mini />
                         <span>{SHAPE_LABEL[sh]}</span>
-                        {used && <small>ใช้แล้ว</small>}
                       </button>
                     );
                   })}
@@ -1982,8 +2035,18 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
 
           <div className="xmas-build-foot">
             {message && <p className={`xmas-msg ${message.kind}`}>{message.text}</p>}
-            <button className="xmas-submit" disabled={submitting || allShapesUsed}>
-              {submitting ? "กำลังแขวน…" : allShapesUsed ? "แขวนครบทุกรูปทรงแล้ว" : pick ? "แขวนลูกบอลบนต้น" : "เลือกตำแหน่งก่อนแขวน"}
+            {ornLeft !== null && (
+              <p className={`xq-line ${ornDone ? "is-done" : ""}`}>
+                <span className="xq-pips" aria-hidden>
+                  {Array.from({ length: ORNAMENTS_PER_PERSON }, (_, i) => (
+                    <i key={i} className={i < ORNAMENTS_PER_PERSON - ornLeft ? "is-used" : ""} />
+                  ))}
+                </span>
+                {ornDone ? `แขวนครบ ${ORNAMENTS_PER_PERSON} ลูกในห้องนี้แล้ว · ไปอวยพรจังหวัดอื่นได้` : `แขวนได้อีก ${ornLeft} จาก ${ORNAMENTS_PER_PERSON} ลูกในห้องนี้`}
+              </p>
+            )}
+            <button className="xmas-submit" disabled={submitting || ornDone}>
+              {submitting ? "กำลังแขวน…" : ornDone ? "ครบสิทธิ์ในห้องนี้แล้ว" : pick ? "แขวนลูกบอลบนต้น" : "เลือกตำแหน่งก่อนแขวน"}
             </button>
           </div>
         </form>
