@@ -26,16 +26,25 @@ export function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+// โทเคน = เวลาออก.ลายเซ็น หมดอายุใน 12 ชั่วโมง (เท่ากับอายุคุกกี้) แม้มีคนได้คุกกี้ไปก็ใช้ได้ไม่นาน
+const MAX_AGE_MS = 12 * 60 * 60 * 1000;
 export async function createSessionToken(): Promise<string> {
   const secret = process.env.ADMIN_SESSION_SECRET;
   if (!secret) throw new Error("ADMIN_SESSION_SECRET is not set");
-  return sign(secret, `${PAYLOAD}:${await currentEpoch()}`);
+  const ts = Date.now().toString(36);
+  return `${ts}.${await sign(secret, `${PAYLOAD}:${await currentEpoch()}:${ts}`)}`;
 }
 
 export async function isValidSession(token: string | undefined | null): Promise<boolean> {
   const secret = process.env.ADMIN_SESSION_SECRET;
   if (!token || !secret) return false;
-  return safeEqual(token, await sign(secret, `${PAYLOAD}:${await currentEpoch()}`));
+  const dot = token.indexOf(".");
+  if (dot < 1) return false;
+  const ts = token.slice(0, dot);
+  const issued = parseInt(ts, 36);
+  const age = Date.now() - issued;
+  if (!Number.isFinite(issued) || age < -60_000 || age > MAX_AGE_MS) return false;
+  return safeEqual(token.slice(dot + 1), await sign(secret, `${PAYLOAD}:${await currentEpoch()}:${ts}`));
 }
 
 // ยกเลิกทุกเซสชันที่เคยออก (ใช้ตอนออกจากระบบ)

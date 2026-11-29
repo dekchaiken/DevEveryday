@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { clientIp } from "@/lib/clientIp";
 import { getRoom } from "@/lib/christmas/rooms";
-import { addOrnament, rateOk } from "@/lib/christmas/store";
+import { addOrnament, dailyOk, rateOk } from "@/lib/christmas/store";
 import { parseOrnament } from "@/lib/christmas/validate";
 import { getConfig } from "@/lib/christmas/config";
 import { maskIp, writeLog } from "@/lib/christmas/log";
@@ -48,6 +48,9 @@ export async function POST(req: Request) {
   const ornament = { ...parsed.value, id: crypto.randomUUID(), createdAt: Date.now() };
   // จองสิทธิ์ก่อนบันทึก ถ้าบันทึกไม่สำเร็จ (ต้นเต็ม) จะคืนสิทธิ์ให้
   const limit = cfg.activities.ornamentQuota;
+  if (!(await dailyOk(ip, `orn:${room.id}`, 60, Date.now()))) {
+    return NextResponse.json({ error: "วันนี้มีการแขวนจากเครือข่ายนี้ในห้องนี้มากเกินไป ลองใหม่พรุ่งนี้นะ" }, { status: 429 });
+  }
   if (!(await reserveOrnamentSlot(room.id, clientId, limit))) {
     return NextResponse.json({ error: `แขวนครบ ${limit} ลูกในห้องนี้แล้ว ลองไปอวยพรจังหวัดอื่นดูนะ`, left: 0, limit }, { status: 409 });
   }

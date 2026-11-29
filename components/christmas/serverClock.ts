@@ -18,10 +18,10 @@ async function syncOnce() {
   }
 }
 
-// เริ่มซิงก์ครั้งเดียวต่อหน้า และซิงก์ซ้ำทุก 30 วินาทีเพื่อกันนาฬิกาเลื่อน
+// เริ่มซิงก์ครั้งเดียวต่อหน้า และซิงก์ซ้ำทุก 5 นาทีเพื่อกันนาฬิกาเลื่อน (นาฬิกาเครื่องเลื่อนช้ามาก ไม่ต้องถี่)
 export function startServerClock() {
   if (started || typeof window === "undefined") return;
   started = true;
   void syncOnce();
-  window.setInterval(() => void syncOnce(), 30000);
+  window.setInterval(() => void syncOnce(), 300000);
 }

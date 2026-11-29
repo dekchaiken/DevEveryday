@@ -8,9 +8,18 @@ export const dynamic = "force-dynamic";
 // สถานะกลางของต้นคริสต์มาสในห้องที่เลือก ผู้ใช้ทุกคนในห้องได้ข้อมูลชุดเดียวกัน
 // s-maxage=1 ให้ CDN เก็บคำตอบต่อห้องไว้ 1 วินาที ทำให้คนจำนวนมากไม่ยิงฐานข้อมูลพร้อมกัน
 export async function GET(req: Request) {
-  const room = getRoom(new URL(req.url).searchParams.get("room"));
+  const q = new URL(req.url).searchParams;
+  const room = getRoom(q.get("room"));
   if (!room) return NextResponse.json({ error: "ไม่พบห้องนี้" }, { status: 400 });
-  const state = await readState(room.id, Date.now());
+  // have/cut: ขอเฉพาะลูกที่เพิ่มใหม่ (ทุกคนที่ข้อมูลตรงกันใช้ URL เดียวกัน จึงยังแคชที่ CDN ได้)
+  const num = (k: string) => {
+    const v = q.get(k);
+    const n = v === null ? NaN : Number(v);
+    return Number.isInteger(n) && n >= 0 && n <= 100000 ? n : undefined;
+  };
+  const have = num("have");
+  const cut = num("cut");
+  const state = await readState(room.id, Date.now(), have, cut === undefined ? undefined : cut);
   return NextResponse.json(state, {
     headers: { "Cache-Control": "public, s-maxage=1, stale-while-revalidate=2" },
   });

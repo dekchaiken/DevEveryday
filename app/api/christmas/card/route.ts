@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { clientIp } from "@/lib/clientIp";
 import { getRoom } from "@/lib/christmas/rooms";
-import { rateOk } from "@/lib/christmas/store";
+import { dailyOk, rateOk } from "@/lib/christmas/store";
 import { getConfig } from "@/lib/christmas/config";
 import { hasBlocked } from "@/lib/christmas/validate";
 import { parseCard } from "@/lib/christmas/cardSpec";
@@ -83,6 +83,9 @@ export async function POST(req: Request) {
   };
   // จองโควตาก่อนบันทึก ถ้าบันทึกไม่สำเร็จจะคืนโควตาให้
   const limit = cfg.activities.cardQuota;
+  if (!(await dailyOk(ip, `card:${room.id}`, 60, Date.now()))) {
+    return NextResponse.json({ error: "วันนี้มีการส่งการ์ดจากเครือข่ายนี้ในห้องนี้มากเกินไป ลองใหม่พรุ่งนี้นะ" }, { status: 429 });
+  }
   if (!(await reserveCardSlot(room.id, clientId, limit))) {
     return NextResponse.json({ error: `ส่งการ์ดในห้องนี้ครบ ${limit} ใบแล้ว ลองไปอวยพรห้องอื่นดูนะ`, left: 0, limit }, { status: 409 });
   }
