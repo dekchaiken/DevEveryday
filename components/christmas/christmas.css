@@ -8719,3 +8719,64 @@ body:has(.xmas-focus) .xmas-inbox-btn {
   color: rgba(251, 243, 220, 0.6);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- จอแคบมาก (iPhone SE / Android 320–359px): ย่อหัวและเมนูล่างให้ชื่อห้องและป้ายไม่ชนกัน ---------- */
+@media (max-width: 359px) {
+  .xmas-online-cap {
+    display: none;}
+  .xmas-top-right {
+    gap: 4px;}
+  .xmas-tools {
+    gap: 2px;}
+  .xmas-actions .xmas-action {
+    font-size: 9.5px;
+    padding-inline: 0;
+    letter-spacing: 0;}
+  .xmas-actions .xmas-action.is-exclusive {
+    font-size: 8.5px;}
+  .xmas-actions .xmas-action .xicon {
+    width: 20px;
+    height: 20px;}}
+
+/* ---------- มือถือแนวนอน (จอเตี้ย): เมนูล่างบางลง ปุ่มกิจกรรมเรียงแนวนอนด้านบน ไม่จมใต้เมนู ---------- */
+@media (orientation: landscape) and (max-height: 500px) {
+  .xmas-ticker {
+    display: none;}
+  .xmas-mission.xmas-mission {
+    top: calc(72px + env(safe-area-inset-top, 0px));
+    left: max(12px, env(safe-area-inset-left, 0px));
+    right: 72px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px;}
+  .xmas-mission > .xmas-tree-count {
+    font-size: 11.5px;}
+  .xmas-actions.xmas-actions {
+    left: max(8px, env(safe-area-inset-left, 0px));
+    right: max(8px, env(safe-area-inset-right, 0px));
+    bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+    padding: 4px;}
+  .xmas-actions .xmas-action {
+    min-height: 40px;
+    flex-direction: row;
+    justify-content: center;
+    gap: 6px;
+    font-size: 11px;}
+  .xmas-actions .xmas-action.is-exclusive {
+    min-height: 44px;
+    transform: translateY(-4px);}
+  .xmas-actions .xmas-action .xicon {
+    width: 18px;
+    height: 18px;}
+  .xmas-zoom.xmas-zoom {
+    top: calc(72px + env(safe-area-inset-top, 0px));
+    bottom: auto;
+    right: max(12px, env(safe-area-inset-right, 0px));}
+  .xmas-zoom.xmas-zoom button {
+    width: 32px;
+    height: 32px;}}
+
+/* หน้าต่างภารกิจที่เปิดอยู่ต้องอยู่เหนือปุ่มซูม (จอ 360px ปุ่มซูมทับปุ่ม "แขวนคำอวยพร") */
+.xmas-mission {
+  z-index: 7;}
