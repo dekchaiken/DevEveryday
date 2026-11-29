@@ -1,6 +1,23 @@
-// เรียก Upstash Redis ผ่าน REST API ใช้เก็บลีดและคำสั่งซื้อ
-// อ่านค่าจาก UPSTASH_REDIS_REST_URL / _TOKEN ก่อน ถ้าไม่มีจะใช้ชื่อที่ Vercel Upstash integration สร้างให้
-// (UPSTASH_REDIS_KV_REST_API_URL / _TOKEN) ซึ่งเป็นค่าของฐานข้อมูลเดียวกัน
+// ชั้นเชื่อมต่อฐานข้อมูลกลางของเว็บ (ลูกบอล ของขวัญ การ์ด ออเดอร์ คนออนไลน์ ฯลฯ)
+//
+// รองรับสองที่เก็บ โดยเลือกจากตัวแปรสภาพแวดล้อมที่ตั้งไว้:
+//  1) Supabase (Postgres) — ที่เก็บหลัก เรียกผ่านฟังก์ชัน redis_exec ดู supabase/migrations
+//  2) Upstash Redis — ของเดิม ยังใช้ได้ถ้ายังไม่ได้ตั้งค่า Supabase
+//
+// รูปแบบคำสั่งเหมือนกันทั้งสองที่ โค้ดส่วนอื่นจึงไม่ต้องแก้
+// คีย์ของ Supabase เป็นคีย์ฝั่งเซิร์ฟเวอร์ (service role) ห้ามนำไปใช้ในโค้ดฝั่งเบราว์เซอร์
+
+type Arg = string | number;
+
+const TIMEOUT_MS = 10000;
+
+function supabaseEnv() {
+  return {
+    url: (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/+$/, ""),
+    key: process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || "",
+  };
+}
+
 function redisEnv() {
   return {
     url: process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_KV_REST_API_URL || "",
@@ -8,19 +25,50 @@ function redisEnv() {
   };
 }
 
+function useSupabase() {
+  const { url, key } = supabaseEnv();
+  return Boolean(url && key);
+}
+
 export function storeConfigured() {
+  if (useSupabase()) return true;
   const { url, token } = redisEnv();
   return Boolean(url && token);
 }
 
-export async function cmd<T = unknown>(...args: (string | number)[]): Promise<T> {
+function timeout() {
+  // ตัดการรอถ้าฐานข้อมูลไม่ตอบ เพื่อไม่ให้คำขอค้างจนหมดเวลาของเซิร์ฟเวอร์
+  return typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(TIMEOUT_MS) : undefined;
+}
+
+// ---------- Supabase (Postgres) ----------
+async function supabaseExec<T = unknown>(commands: Arg[][]): Promise<T[]> {
+  const { url, key } = supabaseEnv();
+  const res = await fetch(`${url}/rest/v1/rpc/redis_exec`, {
+    method: "POST",
+    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ cmds: commands }),
+    cache: "no-store",
+    signal: timeout(),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`ฐานข้อมูลตอบกลับผิดพลาด (${res.status}) ${detail.slice(0, 200)}`);
+  }
+  const json = (await res.json()) as T[] | { message?: string };
+  if (!Array.isArray(json)) throw new Error(`ฐานข้อมูลตอบกลับผิดรูปแบบ ${JSON.stringify(json).slice(0, 200)}`);
+  return json;
+}
+
+// ---------- Upstash Redis (ของเดิม) ----------
+async function upstashOne<T = unknown>(args: Arg[]): Promise<T> {
   const { url, token } = redisEnv();
-  if (!url || !token) throw new Error("ยังไม่ได้ตั้งค่าฐานข้อมูล");
   const res = await fetch(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(args),
     cache: "no-store",
+    signal: timeout(),
   });
   if (!res.ok) throw new Error(`ฐานข้อมูลตอบกลับผิดพลาด (${res.status})`);
   const json = (await res.json()) as { result?: T; error?: string };
@@ -28,35 +76,48 @@ export async function cmd<T = unknown>(...args: (string | number)[]): Promise<T>
   return json.result as T;
 }
 
-// หลายคำสั่งในธุรกรรมเดียว (MULTI/EXEC) ให้บันทึกการ์ดกับดัชนีพร้อมกันหรือไม่เลย
-export async function txn(commands: (string | number)[][]): Promise<void> {
+async function upstashMany<T = unknown>(path: "pipeline" | "multi-exec", commands: Arg[][]): Promise<T[]> {
   const { url, token } = redisEnv();
-  if (!url || !token) throw new Error("ยังไม่ได้ตั้งค่าฐานข้อมูล");
-  const res = await fetch(`${url}/multi-exec`, {
+  const res = await fetch(`${url}/${path}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(commands),
     cache: "no-store",
+    signal: timeout(),
   });
   if (!res.ok) throw new Error(`ฐานข้อมูลตอบกลับผิดพลาด (${res.status})`);
-  const json = (await res.json()) as { error?: string }[] | { error?: string };
+  const json = (await res.json()) as { result?: T; error?: string }[] | { error?: string };
   const items = Array.isArray(json) ? json : [json];
   const failed = items.find((r) => r && r.error);
   if (failed?.error) throw new Error(failed.error);
+  return items.map((r) => (r as { result?: T }).result as T);
 }
 
-// หลายคำสั่งในการเรียกครั้งเดียว (ไม่ใช่ธุรกรรม) ใช้อ่านค่าจำนวนมากพร้อมกัน เช่นจำนวนคนออนไลน์ของทุกห้อง
-export async function pipeline<T = unknown>(commands: (string | number)[][]): Promise<T[]> {
+// ---------- คำสั่งที่โค้ดส่วนอื่นเรียกใช้ ----------
+export async function cmd<T = unknown>(...args: Arg[]): Promise<T> {
+  if (useSupabase()) return (await supabaseExec<T>([args]))[0];
   const { url, token } = redisEnv();
   if (!url || !token) throw new Error("ยังไม่ได้ตั้งค่าฐานข้อมูล");
+  return upstashOne<T>(args);
+}
+
+// หลายคำสั่งในธุรกรรมเดียว ให้บันทึกข้อมูลที่ต้องไปด้วยกันสำเร็จพร้อมกันหรือไม่เลย
+export async function txn(commands: Arg[][]): Promise<void> {
+  if (commands.length === 0) return;
+  if (useSupabase()) {
+    await supabaseExec(commands); // ทุกคำสั่งอยู่ในธุรกรรมเดียวกันอยู่แล้ว
+    return;
+  }
+  const { url, token } = redisEnv();
+  if (!url || !token) throw new Error("ยังไม่ได้ตั้งค่าฐานข้อมูล");
+  await upstashMany("multi-exec", commands);
+}
+
+// หลายคำสั่งในการเรียกครั้งเดียว ใช้อ่านค่าจำนวนมากพร้อมกัน เช่นจำนวนคนออนไลน์ของทุกห้อง
+export async function pipeline<T = unknown>(commands: Arg[][]): Promise<T[]> {
   if (commands.length === 0) return [];
-  const res = await fetch(`${url}/pipeline`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(commands),
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(`ฐานข้อมูลตอบกลับผิดพลาด (${res.status})`);
-  const json = (await res.json()) as { result?: T; error?: string }[];
-  return json.map((r) => r.result as T);
+  if (useSupabase()) return supabaseExec<T>(commands);
+  const { url, token } = redisEnv();
+  if (!url || !token) throw new Error("ยังไม่ได้ตั้งค่าฐานข้อมูล");
+  return upstashMany<T>("pipeline", commands);
 }
