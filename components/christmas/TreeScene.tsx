@@ -22,8 +22,9 @@ import { buildWishVillage } from "./wishVillage";
 import { buildSnowman } from "./snowmanModel";
 import { buildSurroundings } from "./treeSurroundings";
 import { buildBackdrop, HILL_SCALE } from "./roomBackdrop";
-import { buildProvinceLandmarks } from "./provinceLandmarks";
-import type { Signature } from "@/lib/christmas/provinceLandmarks";
+import { buildProvinceLandmarks, landmarkSpots, type LandmarkItem } from "./provinceLandmarks";
+import { buildProvinceProps, type PropPlan } from "./provinceProps";
+import { createSceneOptimizer } from "./sceneOptimizer";
 import { buildRailway } from "./plazaRailway";
 import { buildPlazaCrowd } from "./plazaCrowd";
 import { areaName, buildGiftHunt } from "./giftHunt";
@@ -82,7 +83,7 @@ export type TreeSceneHandle = {
 };
 
 type Props = {
-  scenery?: { kind: SceneKind; landmarks: Landmark[]; signature?: Signature[] }; // ฉากหลังของห้อง (จังหวัด)
+  scenery?: { kind: SceneKind; landmarks: Landmark[]; province?: { landmarks: LandmarkItem[]; props: PropPlan; seed: number } }; // ฉากหลังของห้อง (จังหวัด)
   ornaments: Ornament[];
   preview: Preview;
   reducedMotion: boolean;
@@ -306,6 +307,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     };
 
     const scene = new THREE.Scene();
+    // คำนวณตำแหน่งเฉพาะชิ้นที่ขยับ และรวมชิ้นนิ่งเป็นก้อน (ดู sceneOptimizer)
+    const optimizer = createSceneOptimizer(scene);
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environmentIntensity = 0.55;
@@ -392,11 +395,13 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ---------- ต้นคริสต์มาส: พุ่มสนจากกิ่งจริง ไฟ สายลูกปัด ดาว ผ้าคลุมโคน และกล่องของขวัญ (treeModel.ts) ----------
     const glowTex = makeGlowTexture();
     const tree = buildTreeModel({ variant: TREE_VARIANT, small: isSmall, glowTex, starLight: false });
+    tree.group.name ||= "tree";
     scene.add(tree.group);
     if (await stage()) return abort();
     const hitCone = tree.hitMesh;
     // ลานหินลายทองรอบต้น รั้วไม้เท้าลูกกวาดกับโคมไฟ และอุโมงค์ซุ้มไฟตามทางไปโซนคำอวยพร
     const plaza = buildPlaza({ gate: ZONE_GATE, glowTex, small: isSmall });
+    plaza.group.name ||= "plaza";
     scene.add(plaza.group);
 
     // ---------- ลูกบอลคำอวยพร: ห้อยจากกิ่งจริง รองรับได้ถึง 999 ลูก (ornamentLayer.ts) ----------
@@ -405,11 +410,13 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       // ลูกบอลหล่นลงถึงจุดแขวน: มีประกายสีเดียวกับลูกบอลแตกออกเบา ๆ
       onLanded: (pos, color) => (markShadows(), burst(pos.clone().add(new THREE.Vector3(0, 0.08, 0)), color, isSmall ? 14 : 24, 0.25)),
     });
+    ornLayer.group.name ||= "ornaments";
     scene.add(ornLayer.group);
     let loadedOnce = false;
 
     // ---------- ออร่าความคืบหน้า: ไต่จากโคนถึงยอดตามจำนวนคำอวยพร (treeAura.ts) ----------
     const aura = createTreeAura({ small: isSmall, pixelRatio: renderer.getPixelRatio() });
+    aura.group.name ||= "aura";
     scene.add(aura.group);
     if (await stage()) return abort();
 
@@ -443,6 +450,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       gate: ZONE_GATE,
       blocked: (x, z, pad) => distToPath(x, z) < 1.7 + pad || inZone(x, z, pad),
     });
+    surroundings.group.name ||= "surroundings";
     scene.add(surroundings.group);
     if (await stage()) return abort();
 
@@ -451,8 +459,9 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     scene.add(people.group);
     // ล่าของขวัญประจำวัน: วางกล่องเมื่อแผนที่เดินได้พร้อม (ตำแหน่งต้องเดินถึงได้จริง)
     const gifts = buildGiftHunt({ glowTex });
+    gifts.group.name ||= "gifts";
     scene.add(gifts.group);
-    if (process.env.NODE_ENV !== "production") Object.assign(window as object, { __gifts: gifts, __cam: camera });
+    if (process.env.NODE_ENV !== "production") Object.assign(window as object, { __gifts: gifts, __cam: camera, __scene: scene });
     let huntSeed = "";
     let huntFound: number[] = [];
     let huntCount = 5;
@@ -547,8 +556,17 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const backdrop = buildBackdrop(sceneKind, scenery?.landmarks ?? [], isSmall);
     scene.add(backdrop.group);
     // แลนด์มาร์กประจำจังหวัด (โมเดลเฉพาะ เช่น พระธาตุพนม สะพานข้ามแม่น้ำแคว มัสยิดกลาง)
-    const province = buildProvinceLandmarks(scenery?.signature ?? [], sceneKind, isSmall);
+    const province = buildProvinceLandmarks(scenery?.province?.landmarks ?? [], sceneKind, isSmall);
     scene.add(province.group);
+    // ของประกอบฉากรอบลานทั้งวงตามธีมจังหวัด (บ้าน ต้นไม้ เรือ ศาล ไฟประดับ) วาดแบบ instance
+    const provinceProps = buildProvinceProps(scenery?.province?.props ?? [], sceneKind, {
+      small: isSmall,
+      hasRiver: (scenery?.landmarks ?? []).includes("river"),
+      avoid: [...landmarkSpots(scenery?.province?.landmarks ?? []), { x: 0, z: -96, r: 14 }],
+      glowTex,
+      seed: scenery?.province?.seed ?? 1,
+    });
+    scene.add(provinceProps.group);
     // พระจันทร์อยู่บนท้องฟ้าจริง (ทิศเดิมเสมอ หมุนกล้องแล้วพระจันทร์อยู่ที่เดิม ไม่ตามจอ)
     scene.add(buildMoon());
     // ทางรถไฟคริสต์มาสรอบขอบลาน พร้อมเสาไฟทาง
@@ -1111,6 +1129,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       surroundings.update(t, reduced);
       backdrop.update(t, reduced);
       province.update(t, reduced);
+      provinceProps.update(t, reduced);
       railway.update(serverNowMs() / 1000, reduced);
       festival.update(t, reduced);
       observatory.update(t, reduced);
@@ -1374,6 +1393,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
 
     // ---------- หมู่บ้านคำอวยพร: กำแพงการ์ดสองวงรอบต้นสนกลางลาน บ้านหิมะ เสาไฟ (สร้างใน wishVillage.ts) ----------
     const village = buildWishVillage({ glowTex, small: isSmall });
+    village.group.name ||= "village";
     scene.add(village.group);
     if (await stage()) return abort();
     // แผนที่พื้นที่เดินได้ของผู้คน: สร้างจากรูปทรงจริงของลาน (หลังฉากวาดเฟรมแรก ไม่ให้หน้าเปิดช้า)
@@ -1414,6 +1434,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     let lastZoneBurst = 0;
     // ซานตากับกวางเรนเดียร์บินข้ามท้องฟ้าเป็นช่วง ๆ (ไม่แสดงเมื่อผู้ใช้ตั้งค่าลดการเคลื่อนไหว)
     const flight = buildSleighFlight();
+    flight.group.name ||= "sleigh";
     scene.add(flight.group);
     if (await stage()) return abort();
     let lastFlightFrame = performance.now();
@@ -2570,13 +2591,30 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       document.documentElement.dataset.sceneReady = "1";
       window.dispatchEvent(new Event("xmas-scene-ready"));
       frame();
+      // รอให้ฉากเล่นไปสักพักเพื่อรู้ว่าชิ้นไหนขยับหรือเปลี่ยนสี แล้วรวมชิ้นที่นิ่งในกลุ่มของประกอบฉาก
+      const batchRoots = [festival.group, surroundings.group, plaza.group, railway.group, observatory.group, village.group, flight.group, tree.group];
+      optimizer.watch(batchRoots);
+      batchTimer = window.setTimeout(() => {
+        if (disposed) return;
+        if (process.env.NODE_ENV !== "production" && (window as unknown as { __noBatch?: boolean }).__noBatch) return;
+        const picks = new Set<THREE.Object3D>([...markers.hits, observatory.hit]);
+        const t0 = performance.now();
+        const r = optimizer.batch(batchRoots, (o) => picks.has(o));
+        const ms = Math.round(performance.now() - t0);
+        if (process.env.NODE_ENV !== "production") {
+          console.info("[xmas] batch queued " + JSON.stringify({ ...r, ms }));
+          window.setTimeout(() => console.info("[xmas] batched " + JSON.stringify(optimizer.stats())), 3000);
+        }
+      }, 6000);
     };
+    let batchTimer = 0;
     const compiling = (renderer as unknown as { compileAsync?: (s: THREE.Scene, c: THREE.Camera) => Promise<unknown> }).compileAsync?.(scene, camera);
     if (compiling) compiling.then(begin, begin);
     else begin();
 
     teardown = () => {
       disposed = true;
+      window.clearTimeout(batchTimer);
       delete document.documentElement.dataset.sceneReady;
       cancelAnimationFrame(raf);
       ro.disconnect();

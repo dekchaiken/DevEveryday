@@ -863,9 +863,19 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
 
   // ---------- ฟองคำพูดตามตำแหน่งหัว ----------
   const proj = new THREE.Vector3();
+  // ขนาดชั้นซ้อนทับ: อ่านใหม่เฉพาะตอนเปลี่ยนขนาดจอ (อ่านทุกเฟรมทำให้เบราว์เซอร์ต้องจัดหน้าใหม่ทุกเฟรม)
+  let ovW = 0;
+  let ovH = 0;
+  const measure = () => {
+    ovW = opts.overlay.clientWidth;
+    ovH = opts.overlay.clientHeight;
+  };
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(measure).observe(opts.overlay);
   function placeBubbles(dt: number) {
-    const w = opts.overlay.clientWidth;
-    const h = opts.overlay.clientHeight;
+    if (!bubbles.length) return;
+    if (!ovW) measure();
+    const w = ovW;
+    const h = ovH;
     for (let i = bubbles.length - 1; i >= 0; i--) {
       const b = bubbles[i];
       b.t += dt;

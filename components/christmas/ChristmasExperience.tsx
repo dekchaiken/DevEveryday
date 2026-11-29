@@ -13,6 +13,15 @@ import { FireworksShow, GiftTag, SceneLoader, ObservatoryPanel, PlacesMenu, Plac
 import { GiftWrap } from "./GiftWrap";
 import { SnowballHud, SnowballTutorial, SnowJoystick, SnowSplat, snowTutorialSeen, useCoarsePointer, useSnowScore } from "./SnowballHud";
 import { getRoom, type RoomTheme } from "@/lib/christmas/rooms";
+import { provinceScene } from "@/lib/christmas/provinceLandmarks";
+
+// ฉากหลังของห้อง: ชนิดฉาก แลนด์มาร์กทั่วไป และธีมจังหวัด (แลนด์มาร์กรอบลาน + ของประกอบฉาก)
+function sceneryOf(room: RoomTheme) {
+  const p = provinceScene(room.id, room.region, room.skyline);
+  let seed = 7;
+  for (const ch of room.id) seed = (seed * 31 + ch.charCodeAt(0)) % 100000;
+  return { kind: room.skyline, landmarks: room.landmarks, province: { landmarks: p.landmarks, props: p.props, seed: seed + 1 } };
+}
 import { useRouter } from "next/navigation";
 import { RoomSkyline } from "./RoomSkyline";
 import { Backdrop } from "./Crowd";
@@ -1101,7 +1110,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
 
       {webglOk ? (
         <TreeScene
-          scenery={{ kind: room.skyline, landmarks: room.landmarks, signature: room.signature }}
+          scenery={sceneryOf(room)}
           onReady={(h) => {
             treeRef.current = h;
             if (process.env.NODE_ENV !== "production") Object.assign(window as object, { __tree: h });

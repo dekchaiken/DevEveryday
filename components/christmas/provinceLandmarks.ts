@@ -6,37 +6,37 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { SceneKind } from "@/lib/christmas/rooms";
 import type { Signature } from "@/lib/christmas/provinceLandmarks";
 
-type Col = number | [number, number]; // สีเดียว หรือไล่จากล่างขึ้นบน
+export type Col = number | [number, number]; // สีเดียว หรือไล่จากล่างขึ้นบน
 type Built = { group: THREE.Group; update: (t: number, reduced: boolean) => void; dispose: () => void };
 
 // ---------- จานสี: ของที่ต้องไฟยามค่ำ ล่างสว่างกว่าบน ----------
-const GOLD: Col = [0xffe08a, 0xc8902e];
+export const GOLD: Col = [0xffe08a, 0xc8902e];
 const PALEGOLD: Col = [0xfff0c2, 0xe0b250];
-const WHITE: Col = [0xfffaf0, 0xc8d6ea];
-const CREAM: Col = [0xfbe9c6, 0xc9a77c];
+export const WHITE: Col = [0xfffaf0, 0xc8d6ea];
+export const CREAM: Col = [0xfbe9c6, 0xc9a77c];
 const STONE: Col = [0xe9b48a, 0x7a5848];
-const LATERITE: Col = [0xd2774a, 0x5a2a1e];
-const BRICK: Col = [0xc9663e, 0x4a2018];
-const WOOD: Col = [0xa86a3a, 0x3e2414];
-const DARKWOOD: Col = [0x7a4a2a, 0x2a160c];
-const ROOF: Col = [0xd6452c, 0x7a1e16];
+export const LATERITE: Col = [0xd2774a, 0x5a2a1e];
+export const BRICK: Col = [0xc9663e, 0x4a2018];
+export const WOOD: Col = [0xa86a3a, 0x3e2414];
+export const DARKWOOD: Col = [0x7a4a2a, 0x2a160c];
+export const ROOF: Col = [0xd6452c, 0x7a1e16];
 const GREENROOF: Col = [0x3fa070, 0x1c5038];
-const CONCRETE: Col = [0xdfe5ea, 0x7f8c98];
-const ROCK: Col = [0x1e2a26, 0x3c5246];
+export const CONCRETE: Col = [0xdfe5ea, 0x7f8c98];
+export const ROCK: Col = [0x1e2a26, 0x3c5246];
 const SANDROCK: Col = [0xc98a5a, 0x5e3e2c];
-const FOREST: Col = [0x0e1f18, 0x24412f];
+export const FOREST: Col = [0x0e1f18, 0x24412f];
 const WATER = 0x15304a;
-const WARM = 0xffd27a;
+export const WARM = 0xffd27a;
 const RED: Col = [0xe2453a, 0x8a1a18];
 
 // โครงทรงหมุน
-const PRANG: [number, number][] = [
+export const PRANG: [number, number][] = [
   [1.0, 0], [1.0, 0.12], [0.82, 0.14], [0.82, 0.26], [0.66, 0.28], [0.62, 0.42], [0.5, 0.44], [0.46, 0.6], [0.36, 0.62], [0.34, 0.76], [0.24, 0.78], [0.18, 0.9], [0.08, 0.95], [0.03, 1.08], [0, 1.12],
 ];
-const BELL: [number, number][] = [
+export const BELL: [number, number][] = [
   [1.0, 0], [1.0, 0.08], [0.86, 0.1], [0.86, 0.18], [0.72, 0.2], [0.72, 0.28], [0.64, 0.3], [0.7, 0.4], [0.68, 0.5], [0.56, 0.6], [0.36, 0.66], [0.2, 0.68], [0.18, 0.76], [0.1, 0.8], [0.08, 0.95], [0.03, 1.05], [0, 1.1],
 ];
-const SPIRE: [number, number][] = [
+export const SPIRE: [number, number][] = [
   [1, 0], [0.8, 0.15], [0.9, 0.25], [0.6, 0.35], [0.5, 0.55], [0.3, 0.7], [0.18, 0.85], [0.06, 1], [0, 1.08],
 ];
 const JAR: [number, number][] = [
@@ -46,13 +46,13 @@ const LOTUSBUD: [number, number][] = [
   [1, 0], [1, 0.05], [0.8, 0.07], [0.8, 0.14], [0.66, 0.16], [0.66, 0.24], [0.56, 0.26], [0.62, 0.42], [0.58, 0.56], [0.44, 0.68], [0.3, 0.78], [0.18, 0.86], [0.08, 0.94], [0, 1],
 ];
 
-function rng(seed: number) {
+export function rng(seed: number) {
   let s = seed;
   return () => ((s = (s * 16807) % 2147483647) / 2147483647);
 }
 
 // ---------- ชุดประกอบ: เก็บชิ้นส่วนในพิกัดของแลนด์มาร์ก (z บวก = หันเข้าหาลาน) แล้วรวมเป็นก้อนเดียว ----------
-class Kit {
+export class Kit {
   parts: THREE.BufferGeometry[] = [];
   add(g: THREE.BufferGeometry, c: Col) {
     const n = g.index ? g.toNonIndexed() : g;
@@ -1066,14 +1066,26 @@ const MAKERS: Record<Signature, Maker> = {
 
 // ตำแหน่งบนขอบฟ้า: ช่องแรกเยื้องขวาของต้นไม้ (เห็นได้ทั้งจอแนวตั้งและแนวนอน) ช่องสองอยู่ฝั่งซ้าย
 const BACK = -Math.PI / 2;
+// ช่อง 2–4 อยู่ด้านข้างและด้านหลังลาน เห็นเมื่อหมุนกล้องรอบต้นไม้
 const SLOTS = [
   { a: BACK + 0.2, r: 88 },
   { a: BACK - 0.52, r: 92 },
+  { a: BACK + 1.55, r: 84 },
+  { a: BACK - 1.7, r: 84 },
+  { a: BACK + Math.PI, r: 88 },
 ];
+export type LandmarkItem = { sig: Signature; slot: number; scale: number };
+// จุดที่แลนด์มาร์กตั้งอยู่ (ไว้ให้ของประกอบฉากหลบ)
+export function landmarkSpots(items: LandmarkItem[]) {
+  return items.map((it) => {
+    const s = SLOTS[it.slot];
+    return { x: Math.cos(s.a) * s.r, z: Math.sin(s.a) * s.r, r: 24 * it.scale };
+  });
+}
 // แลนด์มาร์กที่อยู่บนน้ำเองแล้ว ไม่ต้องมีเกาะรองในฉากทะเล
 const ON_WATER = new Set<Signature>(["bridge", "naga", "lotus", "floatingmarket", "waterchedi", "stiltvillage", "kwaibridge", "warship", "burmese", "crocodile", "saltfarm"]);
 
-export function buildProvinceLandmarks(sigs: Signature[], kind: SceneKind, small: boolean): Built {
+export function buildProvinceLandmarks(items: LandmarkItem[], kind: SceneKind, small: boolean): Built {
   const group = new THREE.Group();
   group.name = "province-landmarks";
   const updates: ((t: number, r: boolean) => void)[] = [];
@@ -1093,11 +1105,12 @@ export function buildProvinceLandmarks(sigs: Signature[], kind: SceneKind, small
   })();
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
 
-  sigs.slice(0, SLOTS.length).forEach((sig, i) => {
+  items.forEach(({ sig, slot: si, scale }, i) => {
     const make = MAKERS[sig];
-    if (!make) return;
-    const slot = SLOTS[i];
+    const slot = SLOTS[si];
+    if (!make || !slot) return;
     const holder = new THREE.Group();
+    holder.scale.setScalar(scale);
     const px = Math.cos(slot.a) * slot.r;
     const pz = Math.sin(slot.a) * slot.r;
     holder.position.set(px, 0, pz);
