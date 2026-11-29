@@ -5,9 +5,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import type { ChristmasState, Ornament, OrnamentColor, OrnamentShape, ShowEvent } from "@/lib/christmas/types";
 import { ORNAMENT_COLORS, ORNAMENT_FINISHES, ORNAMENT_SHAPES, TREE_CAPACITY, type OrnamentFinish } from "@/lib/christmas/types";
 import { COLOR_INFO, colorLabel, FINISH_LABEL, isHex, ornamentHex, SHAPE_LABEL } from "@/lib/christmas/ornamentStyle";
-import type { Preview, ScenePlay, TreeSceneHandle } from "./TreeScene";
+import type { HuntHint, Preview, ScenePlay, TreeSceneHandle } from "./TreeScene";
 import { DEFAULT_ACTIVITIES, type ActivityConfig } from "@/lib/christmas/activities";
-import { SnowballHud, SnowballTutorial, SnowSplat, snowTutorialSeen, useCoarsePointer, useSnowScore } from "./SnowballHud";
+import type { GiftRecord } from "@/lib/christmas/giftSpec";
+import type { ZoneKind } from "./zoneMarkers";
+import { FireworksShow, GiftTag, ObservatoryPanel, PlacesMenu, PlaceTutorial, RinkPanel, SantaPanel, SkateArt, SkateHud, tutorialSeen } from "./PlaceUI";
+import { GiftWrap } from "./GiftWrap";
+import { SnowballHud, SnowballTutorial, SnowJoystick, SnowSplat, snowTutorialSeen, useCoarsePointer, useSnowScore } from "./SnowballHud";
 import { getRoom, type RoomTheme } from "@/lib/christmas/rooms";
 import { useRouter } from "next/navigation";
 import { RoomSkyline } from "./RoomSkyline";
@@ -184,7 +188,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   useEffect(() => {
     let alive = true;
     const load = () =>
-      fetch("/api/christmas/config")
+      fetch("/api/christmas/config", { cache: "no-store" })
         .then((r) => r.json())
         .then((c: { activities?: Partial<ActivityConfig> }) => {
           if (!alive || !c.activities) return;
@@ -204,17 +208,101 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     };
   }, []);
   const huntTotal = acts.giftHunt ? acts.huntCount : 0;
+  // ---------- ของขวัญใต้ต้น (ห่อจากบ้านซานต้า) ----------
+  const [gifts, setGifts] = useState<GiftRecord[]>([]);
+  const [giftTotal, setGiftTotal] = useState(0);
+  const loadGifts = useCallback(() => {
+    fetch(`/api/christmas/gift?room=${roomId}`)
+      .then((r) => r.json())
+      .then((d: { gifts?: GiftRecord[]; total?: number }) => {
+        if (!d.gifts) return;
+        setGifts((prev) => (prev.length === d.gifts!.length && prev.every((g, i) => g.id === d.gifts![i].id) ? prev : d.gifts!));
+        setGiftTotal(d.total ?? d.gifts.length);
+      })
+      .catch(() => {});
+  }, [roomId]);
+  useEffect(() => {
+    if (!acts.santa) return;
+    loadGifts();
+    const id = window.setInterval(() => document.visibilityState === "visible" && loadGifts(), 20000);
+    return () => window.clearInterval(id);
+  }, [loadGifts, acts.santa]);
+  // ---------- สถานที่ในลาน: บ้านซานต้า ลานสเก็ต หอดูดาว ----------
+  const [place, setPlace] = useState<ZoneKind | null>(null);
+  const [wrapOpen, setWrapOpen] = useState(false);
+  const [giftLeft, setGiftLeft] = useState<number | null>(null);
+  const [giftLimit, setGiftLimit] = useState(2);
+  const [pileGift, setPileGift] = useState<GiftRecord | null>(null);
+  const [skating, setSkating] = useState(false);
+  const [skateStars, setSkateStars] = useState(0);
+  const [skateBest, setSkateBest] = useState(0);
+  const [skateTut, setSkateTut] = useState(false);
+  const [scoping, setScoping] = useState(false);
+  useEffect(() => {
+    try {
+      setSkateBest(Number(localStorage.getItem("xmas-skate-best") ?? 0) || 0);
+    } catch {
+      /* ไม่เป็นไร */
+    }
+  }, []);
+  const refreshGiftQuota = useCallback(() => {
+    fetch(`/api/christmas/gift?room=${roomId}&clientId=${encodeURIComponent(getClientId())}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: { left?: number; limit?: number }) => {
+        if (typeof d.left === "number") setGiftLeft(d.left);
+        if (typeof d.limit === "number") setGiftLimit(d.limit);
+      })
+      .catch(() => {});
+  }, [roomId]);
+  const goPlace = useCallback(
+    (k: ZoneKind) => {
+      setSnowPlay(false);
+      setHuntOpen(false);
+      setPileGift(null);
+      setScoping(false);
+      setPlace(k);
+      treeRef.current?.visitZone(k);
+      if (k === "santa") refreshGiftQuota();
+    },
+    [refreshGiftQuota],
+  );
+  const leavePlace = useCallback(() => {
+    setSkating(false);
+    setScoping(false);
+    setPlace(null);
+    treeRef.current?.visitZone(null);
+  }, []);
+  const startSkating = useCallback(() => {
+    setSkateStars(0);
+    setSkating(true);
+    treeRef.current?.startSkate();
+    if (acts.tutorial && !tutorialSeen("skate")) setSkateTut(true);
+  }, [acts.tutorial]);
+  const stopSkating = useCallback(() => {
+    setSkating(false);
+    treeRef.current?.stopSkate();
+  }, []);
+  // แอดมินปิดสถานที่ระหว่างที่อยู่ข้างใน: พากลับลาน
+  useEffect(() => {
+    if (place && !{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory }[place]) leavePlace();
+  }, [acts.santa, acts.rink, acts.observatory, place, leavePlace]);
   // ---------- เกมปาก้อนหิมะ ----------
   const [snowPlay, setSnowPlay] = useState(false);
   const [snowTut, setSnowTut] = useState(false);
   const [splatN, setSplatN] = useState(0);
   const coarse = useCoarsePointer();
   const snowScore = useSnowScore();
+  const snowMove = useCallback((x: number, y: number) => treeRef.current?.snowMove(x, y), []);
   const startSnow = useCallback(() => {
     setHuntOpen(false);
+    if (place) {
+      setSkating(false);
+      setPlace(null);
+      treeRef.current?.visitZone(null);
+    }
     setSnowPlay(true);
     if (acts.tutorial && !snowTutorialSeen()) setSnowTut(true);
-  }, [acts.tutorial]);
+  }, [acts.tutorial, place]);
   useEffect(() => {
     if (!acts.snowball) setSnowPlay(false);
   }, [acts.snowball]);
@@ -224,6 +312,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       greet: acts.crowd && acts.greet,
       huntCount: huntTotal,
       snow: acts.snowball && snowPlay ? { targets: acts.snowTargets, throwBack: acts.snowThrowBack && acts.crowd } : false,
+      zones: { santa: acts.santa, rink: acts.rink, observatory: acts.observatory },
     }),
     [acts, snowPlay, huntTotal],
   );
@@ -250,8 +339,19 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       alive = false;
     };
   }, [missionOpen, roomId]);
-  const [huntHint, setHuntHint] = useState<string | null>(null);
+  const [huntHint, setHuntHint] = useState<HuntHint | null>(null);
   const [huntDone, setHuntDone] = useState(false);
+  // เปิดเบาะแสค้างไว้: อัปเดตตามมุมกล้องและกล่องที่เพิ่งเก็บทุกครึ่งวินาที (ไม่ต้องปิดเปิดใหม่)
+  useEffect(() => {
+    if (!huntOpen) return;
+    const tick = () => {
+      const h = treeRef.current?.huntHint() ?? null;
+      setHuntHint((p) => (p?.area === h?.area && p?.dist === h?.dist && p?.side === h?.side ? p : h));
+    };
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [huntOpen, huntFound]);
   useEffect(() => {
     try {
       const raw = localStorage.getItem(`xmas-hunt:${huntSeed}`);
@@ -991,7 +1091,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
 
   return (
     <div
-      className={`xmas-stage ${zoneOpen ? "is-zone" : ""} ${snowPlay ? "is-snowplay" : ""}`}
+      className={`xmas-stage ${zoneOpen ? "is-zone" : ""} ${snowPlay ? "is-snowplay" : ""} ${skating ? "is-skating" : ""}`}
       style={{ "--sky-top": room.skyTop, "--sky-bottom": room.skyBottom, "--room-accent": room.accent } as CSSProperties}
     >
       {/* พื้นหลังท้องฟ้าค่ำและดาว */}
@@ -1004,6 +1104,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           scenery={{ kind: room.skyline, landmarks: room.landmarks }}
           onReady={(h) => {
             treeRef.current = h;
+            if (process.env.NODE_ENV !== "production") Object.assign(window as object, { __tree: h });
             setSceneReady(true);
           }}
           ornaments={ornaments}
@@ -1088,9 +1189,25 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           onGiftFound={onGiftFound}
           greetName={profile?.name ?? ""}
           play={play}
+          gifts={acts.santa ? gifts : []}
+          onZoneTap={(k) => goPlace(k)}
+          onPileGift={(g) => setPileGift(g)}
+          onSkateStar={(n) => {
+            setSkateStars(n);
+            setSkateBest((b) => {
+              const nb = Math.max(b, n);
+              try {
+                localStorage.setItem("xmas-skate-best", String(nb));
+              } catch {
+                /* ไม่เป็นไร */
+              }
+              return nb;
+            });
+          }}
           onSnowHit={(kind, pts) => snowScore.add(kind, pts)}
           onSnowThrow={snowScore.thrown}
           onSnowSplat={() => setSplatN((n) => n + 1)}
+          onSnowTap={() => notify("ok", coarse ? "แตะค้างไว้นิ่ง ๆ สักครู่เพื่อเล็ง แล้วปล่อยเพื่อปา" : "กดเมาส์ค้างไว้นิ่ง ๆ สักครู่เพื่อเล็ง แล้วปล่อยเพื่อปา")}
           key={room.id}
         />
       ) : (
@@ -1352,9 +1469,64 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           onExit={() => setSnowPlay(false)}
         />
       )}
+      {snowPlay && !zoneOpen && coarse && <SnowJoystick onMove={snowMove} />}
       {snowPlay && <SnowSplat n={splatN} />}
       {snowTut && <SnowballTutorial coarse={coarse} onClose={() => setSnowTut(false)} />}
-      {!snowPlay && !zoneOpen && !feedOpen && !rankOpen && !focus && !pickMode && giantPick === null && (
+      {/* สถานที่: แผงล่าง หน้าจอลานสเก็ต โรงงานห่อของขวัญ ป้ายของขวัญ และพลุพร้อมกันทุกจังหวัด */}
+      {place === "santa" && !wrapOpen && <SantaPanel left={giftLeft} limit={giftLimit} total={giftTotal} onWrap={() => setWrapOpen(true)} onBack={leavePlace} />}
+      {place === "rink" && !skating && <RinkPanel best={skateBest} onStart={startSkating} onBack={leavePlace} />}
+      {place === "rink" && skating && <SkateHud stars={skateStars} best={skateBest} coarse={coarse} onSpin={() => treeRef.current?.skateSpin()} onExit={stopSkating} />}
+      {skating && coarse && <SnowJoystick onMove={snowMove} />}
+      {place === "observatory" && (
+        <ObservatoryPanel
+          showAt={acts.fireworksAt}
+          minutes={acts.fireworksMinutes}
+          now={serverNow}
+          scoping={scoping}
+          onScope={() => {
+            treeRef.current?.scope(!scoping);
+            setScoping(!scoping);
+          }}
+          onBack={leavePlace}
+        />
+      )}
+      {skateTut && (
+        <PlaceTutorial
+          id="skate"
+          onClose={() => setSkateTut(false)}
+          steps={[
+            { title: coarse ? "แตะแล้วลากนิ้วเพื่อไถล" : "ใช้ WASD หรือลูกศรเพื่อไถล", text: coarse ? "แตะตรงไหนก็ได้บนจอแล้วลากนิ้วไปทางที่อยากไป หรือใช้จอยซ้ายล่าง ยิ่งลากไกลยิ่งเร่งแรง ปล่อยนิ้วแล้วจะไถลต่อเองบนน้ำแข็ง" : "กดค้างเพื่อเร่งไปทางนั้น ปล่อยแล้วจะไถลต่อเองบนน้ำแข็ง หรือคลิกค้างแล้วลากเมาส์ก็ได้", art: <SkateArt coarse={coarse} step={0} /> },
+            { title: "เก็บดาว และหมุนตัวโชว์", text: coarse ? "ไถลไปชนดาวทองเพื่อเก็บ แตะสองครั้งเร็ว ๆ หรือกดปุ่มหมุนตัวเพื่อหมุนโชว์ ชนขอบลานแล้วจะเด้งกลับ" : "ไถลไปชนดาวทองเพื่อเก็บ กด Space เพื่อหมุนตัวโชว์ ชนขอบลานแล้วจะเด้งกลับ", art: <SkateArt coarse={coarse} step={1} /> },
+          ]}
+        />
+      )}
+      {wrapOpen && (
+        <GiftWrap
+          roomId={roomId}
+          defaultName={profile?.name ?? ""}
+          onClose={() => setWrapOpen(false)}
+          onPlaced={(g, left) => {
+            setWrapOpen(false);
+            setGiftLeft(left);
+            setGifts((prev) => [g, ...prev.filter((x) => x.id !== g.id)]);
+            setGiftTotal((n) => n + 1);
+            setPlace(null);
+            treeRef.current?.dropGift(g);
+            notify("ok", "วางของขวัญใต้ต้นแล้ว ทุกคนในห้องเห็นกล่องของคุณ");
+          }}
+        />
+      )}
+      {pileGift && !place && <GiftTag gift={pileGift} onClose={() => setPileGift(null)} />}
+      {acts.observatory && (
+        <FireworksShow
+          showAt={acts.fireworksAt}
+          minutes={acts.fireworksMinutes}
+          now={serverNow}
+          onStart={() => treeRef.current?.celebrate()}
+          onBurst={() => treeRef.current?.launchFirework(["gold", "red", "green", "blue", "white"][Math.floor(Math.random() * 5)])}
+        />
+      )}
+      {!place && !snowPlay && !zoneOpen && !feedOpen && !rankOpen && !focus && !pickMode && giantPick === null && (
         <div className="xmas-mission">
           <button
             type="button"
@@ -1377,7 +1549,6 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               type="button"
               className={`xhunt-chip ${huntFound.length >= huntTotal ? "is-done" : ""}`}
               onClick={() => {
-                setHuntHint(treeRef.current?.huntHint() ?? null);
                 setHuntOpen((v) => !v);
               }}
               aria-expanded={huntOpen}
@@ -1398,6 +1569,16 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               {snowScore.score > 0 && <b>{snowScore.score}</b>}
             </button>
           )}
+          {!missionOpen && (acts.santa || acts.rink || acts.observatory) && (
+            <PlacesMenu
+              zones={{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory }}
+              giftTotal={giftTotal}
+              skateBest={skateBest}
+              showAt={acts.fireworksAt}
+              now={serverNow}
+              onGo={goPlace}
+            />
+          )}
           {huntOpen && !missionOpen && huntTotal > 0 && (
             <div className="xhunt-pop" role="dialog" aria-label="ล่าของขวัญประจำวัน">
               <button type="button" className="xmas-mission-x" aria-label="ปิด" onClick={() => setHuntOpen(false)}>
@@ -1412,7 +1593,15 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                 ))}
               </div>
               {huntFound.length < huntTotal ? (
-                <p className="xhunt-hint">เบาะแส: กล่องที่ใกล้ที่สุดอยู่{huntHint ?? "ในลาน"}</p>
+                <p className="xhunt-hint" aria-live="polite">
+                  เบาะแส: กล่องที่ใกล้ที่สุดอยู่{huntHint?.area ?? "ในลาน"}
+                  {huntHint && (
+                    <span className="xhunt-dir">
+                      <i className={`is-${{ หน้า: "up", ซ้าย: "left", ขวา: "right", หลัง: "down" }[huntHint.side]}`} aria-hidden />
+                      {huntHint.side === "หน้า" ? "อยู่ข้างหน้า" : huntHint.side === "หลัง" ? "อยู่ด้านหลัง" : `อยู่ทาง${huntHint.side}มือ`} · ห่างราว {huntHint.dist} ม.
+                    </span>
+                  )}
+                </p>
               ) : (
                 <p className="xhunt-hint">เก่งมาก! พรุ่งนี้มีกล่องชุดใหม่ซ่อนอยู่ที่อื่น</p>
               )}
@@ -1983,7 +2172,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           onClose={() => setZoneList(false)}
         />
       )}
-      {!zoneOpen && away && (
+      {!zoneOpen && away && !place && (
         <div className="xz-hud" role="toolbar" aria-label="กลับมุมเดิม">
           <button type="button" className="xz-hud-btn is-ghost" data-esc-home onClick={() => treeRef.current?.returnView()}>
             กลับมุมเดิม

@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { AVENUE_ANGLES, AVENUE_FROM, AVENUE_TO, PLAZA_FEATURES, type PlazaFeature } from "@/lib/christmas/layout";
 import { buildReindeer, makeMats } from "./sleighModel";
+import { buildSantaHouse } from "./santaHouse";
 import { buildHouse } from "./exclusiveHouse";
 import { buildItemModel } from "./decorItems";
 
@@ -91,6 +92,7 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
   const group = new THREE.Group();
   group.name = "plaza-features";
   const updates: Upd[] = [];
+  const rinkNpc: THREE.Object3D[] = []; // คนเล่นสเก็ตประจำลาน (ซ่อนตอนผู้เล่นเข้าไปไถลเอง)
   const glowTex = opts.glowTex;
   const M = {
     wood: new THREE.MeshStandardMaterial({ color: 0x7a4a2a, roughness: 0.85 }),
@@ -319,6 +321,7 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
         const s = sk.build();
         root.add(s);
         skaters.push(s);
+        rinkNpc.push(s);
       }
       updates.push((t, r) => {
         skaters.forEach((s, k) => {
@@ -423,41 +426,24 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
         flakes.attributes.position.needsUpdate = true;
       });
     } else if (f.kind === "stable") {
-      // คอกกวางเรนเดียร์: โรงไม้หลังคาหิมะ หน้าต่างไฟ พวงหรีด กวางสองตัว และฟาง
-      const b = new Bake();
-      b.add(new THREE.BoxGeometry(3, 1.8, 2), M.red, [0, 0.9, -1]);
-      // หลังคาจั่ว: ไม้แดงเข้ม หิมะหนาทับด้านบน
-      for (const sz of [-1, 1]) {
-        b.add(new THREE.BoxGeometry(3.4, 0.12, 1.45), M.darkWood, [0, 2.15, -1 + sz * 0.58], [sz * 0.62, 0, 0]);
-        b.add(new THREE.BoxGeometry(3.35, 0.1, 1.2), M.snow, [0, 2.24, -1 + sz * 0.5], [sz * 0.62, 0, 0]);
-      }
-      for (const x of [-1.5, 1.5]) {
-        const tri = new THREE.Shape();
-        tri.moveTo(-1, 0);
-        tri.lineTo(1, 0);
-        tri.lineTo(0, 0.75);
-        tri.closePath();
-        b.add(new THREE.ExtrudeGeometry(tri, { depth: 0.05, bevelEnabled: false }), M.red, [x, 1.8, -1], [0, Math.PI / 2, 0]);
-      }
-      b.add(new THREE.BoxGeometry(1.1, 1.3, 0.05), M.darkWood, [0, 0.65, 0.01]);
-      b.add(new THREE.BoxGeometry(0.5, 0.4, 0.05), M.warm, [0.95, 1.2, 0.01]);
-      b.add(new THREE.TorusGeometry(0.28, 0.09, 6, 16), M.leaf, [0, 1.6, 0.05]);
-      for (const x of [-1.6, 1.6]) b.add(new THREE.BoxGeometry(0.7, 0.5, 0.6), M.hay, [x, 0.25, 0.6]);
-      for (let k = 0; k < 9; k++) b.add(new THREE.SphereGeometry(0.06, 6, 4), bulbs[k % 4], [-1.4 + k * 0.35, 1.82, 0.05]);
-      root.add(b.build(true));
+      // บ้านซานต้าและโรงงานของขวัญ (แทนคอกกวางเดิม) กวางเรนเดียร์สองตัวยืนรออยู่หน้าบ้านเหมือนเดิม
+      const house = buildSantaHouse({ small: opts.small, glowTex });
+      root.add(house.group);
+      updates.push(house.update);
+      for (const g of house.glow) addGlow(world(f, g.p), g.color);
       const mats = makeMats();
-      for (const [x, ry, lead] of [
-        [-1.1, 0.6, true],
-        [1.2, -0.4, false],
-      ] as [number, number, boolean][]) {
+      for (const [x, z, ry, lead] of [
+        [2.95, 2.05, -0.9, true],
+        [-2.55, 0.25, 0.7, false],
+      ] as [number, number, number, boolean][]) {
         const d = buildReindeer(mats, lead);
-        d.group.scale.setScalar(1.9);
-        d.group.position.set(x, 0.95, 1.1);
+        d.group.scale.setScalar(1.75);
+        d.group.position.set(x, 0.88, z);
         d.group.rotation.y = ry;
         root.add(d.group);
         updates.push((t, r) => (d.head.rotation.z = r ? 0 : Math.sin(t * 0.9 + x) * 0.12 - 0.1));
       }
-      addGlow(world(f, V(0.95, 1.2, 0.2)), 0xffc46b);
+      root.userData.zoneRoot = "santa";
     } else if (f.kind === "garden") {
       // สวนไฟ: ต้นสนไฟหลากสี ดาวยอดเรืองแสง และทางเดินไฟวงกลม
       const b = new Bake();
@@ -503,5 +489,5 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
     bulbs.forEach((m, i) => (m.emissiveIntensity = r ? 1.5 : 1.1 + 0.7 * Math.max(0, Math.sin(t * 2.2 + i * 1.6))));
   });
 
-  return { group, update: (t: number, r: boolean) => updates.forEach((u) => u(t, r)) };
+  return { group, update: (t: number, r: boolean) => updates.forEach((u) => u(t, r)), rinkNpc };
 }

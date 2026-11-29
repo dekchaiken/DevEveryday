@@ -10,6 +10,7 @@ export type SnowHitKind = "target" | "person" | "tree" | "ground";
 export type SnowballGame = {
   group: THREE.Group;
   setActive: (on: boolean, opts: { targets: boolean; throwBack: boolean }) => void;
+  placeTargets: () => void; // วางเป้าใหม่ทั้งหมดรอบมุมกล้องปัจจุบัน (เรียกหลังกล้องลงถึงระดับสายตา)
   aimStart: (clientX: number, clientY: number, coarse: boolean) => void;
   aimMove: (clientX: number, clientY: number) => void;
   aimEnd: () => void;
@@ -358,20 +359,25 @@ export function buildSnowballGame(d: Deps): SnowballGame {
     if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
     fwd.normalize();
     right.set(-fwd.z, 0, fwd.x);
-    for (let tries = 0; tries < 12; tries++) {
-      const dist = initial ? 8 + i * 3.2 + Math.random() * 2 : 7 + Math.random() * 11;
-      const lat = initial ? (i - 1) * 4.2 + (Math.random() - 0.5) * 1.5 : (Math.random() - 0.5) * 12;
+    // วางให้อยู่ในมุมมองและระยะปาถึงสบาย ๆ (6–13 เมตร) ไม่หลุดขอบจอแม้จอแนวตั้ง
+    const halfH = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect);
+    const camGround = new THREE.Vector3(camera.position.x, 0, camera.position.z);
+    for (let tries = 0; tries < 16; tries++) {
+      const dist = initial ? 7 + i * 2.6 + Math.random() * 1.2 : 6 + Math.random() * 7;
+      const maxLat = dist * Math.tan(halfH) * 0.62;
+      const lat = initial ? (i - 1) * Math.min(3.2, maxLat) : (Math.random() * 2 - 1) * maxLat;
       tg.anchor.set(camera.position.x + fwd.x * dist + right.x * lat, 0, camera.position.z + fwd.z * dist + right.z * lat);
       const r = Math.hypot(tg.anchor.x, tg.anchor.z);
       if (r < 4.6) tg.anchor.multiplyScalar(4.6 / Math.max(0.1, r));
       if (r > 50) tg.anchor.multiplyScalar(50 / r);
-      if (tg.anchor.distanceTo(new THREE.Vector3(camera.position.x, 0, camera.position.z)) > 5) break;
+      const d2 = tg.anchor.distanceTo(camGround);
+      if (d2 > 4.5 && d2 < 15 && !targets.some((o) => o !== tg && o.state !== "gone" && o.anchor.distanceTo(tg.anchor) < 2.5)) break;
     }
     tg.side.copy(right);
-    tg.amp = 1.6 + Math.random() * 2.2;
+    tg.amp = 1.1 + Math.random() * 1.4;
     tg.ph = Math.random() * Math.PI * 2;
     tg.speed = 0.45 + Math.random() * 0.5;
-    tg.baseY = 1.5 + Math.random() * 1.3;
+    tg.baseY = 1.4 + Math.random() * 0.9;
     tg.state = "in";
     tg.t = 0;
     tg.root.visible = true;
@@ -618,9 +624,7 @@ export function buildSnowballGame(d: Deps): SnowballGame {
       meter.classList.remove("is-on");
       arc.visible = false;
       reticle.visible = false;
-      if (on) {
-        if (useTargets) targets.forEach((tg, i) => placeTarget(tg, i, true));
-      } else {
+      if (!on) {
         targets.forEach((tg) => {
           tg.state = "gone";
           tg.root.visible = false;
@@ -630,6 +634,10 @@ export function buildSnowballGame(d: Deps): SnowballGame {
           b.mesh.visible = false;
         });
       }
+    },
+    placeTargets: () => {
+      if (!active || !useTargets) return;
+      targets.forEach((tg, i) => placeTarget(tg, i, true));
     },
     aimStart: (cx, cy, coarse) => {
       if (!active || cool > 0) return;
@@ -760,6 +768,12 @@ export function buildSnowballGame(d: Deps): SnowballGame {
           if (k >= 1) tg.state = "live";
         } else if (tg.state === "live") {
           halo.opacity = 0.16 + Math.sin(t * 3 + i) * 0.1;
+          // ผู้เล่นเดินห่างไปไกลหรือหันหลังให้นาน: ย้ายเป้าไปโผล่ใกล้ ๆ ข้างหน้าใหม่
+          const dd = Math.hypot(tg.pos.x - camera.position.x, tg.pos.z - camera.position.z);
+          if (dd > 20 || dd < 3.2) {
+            tg.state = "hit";
+            tg.t = 0.6;
+          }
         } else if (tg.state === "hit") {
           const k = tg.t / 0.9;
           tg.board.rotation.y = easeOutBack(Math.min(1, k)) * Math.PI * 4;

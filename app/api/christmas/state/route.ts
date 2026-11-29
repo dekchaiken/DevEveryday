@@ -21,6 +21,6 @@ export async function GET(req: Request) {
   const cut = num("cut");
   const state = await readState(room.id, Date.now(), have, cut === undefined ? undefined : cut);
   return NextResponse.json(state, {
-    headers: { "Cache-Control": "public, s-maxage=1, stale-while-revalidate=2" },
+    headers: { "Cache-Control": "public, max-age=0, s-maxage=1, stale-while-revalidate=2" },
   });
 }

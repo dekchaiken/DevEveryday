@@ -820,3 +820,41 @@
 .adm-savebar.is-dirty span {
   color: var(--gold);
 }
+
+.adm-dt {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line-2);
+  background: var(--bg);
+  color: var(--ink);
+  color-scheme: dark;
+}
+.adm-dt-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.adm-gifts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-gifts li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+}
+.adm-gifts small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

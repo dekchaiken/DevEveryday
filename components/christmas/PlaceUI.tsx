@@ -1,0 +1,413 @@
+"use client";
+
+// หน้าจอของสถานที่ในลาน: เมนูสถานที่ แผงบ้านซานต้า ลานสเก็ต หอดูดาว ป้ายของขวัญ และนับถอยหลังพลุพร้อมกันทุกจังหวัด
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { GiftRecord } from "@/lib/christmas/giftSpec";
+import { GIFT_PAPERS } from "@/lib/christmas/giftSpec";
+import { FLIGHT_DURATION_MS, FLIGHT_PERIOD_MS } from "./sleighFlight";
+import { paperCss } from "./giftPaper";
+import type { ZoneKind } from "./zoneMarkers";
+import "./places.css";
+
+const read = (k: string) => {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+};
+const write = (k: string, v: string) => {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    /* ไม่เป็นไร */
+  }
+};
+
+// ---------- เวลา ----------
+export function useTick(ms: number) {
+  const [, set] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => set((n) => n + 1), ms);
+    return () => window.clearInterval(id);
+  }, [ms]);
+}
+function split(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return { d: Math.floor(s / 86400), h: Math.floor((s % 86400) / 3600), m: Math.floor((s % 3600) / 60), s: s % 60 };
+}
+const pad = (n: number) => String(n).padStart(2, "0");
+const showLabel = (at: number) =>
+  new Date(at).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+
+// ---------- ไอคอนเส้นของแต่ละสถานที่ ----------
+function PlaceIcon({ kind }: { kind: ZoneKind }) {
+  if (kind === "santa")
+    return (
+      <svg viewBox="0 0 48 48" aria-hidden>
+        <path d="M8 22 24 9l16 13" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+        <path d="M12 20v19h24V20" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+        <path d="M20 39v-9a4 4 0 0 1 8 0v9" fill="none" stroke="currentColor" strokeWidth="3" />
+        <path d="M31 13V7h4v9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+      </svg>
+    );
+  if (kind === "rink")
+    return (
+      <svg viewBox="0 0 48 48" aria-hidden>
+        <path d="M14 8v20h20a4 4 0 0 0 0-8l-10-3-2-9z" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+        <path d="M8 36h30a4 4 0 0 0 4-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        <path d="M18 28v8M30 28v8" stroke="currentColor" strokeWidth="3" />
+      </svg>
+    );
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden>
+      <path d="M10 40c0-8 6-14 14-14s14 6 14 14z" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+      <path d="m20 26 14-14M30 9l6 6" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="38" cy="8" r="2" fill="currentColor" />
+    </svg>
+  );
+}
+
+// ---------- เมนูสถานที่ ----------
+export function PlacesMenu({
+  zones,
+  giftTotal,
+  skateBest,
+  showAt,
+  now,
+  onGo,
+}: {
+  zones: Record<ZoneKind, boolean>;
+  giftTotal: number;
+  skateBest: number;
+  showAt: number;
+  now: () => number;
+  onGo: (k: ZoneKind) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  useTick(open ? 1000 : 60000);
+  const list = (["santa", "rink", "observatory"] as ZoneKind[]).filter((k) => zones[k]);
+  if (!list.length) return null;
+  const left = split(showAt - now());
+  const meta: Record<ZoneKind, { title: string; sub: string; stat: string }> = {
+    santa: { title: "บ้านซานต้า", sub: "ห่อของขวัญด้วยตัวเอง แล้ววางใต้ต้นให้ทุกคนเห็น", stat: giftTotal ? `ใต้ต้นมี ${giftTotal.toLocaleString("th-TH")} กล่อง` : "ยังไม่มีใครวาง เป็นคนแรกเลย" },
+    rink: { title: "ลานสเก็ตน้ำแข็ง", sub: "ไถลบนน้ำแข็ง เก็บดาวทอง หมุนตัวโชว์", stat: skateBest ? `สถิติของคุณ ${skateBest} ดาว` : "ยังไม่เคยลอง" },
+    observatory: {
+      title: "หอดูดาวบนเนิน",
+      sub: "นับถอยหลังคืนคริสต์มาส พลุขึ้นพร้อมกันทุกจังหวัด",
+      stat: showAt > now() ? `อีก ${left.d} วัน ${pad(left.h)}:${pad(left.m)}:${pad(left.s)}` : "พลุกำลังขึ้น!",
+    },
+  };
+  return (
+    <>
+      <button type="button" className="xpl-chip" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+          <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" fill="none" stroke="currentColor" strokeWidth="2" />
+          <circle cx="12" cy="9.5" r="2.5" fill="currentColor" />
+        </svg>
+        เที่ยวลาน
+      </button>
+      {open && (
+        <div className="xpl-pop" role="dialog" aria-label="สถานที่ในลาน">
+          <button type="button" className="xmas-mission-x" aria-label="ปิด" onClick={() => setOpen(false)}>
+            ×
+          </button>
+          <span className="xmas-mission-kicker">สถานที่ในลาน</span>
+          <b className="xmas-mission-title">อยากไปเที่ยวไหนดี</b>
+          <div className="xpl-list">
+            {list.map((k) => (
+              <button
+                key={k}
+                type="button"
+                className={`xpl-card is-${k}`}
+                onClick={() => {
+                  setOpen(false);
+                  onGo(k);
+                }}
+              >
+                <span className="xpl-ic">
+                  <PlaceIcon kind={k} />
+                </span>
+                <span className="xpl-tx">
+                  <b>{meta[k].title}</b>
+                  <small>{meta[k].sub}</small>
+                  <em>{meta[k].stat}</em>
+                </span>
+                <span className="xpl-go" aria-hidden>
+                  ›
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------- แผงด้านล่างของสถานที่ ----------
+function Sheet({ kind, kicker, title, children, onBack }: { kind: ZoneKind; kicker: string; title: string; children: ReactNode; onBack: () => void }) {
+  return (
+    <div className={`xpl-sheet is-${kind}`} role="dialog" aria-label={title}>
+      <span className="xpl-sheet-ic">
+        <PlaceIcon kind={kind} />
+      </span>
+      <div className="xpl-sheet-body">
+        <span className="xmas-mission-kicker">{kicker}</span>
+        <h2>{title}</h2>
+        {children}
+      </div>
+      <button type="button" className="xpl-back" data-esc-home onClick={onBack}>
+        กลับลาน
+      </button>
+    </div>
+  );
+}
+
+export function SantaPanel({ left, limit, total, onWrap, onBack }: { left: number | null; limit: number; total: number; onWrap: () => void; onBack: () => void }) {
+  const done = left === 0;
+  return (
+    <Sheet kind="santa" kicker="บ้านซานต้า · โรงงานห่อของขวัญ" title="ห่อของขวัญด้วยมือคุณเอง" onBack={onBack}>
+      <p>เลือกกล่อง กระดาษห่อ ผูกริบบิ้น ติดโบว์ เขียนป้าย แล้ววางใต้ต้นคริสต์มาสให้ทุกคนในห้องเห็น</p>
+      <div className="xpl-row">
+        <span className="xpl-pips" aria-label={left === null ? "" : `เหลือ ${left} จาก ${limit} กล่อง`}>
+          {Array.from({ length: limit }, (_, i) => (
+            <i key={i} className={left !== null && i < limit - left ? "is-used" : ""} />
+          ))}
+        </span>
+        <small>{left === null ? "กำลังโหลด…" : done ? `วางครบ ${limit} กล่องแล้ว` : `วางได้อีก ${left} กล่อง`}</small>
+        <small className="xpl-dim">ใต้ต้นตอนนี้ {total.toLocaleString("th-TH")} กล่อง</small>
+      </div>
+      <button type="button" className="xpl-cta" disabled={done} onClick={onWrap}>
+        {done ? "ครบสิทธิ์ในห้องนี้แล้ว" : "เข้าโรงงานห่อของขวัญ"}
+      </button>
+    </Sheet>
+  );
+}
+
+export function RinkPanel({ best, onStart, onBack }: { best: number; onStart: () => void; onBack: () => void }) {
+  return (
+    <Sheet kind="rink" kicker="ลานสเก็ตน้ำแข็ง" title="ใส่รองเท้าสเก็ต แล้วออกไปไถลกัน" onBack={onBack}>
+      <p>ไถลไปเก็บดาวทองที่ลอยอยู่บนน้ำแข็ง ยิ่งเก็บได้มากยิ่งดี ชนขอบลานจะเด้งกลับ และหมุนตัวโชว์ได้ด้วย</p>
+      <div className="xpl-row">
+        <small>{best ? `สถิติดีที่สุดของคุณ ${best} ดาว` : "ยังไม่เคยลอง ลองดูเลย"}</small>
+      </div>
+      <button type="button" className="xpl-cta" onClick={onStart}>
+        เริ่มไถล
+      </button>
+    </Sheet>
+  );
+}
+
+export function SkateHud({ stars, best, coarse, onSpin, onExit }: { stars: number; best: number; coarse: boolean; onSpin: () => void; onExit: () => void }) {
+  return (
+    <>
+      <div className="xsb-hud xsk-hud" role="group" aria-label="ลานสเก็ต">
+        <span className="xsk-star" aria-hidden />
+        <div className="xsb-score">
+          <span>ดาวรอบนี้</span>
+          <b key={stars} aria-live="polite">
+            {stars}
+          </b>
+        </div>
+        <div className="xsb-best">
+          <span>สูงสุด</span>
+          <b>{best}</b>
+        </div>
+        <button type="button" className="xsb-exit" data-esc-home onClick={onExit}>
+          ออกจากลาน
+        </button>
+      </div>
+      <p className="xsb-coach xsk-coach">
+        <i aria-hidden />
+        {coarse ? "แตะแล้วลากนิ้วไปทางที่อยากไถล · แตะสองครั้งเร็ว ๆ เพื่อหมุนตัว" : "WASD หรือลูกศรเพื่อไถล · Space หมุนตัว · หรือคลิกแล้วลาก"}
+      </p>
+      {coarse && (
+        <button type="button" className="xsk-spin" onClick={onSpin} aria-label="หมุนตัว">
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden>
+            <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          หมุนตัว
+        </button>
+      )}
+    </>
+  );
+}
+
+export function ObservatoryPanel({ showAt, minutes, now, scoping, onScope, onBack }: { showAt: number; minutes: number; now: () => number; scoping: boolean; onScope: () => void; onBack: () => void }) {
+  useTick(250);
+  const t = now();
+  const live = t >= showAt && t < showAt + minutes * 60000;
+  const over = t >= showAt + minutes * 60000;
+  const c = split(showAt - t);
+  // ซานต้าบินผ่านทุก 2 นาที
+  const phase = ((t % FLIGHT_PERIOD_MS) + FLIGHT_PERIOD_MS) % FLIGHT_PERIOD_MS;
+  const flying = phase < FLIGHT_DURATION_MS;
+  const nextFly = split(FLIGHT_PERIOD_MS - phase);
+  return (
+    <Sheet kind="observatory" kicker="หอดูดาวบนเนิน" title={live ? "สุขสันต์วันคริสต์มาส!" : over ? "ขอบคุณที่มาฉลองด้วยกัน" : "นับถอยหลังสู่คืนคริสต์มาส"} onBack={onBack}>
+      {!live && !over && (
+        <div className="xpl-count" aria-live="off">
+          {[
+            [c.d, "วัน"],
+            [c.h, "ชั่วโมง"],
+            [c.m, "นาที"],
+            [c.s, "วินาที"],
+          ].map(([v, l]) => (
+            <span key={l as string}>
+              <b>{pad(v as number)}</b>
+              <small>{l}</small>
+            </span>
+          ))}
+        </div>
+      )}
+      <p>
+        {live
+          ? "พลุกำลังขึ้นพร้อมกันทุกจังหวัดทั่วประเทศ มองไปที่ท้องฟ้าเหนือต้นคริสต์มาส"
+          : over
+            ? "พลุรอบคริสต์มาสจบแล้ว แวะมาส่องดาวและรอซานต้าบินผ่านได้ทุกเมื่อ"
+            : `${showLabel(showAt)} พลุจะขึ้นพร้อมกันทุกจังหวัด นับถอยหลัง 10 วินาทีสุดท้ายพร้อมกันทั้งประเทศ`}
+      </p>
+      <div className="xpl-row">
+        <small className={flying ? "is-live" : ""}>{flying ? "ซานต้ากำลังบินผ่านลานอยู่ตอนนี้!" : `ซานต้าจะบินผ่านในอีก ${nextFly.m}:${pad(nextFly.s)} นาที`}</small>
+      </div>
+      <button type="button" className="xpl-cta is-ghost" aria-pressed={scoping} onClick={onScope}>
+        {scoping ? "เลิกส่องกล้อง" : "ส่องกล้องโทรทรรศน์"}
+      </button>
+    </Sheet>
+  );
+}
+
+// ---------- ป้ายของขวัญใต้ต้น ----------
+export function GiftTag({ gift, onClose }: { gift: GiftRecord; onClose: () => void }) {
+  const p = GIFT_PAPERS[gift.paper] ?? GIFT_PAPERS[0];
+  return (
+    <div className="xpl-tag" role="dialog" aria-label={`ของขวัญจาก ${gift.name}`}>
+      <button type="button" className="xmas-mission-x" aria-label="ปิด" onClick={onClose}>
+        ×
+      </button>
+      <span className="xpl-tag-swatch" style={{ background: paperCss(gift.paper) }} aria-hidden />
+      <span className="xmas-mission-kicker">ของขวัญใต้ต้น · {p.name}</span>
+      <b className="xpl-tag-from">จาก {gift.name}</b>
+      {gift.to && <span className="xpl-tag-to">ถึง {gift.to}</span>}
+      <p>{gift.msg ? `“${gift.msg}”` : "สุขสันต์วันคริสต์มาส"}</p>
+      <small>{new Date(gift.createdAt).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small>
+    </div>
+  );
+}
+
+// ---------- พลุพร้อมกันทุกจังหวัด: นับถอยหลัง 10 วินาทีสุดท้ายบนจอทุกคน แล้วยิงพลุตลอดช่วงเวลา ----------
+export function FireworksShow({ showAt, minutes, now, onBurst, onStart }: { showAt: number; minutes: number; now: () => number; onBurst: () => void; onStart: () => void }) {
+  const [phase, setPhase] = useState<"idle" | "count" | "live">("idle");
+  const [n, setN] = useState(10);
+  const started = useRef(false);
+  const burstRef = useRef(onBurst);
+  burstRef.current = onBurst;
+  const startRef = useRef(onStart);
+  startRef.current = onStart;
+  useEffect(() => {
+    let nextBurst = 0;
+    const id = window.setInterval(() => {
+      const t = now();
+      const left = showAt - t;
+      if (left > 0 && left <= 10500) {
+        setPhase("count");
+        setN(Math.ceil(left / 1000));
+      } else if (t >= showAt && t < showAt + minutes * 60000) {
+        setPhase("live");
+        if (!started.current) {
+          started.current = true;
+          startRef.current();
+        }
+        // ยิงเป็นจังหวะ ช่วงแรกถี่ ฉลองเต็มที่
+        if (t >= nextBurst) {
+          burstRef.current();
+          nextBurst = t + (t - showAt < 20000 ? 260 : 700) + Math.random() * 500;
+        }
+      } else {
+        setPhase("idle");
+        started.current = false;
+      }
+    }, 120);
+    return () => window.clearInterval(id);
+  }, [showAt, minutes, now]);
+  if (phase === "idle") return null;
+  if (phase === "count")
+    return (
+      <div className="xfw-count" aria-live="assertive">
+        <small>นับถอยหลังพร้อมกันทุกจังหวัด</small>
+        <b key={n}>{n}</b>
+      </div>
+    );
+  return (
+    <div className="xfw-live" aria-live="polite">
+      <b>Merry Christmas!</b>
+      <small>สุขสันต์วันคริสต์มาส พลุขึ้นพร้อมกันทั่วประเทศ</small>
+    </div>
+  );
+}
+
+// ---------- สอนวิธีเล่นสั้น ๆ ของสถานที่ (ใช้หน้าตาเดียวกับเกมปาหิมะ) ----------
+export function PlaceTutorial({ id, steps, onClose }: { id: string; steps: { title: string; text: string; art: ReactNode }[]; onClose: () => void }) {
+  const [i, setI] = useState(0);
+  const s = steps[i];
+  const done = () => {
+    write(`xmas-tut-${id}`, "1");
+    onClose();
+  };
+  return (
+    <div className="xsbt" role="dialog" aria-modal="true" aria-labelledby={`xpt-${id}`} onClick={done}>
+      <div className="xsbt-card" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="xsbt-x" aria-label="ปิดวิธีเล่น" onClick={done}>
+          ×
+        </button>
+        <div className="xsbt-stage" key={i}>
+          {s.art}
+        </div>
+        <span className="xsbt-kicker">
+          วิธีเล่น · ขั้นที่ {i + 1}
+        </span>
+        <h2 id={`xpt-${id}`}>{s.title}</h2>
+        <p>{s.text}</p>
+        <div className="xsbt-foot">
+          <div className="xsbt-dots">
+            {steps.map((_, k) => (
+              <button key={k} type="button" className={k === i ? "is-on" : ""} aria-label={`ไปขั้นที่ ${k + 1}`} onClick={() => setI(k)} />
+            ))}
+          </div>
+          {i > 0 && (
+            <button type="button" className="xsbt-back" onClick={() => setI(i - 1)}>
+              ย้อนกลับ
+            </button>
+          )}
+          <button type="button" className="xsbt-next" onClick={() => (i === steps.length - 1 ? done() : setI(i + 1))}>
+            {i === steps.length - 1 ? "เข้าใจแล้ว" : "ถัดไป"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+export const tutorialSeen = (id: string) => read(`xmas-tut-${id}`) === "1";
+
+// ภาพประกอบลานสเก็ต: นิ้ว/ปุ่มบังคับ นักสเก็ตไถลตาม และดาวที่เก็บ
+export function SkateArt({ coarse, step }: { coarse: boolean; step: number }) {
+  if (step === 0)
+    return (
+      <div className="xsbt-art xpt-skate">
+        <span className="xpt-ice" />
+        <span className="xpt-skater" />
+        <span className={`xpt-ctrl ${coarse ? "is-finger" : "is-keys"}`}>{coarse ? <i /> : "W A S D"}</span>
+      </div>
+    );
+  return (
+    <div className="xsbt-art xpt-skate">
+      <span className="xpt-ice" />
+      <span className="xpt-skater is-spin" />
+      <span className="xpt-star" />
+      <span className="xsbt-plus" style={{ right: "22%", top: "18%" }}>
+        +1
+      </span>
+    </div>
+  );
+}

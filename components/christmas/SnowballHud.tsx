@@ -2,7 +2,7 @@
 
 // หน้าจอเกมปาก้อนหิมะ: คะแนนวันนี้ สถิติสูงสุด คอมโบ ปุ่มวิธีเล่น/เลิกเล่น
 // สอนวิธีเล่น 3 ขั้นพร้อมภาพเคลื่อนไหว (ข้อความต่างกันระหว่างมือถือกับคอม) และหิมะกระเด็นใส่จอตอนโดนปาคืน
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SnowHitKind } from "./snowballGame";
 import "./snowball.css";
 
@@ -106,10 +106,68 @@ export function SnowballHud({
       {throws === 0 && (
         <p className="xsb-coach" aria-live="polite">
           <i aria-hidden />
-          {coarse ? "แตะนิ้วค้างที่เป้า แล้วปล่อยตอนวงแหวนเป็นสีทอง" : "คลิกค้างที่เป้า แล้วปล่อยตอนวงแหวนเป็นสีทอง"}
+          {coarse ? "แตะค้างที่เป้าแล้วปล่อยตอนวงเป็นสีทอง · ลากนิ้วเพื่อหันมอง" : "คลิกค้างที่เป้าแล้วปล่อยตอนวงเป็นสีทอง · ลากเพื่อหันมอง · WASD เดิน"}
         </p>
       )}
     </>
+  );
+}
+
+// จอยสติ๊กเดิน (จอสัมผัส): ลากวงในไปทางไหนก็เดินไปทางนั้น ปล่อยแล้วหยุดและเด้งกลับกลาง
+export function SnowJoystick({ onMove }: { onMove: (x: number, y: number) => void }) {
+  const base = useRef<HTMLDivElement>(null);
+  const [knob, setKnob] = useState({ x: 0, y: 0, on: false });
+  const pid = useRef<number | null>(null);
+  const R = 44;
+  const update = (cx: number, cy: number) => {
+    const r = base.current!.getBoundingClientRect();
+    let dx = cx - (r.left + r.width / 2);
+    let dy = cy - (r.top + r.height / 2);
+    const d = Math.hypot(dx, dy);
+    if (d > R) {
+      dx = (dx / d) * R;
+      dy = (dy / d) * R;
+    }
+    setKnob({ x: dx, y: dy, on: true });
+    // ขอบเล็ก ๆ ตรงกลางไม่นับ กันเดินเองตอนวางนิ้ว
+    const nx = Math.abs(dx) < 6 ? 0 : dx / R;
+    const ny = Math.abs(dy) < 6 ? 0 : -dy / R;
+    onMove(nx, ny);
+  };
+  const end = () => {
+    pid.current = null;
+    setKnob({ x: 0, y: 0, on: false });
+    onMove(0, 0);
+  };
+  useEffect(() => () => onMove(0, 0), [onMove]);
+  return (
+    <div
+      ref={base}
+      className={`xsb-stick ${knob.on ? "is-on" : ""}`}
+      role="application"
+      aria-label="จอยสติ๊กเดิน ลากเพื่อเดิน"
+      onPointerDown={(e) => {
+        pid.current = e.pointerId;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          /* เบราว์เซอร์บางตัวไม่รองรับ ยังลากได้ตามปกติ */
+        }
+        update(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => pid.current === e.pointerId && update(e.clientX, e.clientY)}
+      onPointerUp={(e) => pid.current === e.pointerId && end()}
+      onPointerCancel={end}
+    >
+      <span className="xsb-stick-ring" aria-hidden>
+        <i className="is-up" />
+        <i className="is-right" />
+        <i className="is-down" />
+        <i className="is-left" />
+      </span>
+      <span className="xsb-stick-knob" style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }} aria-hidden />
+      <b>เดิน</b>
+    </div>
   );
 }
 
@@ -150,8 +208,8 @@ const STEPS = (coarse: boolean) => [
     kicker: "ขั้นที่ 1",
     title: coarse ? "แตะค้างที่เป้าหมาย" : "คลิกค้างที่เป้าหมาย",
     text: coarse
-      ? "วางนิ้วค้างไว้ตรงเป้ากวางหรือคนในลาน ลากนิ้วเพื่อปรับทิศ จะมีเส้นจุด ๆ บอกทางที่ก้อนหิมะจะลอยไป"
-      : "กดเมาส์ค้างไว้ตรงเป้ากวางหรือคนในลาน ลากเพื่อปรับทิศ จะมีเส้นจุด ๆ บอกทางที่ก้อนหิมะจะลอยไป",
+      ? "วางนิ้วค้างไว้นิ่ง ๆ ตรงเป้ากวางหรือคนในลาน แล้วค่อยขยับเพื่อปรับทิศ จะมีเส้นจุด ๆ บอกทางที่ก้อนหิมะจะลอยไป (ถ้าลากนิ้วทันทีจะเป็นการหันมองรอบตัว)"
+      : "กดเมาส์ค้างไว้นิ่ง ๆ ตรงเป้ากวางหรือคนในลาน แล้วค่อยขยับเพื่อปรับทิศ จะมีเส้นจุด ๆ บอกทางที่ก้อนหิมะจะลอยไป (ถ้าลากทันทีจะเป็นการหันมองรอบตัว)",
     art: "aim",
   },
   {
@@ -164,8 +222,8 @@ const STEPS = (coarse: boolean) => [
     kicker: "ขั้นที่ 3",
     title: "เก็บคะแนนให้ได้มากที่สุด",
     text: coarse
-      ? "เป้ากวาง +3 · คนในลาน +1 · ปล่อยในช่องทอง +1 · ติดกัน 3 ครั้ง +2 ระวัง! บางคนจะปาคืน ใช้สองนิ้วหมุนหรือซูมกล้องได้"
-      : "เป้ากวาง +3 · คนในลาน +1 · ปล่อยในช่องทอง +1 · ติดกัน 3 ครั้ง +2 ระวัง! บางคนจะปาคืน คลิกขวาลากเพื่อหมุนกล้อง ล้อเมาส์เพื่อซูม",
+      ? "เป้ากวาง +3 · คนในลาน +1 · ปล่อยในช่องทอง +1 · ติดกัน 3 ครั้ง +2 ใช้จอยซ้ายล่างเดินไปใกล้เป้า ลากนิ้วบนจอเพื่อหันมอง ระวัง! บางคนจะปาคืน"
+      : "เป้ากวาง +3 · คนในลาน +1 · ปล่อยในช่องทอง +1 · ติดกัน 3 ครั้ง +2 เดินด้วย WASD หรือลูกศร ลากเมาส์เพื่อหันมอง ระวัง! บางคนจะปาคืน",
     art: "score",
   },
 ];
