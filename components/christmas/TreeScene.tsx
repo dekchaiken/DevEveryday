@@ -2399,7 +2399,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         snowOn = wantSnow;
         snowGame.setActive(wantSnow, p.snow || { targets: true, throwBack: true });
         renderer.domElement.style.cursor = wantSnow ? "crosshair" : "";
-        renderer.domElement.style.touchAction = wantSnow ? "none" : "";
+        // แคนวาสต้องเป็น touch-action: none เสมอ ไม่งั้นเบราว์เซอร์มือถือแย่งท่าลากไปเลื่อน/ซูมหน้า จนหมุนกล้องติด ๆ ขัด ๆ
+        renderer.domElement.style.touchAction = "none";
       },
       setHunt: (seed, found) => {
         if (seed !== huntSeed) {
