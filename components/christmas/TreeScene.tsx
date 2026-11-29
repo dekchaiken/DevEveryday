@@ -996,6 +996,30 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ---------- หมู่บ้านคำอวยพร: กำแพงการ์ดสองวงรอบต้นสนกลางลาน บ้านหิมะ เสาไฟ (สร้างใน wishVillage.ts) ----------
     const village = buildWishVillage({ glowTex, small: isSmall });
     scene.add(village.group);
+    // แผนที่พื้นที่เดินได้ของผู้คน: สร้างจากรูปทรงจริงของลาน (หลังฉากวาดเฟรมแรก ไม่ให้หน้าเปิดช้า)
+    // ข้ามแสงฟุ้งและแผ่นโปร่งใส ซึ่งไม่ใช่ของที่เดินชนได้
+    const navRoots = [plaza.group, surroundings.group, festival.group, village.group];
+    // ระหว่างหน้าลูกแก้วหิมะ รอให้ผู้ใช้เข้าห้องก่อน ลูกแก้วจะได้ไม่สะดุด
+    let navTimer = 0;
+    const buildNavSoon = () => {
+      if (document.documentElement.dataset.intro === "on") {
+        window.addEventListener("xmas-gift-done", () => (navTimer = window.setTimeout(buildNavNow, 300)), { once: true });
+        return;
+      }
+      navTimer = window.setTimeout(buildNavNow, 400);
+    };
+    const buildNavNow = () => {
+      const t0 = performance.now();
+      people.buildNav(navRoots, (o) => {
+        const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        const m = Array.isArray(mat) ? mat[0] : mat;
+        if (!m) return true;
+        if (m.blending === THREE.AdditiveBlending) return true;
+        return m.transparent && m.opacity < 0.5;
+      });
+      if (process.env.NODE_ENV !== "production") console.info(`[crowd] nav grid ${Math.round(performance.now() - t0)}ms`);
+    };
+    buildNavSoon();
     mergeStaticMeshes(village.staticRoot, new Set<THREE.Object3D>());
     const zx = ZONE.x;
     const zz = ZONE.z;
@@ -1986,6 +2010,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       plaza.dispose();
       ornLayer.dispose();
       aura.dispose();
+      window.clearTimeout(navTimer);
       people.dispose();
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
