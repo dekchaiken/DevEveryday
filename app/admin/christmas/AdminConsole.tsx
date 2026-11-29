@@ -1516,7 +1516,7 @@ function Settings({ dash, reload, toast }: { dash: Dash; reload: () => void; toa
         </header>
         <div className="adm-conn">
           <div>
-            <Pill ok={dash.env.storage} label="ฐานข้อมูลถาวร (Upstash)" />
+            <Pill ok={dash.env.storage} label="ฐานข้อมูลถาวร" />
             <small>{dash.env.storage ? "เชื่อมต่อแล้ว" : "ใช้หน่วยความจำชั่วคราว ข้อมูลหายเมื่อรีสตาร์ต"}</small>
           </div>
           <div>

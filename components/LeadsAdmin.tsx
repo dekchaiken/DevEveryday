@@ -52,7 +52,7 @@ export function LeadsAdmin() {
       <section className="admin-card">
         <h2>ยังไม่ได้ตั้งค่าที่เก็บลีด</h2>
         <p className="admin-hint">
-          สร้างฐาน Upstash Redis จาก Vercel Marketplace แล้วเพิ่มตัวแปร UPSTASH_REDIS_REST_URL และ UPSTASH_REDIS_REST_TOKEN ใน Vercel จากนั้นกด Redeploy
+          สร้างโปรเจกต์ Supabase แล้วเพิ่มตัวแปร SUPABASE_URL และ SUPABASE_SERVICE_ROLE_KEY ใน Vercel จากนั้นกด Redeploy (ดูขั้นตอนที่ supabase/README.md)
         </p>
       </section>
     );

@@ -1,6 +1,7 @@
-// เก็บรายชื่อผู้สนใจ (leads) ใน Upstash Redis ผ่าน REST API
+// เก็บรายชื่อผู้สนใจ (leads) ในฐานข้อมูลกลาง (Supabase หรือ Upstash ดู lib/redis.ts)
 // ไม่เก็บข้อมูลลูกค้าลงใน GitHub เพราะ repo เป็นสาธารณะและจะ deploy ใหม่ทุกครั้งที่มีการส่งฟอร์ม
-// ต้องตั้งค่า UPSTASH_REDIS_REST_URL และ UPSTASH_REDIS_REST_TOKEN ใน Vercel ก่อนใช้งาน
+
+import { cmd, storeConfigured } from "@/lib/redis";
 
 export const LEAD_STATUSES = ["new", "contacted", "won", "lost"] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
@@ -20,25 +21,7 @@ export type Lead = {
 
 const INDEX = "leads:index";
 
-export function leadsConfigured() {
-  return Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
-}
-
-async function cmd<T = unknown>(...args: (string | number)[]): Promise<T> {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token) throw new Error("ยังไม่ได้ตั้งค่าฐานข้อมูลสำหรับเก็บลีด");
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(args),
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(`ฐานข้อมูลตอบกลับผิดพลาด (${res.status})`);
-  const json = (await res.json()) as { result?: T; error?: string };
-  if (json.error) throw new Error(json.error);
-  return json.result as T;
-}
+export const leadsConfigured = storeConfigured;
 
 export async function addLead(lead: Lead) {
   await cmd("SET", `lead:${lead.id}`, JSON.stringify(lead));

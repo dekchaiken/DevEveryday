@@ -1,4 +1,4 @@
-// เก็บสถานะต้นคริสต์มาสแยกตามห้อง ใช้ Upstash Redis ถ้าตั้งค่าไว้
+// เก็บสถานะต้นคริสต์มาสแยกตามห้อง ใช้ฐานข้อมูลกลาง (Supabase หรือ Upstash ดู lib/redis.ts) ถ้าตั้งค่าไว้
 // ถ้ายังไม่ได้ตั้งค่า จะใช้หน่วยความจำของเซิร์ฟเวอร์ (ใช้ได้เฉพาะตอนพัฒนาในเครื่อง)
 import { cmd, pipeline, storeConfigured } from "@/lib/redis";
 import { TREE_CAPACITY, type ChristmasState, type Ornament, type ShowEvent } from "@/lib/christmas/types";

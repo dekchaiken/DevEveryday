@@ -51,7 +51,7 @@ export function OrdersAdmin() {
     return (
       <section className="admin-card">
         <h2>ยังไม่ได้ตั้งค่าที่เก็บคำสั่งซื้อ</h2>
-        <p className="admin-hint">ตั้งค่า Upstash Redis ตามคู่มือแล้ว Redeploy</p>
+        <p className="admin-hint">ตั้งค่าฐานข้อมูล Supabase ตามคู่มือ supabase/README.md แล้ว Redeploy</p>
       </section>
     );
   }
