@@ -2075,7 +2075,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         camera.updateProjectionMatrix();
         controls.minDistance = 1.2;
       } else {
-        playPath(keys, { speed: 7.5, turn: 1.8, maxDur: 7.5, endMin: 1.2 });
+        playPath(keys, { speed: 6, turn: 1.8, maxDur: 8, endMin: 1.2 });
       }
       reportStop();
     }
@@ -2083,30 +2083,41 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     function tunnelRoute(stop: number, part: number): Key[] {
       const gateDir = new THREE.Vector3(ZONE_GATE.x, 0, ZONE_GATE.z).normalize();
       const gateDist = Math.hypot(ZONE_GATE.x, ZONE_GATE.z);
+      // จุดบนแนวทางเดินตรงจากต้นไม้ไปประตูโซน (ทางนี้ถูกปรับพื้นให้เรียบและไม่มีของวางขวาง)
       const at = (s: number, y = EYE) => gateDir.clone().multiplyScalar(s).setY(y);
-      const keys: Key[] = [{ p: camera.position.clone(), look: controls.target.clone(), fov: camera.fov }];
+      // จุดรอบต้นไม้ที่รัศมีเดียวกัน (นอกวงเสาไฟที่ 7.7 จึงไม่เดินชนเสา)
+      const ring = (a: number, r: number, y = EYE) => new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+      const base = baseFov();
       const camA = Math.atan2(camera.position.z, camera.position.x);
       const gA = Math.atan2(gateDir.z, gateDir.x);
       const diff = wrap(gA - camA);
-      // วนรอบต้น (สูงเหนือหลังคาบ้าน Exclusive) กล้องหันมองต้นตลอด
-      const ringR = 7.2; // วงเสาไฟอยู่ที่ 7.7 แต่กล้องลอยสูงกว่าหัวเสา
+      const WALK_R = 10; // รัศมีที่เดินอ้อมต้น (นอกวงเสาไฟที่ 7.7)
+      const keys: Key[] = [{ p: camera.position.clone(), look: controls.target.clone(), fov: camera.fov }];
+
+      // 1) ค่อย ๆ ลดระดับลงมายืนบนลาน: เริ่มลดตั้งแต่ก้าวแรกและลงถึงระดับสายตาระหว่างเดินอ้อมต้น
       const sgn = Math.sign(diff) || 1;
-      if (Math.abs(diff) > 0.35) {
-        const n = Math.max(2, Math.ceil(Math.abs(diff) / 0.4));
-        for (let i = 0; i <= n; i++) {
-          const a = camA + (diff * i) / n;
-          const k = i / n;
-          keys.push({ p: new THREE.Vector3(Math.cos(a) * ringR, 4.0 + k * 0.9, Math.sin(a) * ringR), look: new THREE.Vector3(0, 3.0 + k * 0.6, 0), fov: baseFov() + 4 });
-        }
-      } else {
-        keys.push({ p: at(ringR, 3.8), look: new THREE.Vector3(0, 3.4, 0), fov: baseFov() + 6 });
+      const y0 = Math.max(EYE, camera.position.y);
+      keys.push({ p: ring(camA, WALK_R, EYE + (y0 - EYE) * 0.7), look: ring(camA + sgn * 0.5, WALK_R + 1, EYE), fov: base });
+
+      // 2) เดินอ้อมต้นที่ระดับสายตา จนมาอยู่ตรงแนวทางเดินเข้าประตู
+      const arcN = Math.abs(diff) > 0.3 ? Math.max(2, Math.ceil(Math.abs(diff) / 0.4)) : 0;
+      for (let i = 1; i <= arcN; i++) {
+        const a = camA + (diff * i) / arcN;
+        // ลดระดับที่เหลือให้หมดภายในหนึ่งในสามแรกของทางโค้ง
+        const drop = Math.max(0, 1 - i / Math.max(1, Math.min(arcN, 3)));
+        keys.push({ p: ring(a, WALK_R, EYE + (y0 - EYE) * 0.7 * drop), look: ring(a + sgn * 0.45, WALK_R, EYE - 0.1), fov: base });
       }
-      // ยกกล้องขึ้นแล้วหันกลับไปทางหมู่บ้าน (เห็นวิวลานและอุโมงค์ไฟจากมุมสูง) จากนั้นร่อนลงหัวอุโมงค์
-      keys.push({ p: at(ringR + 1.2, 3.6), look: at(gateDist + 10, 1.6), fov: baseFov() + 8, turn: -sgn as 1 | -1 }); // หันไปทางอุโมงค์ ไม่ยกกล้องสูงแล้วร่อนลง (เดิมดูเหมือนวาร์ป)
-      keys.push({ p: at(9.4, 2.4), look: at(gateDist + 6, 1.7), fov: baseFov() + 8 });
-      keys.push({ p: at(gateDist * 0.6), look: at(gateDist + 6, 1.8), fov: baseFov() + 10 });
-      keys.push({ p: at(gateDist - 1.2), look: ZC.clone().setY(1.9), fov: (baseFov() + ZONE_FOV) / 2 + 4 });
-      // ลอดประตูเข้าทางเดินวงนอก แล้วผ่านช่องกำแพงวงกลางเข้าทางเดินวงใน (ถ้าจุดชมอยู่วงใน)
+
+      // 3) เดินตรงตามทางเดินไปยังประตู มองลอดอุโมงค์ไฟเข้าไปในหมู่บ้าน
+      // มุมเลนส์ค่อย ๆ เปิดกว้างตั้งแต่ก่อนถึงประตูจนเข้าไปในหมู่บ้าน (เปลี่ยนเร็ว ๆ จะดูเหมือนภาพบิด)
+      const fovAt = (k: number) => base + (ZONE_FOV - base) * k;
+      keys.push({ p: at(WALK_R + 1.5, arcN ? EYE : EYE + (y0 - EYE) * 0.35), look: at(gateDist + 8, 1.7), fov: fovAt(0.08) });
+      keys.push({ p: at(gateDist - 5), look: at(gateDist + 8, 1.7), fov: fovAt(0.25) });
+      keys.push({ p: at(gateDist - 2), look: at(gateDist + 6, 1.8), fov: fovAt(0.45) });
+      keys.push({ p: at(gateDist - 0.2), look: ZC.clone().setY(1.8), fov: fovAt(0.65) });
+
+      // 4) ลอดประตูเข้าทางเดินวงนอก แล้วผ่านช่องกำแพงวงกลางเข้าทางเดินวงใน (ถ้าจุดชมอยู่วงใน)
+      keys.push({ p: polar(GA, ZONE_WALKWAYS[1].r + 2.5), look: polar(GA, 4.0, 1.7), fov: fovAt(0.84) });
       keys.push({ p: polar(GA, ZONE_WALKWAYS[1].r), look: polar(GA, 4.0, 1.7), fov: ZONE_FOV });
       const wTo = ZONE_STOPS[stop].walkway;
       if (wTo === 0) keys.push({ p: polar(GA, ZONE_WALKWAYS[0].r), look: polar(GA, 2.0, 1.6), fov: ZONE_FOV });
@@ -2152,23 +2163,37 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       const w = walkwayOf(camera.position);
       keys.push(...arcKeys(angleOf(camera.position), GA, ZONE_WALKWAYS[w].r));
       if (w === 0) keys.push({ p: polar(GA, ZONE_WALKWAYS[1].r), look: polar(GA, 30), fov: ZONE_FOV });
-      keys.push({ p: at(gateDist + 0.5), look: new THREE.Vector3(0, 2.4, 0), fov: baseFov() + 10 });
-      keys.push({ p: at(gateDist * 0.55, 1.9), look: new THREE.Vector3(0, 2.8, 0), fov: baseFov() + 8 });
-      // ออกจากอุโมงค์แล้ววนรอบต้น (มองต้นตลอด) กลับไปยังมุมเดิม
-      keys.push({ p: at(8.2, 3.4), look: new THREE.Vector3(0, 3.0, 0), fov: baseFov() + 4 });
+      const base = baseFov();
+      // ออกประตูแล้วเดินตามทางกลับที่ระดับสายตา มองไปทางต้นคริสต์มาส (ไม่ลอยขึ้นกลางอากาศ)
+      // มุมเลนส์ค่อย ๆ แคบกลับตลอดทางเดิน ไม่หุบทีเดียวตอนออกประตู
+      const fovAt = (k: number) => base + (ZONE_FOV - base) * k;
+      const WALK_R = 10;
+      keys.push({ p: polar(GA, ZONE_WALKWAYS[1].r + 2.5), look: at(gateDist - 6, 1.9), fov: fovAt(0.8) });
+      keys.push({ p: at(gateDist + 0.5), look: new THREE.Vector3(0, 2.2, 0), fov: fovAt(0.55) });
+      keys.push({ p: at(gateDist - 2), look: new THREE.Vector3(0, 2.3, 0), fov: fovAt(0.33) });
+      keys.push({ p: at(gateDist - 6), look: new THREE.Vector3(0, 2.4, 0), fov: fovAt(0.12) });
+      keys.push({ p: at(WALK_R + 1.5), look: new THREE.Vector3(0, 2.6, 0), fov: base });
       const gA = Math.atan2(gateDir.z, gateDir.x);
       const bA = Math.atan2(back.pos.z, back.pos.x);
       const d = wrap(bA - gA);
-      if (Math.abs(d) > 0.35) {
-        const n = Math.max(2, Math.ceil(Math.abs(d) / 0.45));
-        for (let i = 1; i < n; i++) {
+      const sgn = Math.sign(d) || 1;
+      // เดินอ้อมต้นที่ระดับสายตา แล้วค่อยถอยขึ้นไปยังมุมมองเดิมตอนท้าย
+      if (Math.abs(d) > 0.3) {
+        const n = Math.max(2, Math.ceil(Math.abs(d) / 0.4));
+        for (let i = 1; i <= n; i++) {
           const a = gA + (d * i) / n;
-          const r = 7.6 + (i / n) * Math.max(0, Math.hypot(back.pos.x, back.pos.z) - 7.6) * 0.5;
-          keys.push({ p: new THREE.Vector3(Math.cos(a) * r, 3.8 + (i / n) * 0.4, Math.sin(a) * r), look: new THREE.Vector3(0, 3.0, 0), fov: baseFov() + 2 });
+          keys.push({
+            p: new THREE.Vector3(Math.cos(a) * WALK_R, EYE, Math.sin(a) * WALK_R),
+            look: new THREE.Vector3(Math.cos(a + sgn * 0.45) * (WALK_R + 1), EYE - 0.1, Math.sin(a + sgn * 0.45) * (WALK_R + 1)),
+            fov: base,
+          });
         }
       }
-      keys.push({ p: back.pos.clone(), look: back.tgt.clone(), fov: baseFov() });
-      playPath(keys, { speed: 7.5, turn: 1.9, maxDur: 7.5, endMin: back.min });
+      // ยืนตรงแนวเดิมแล้วค่อยถอยกลับขึ้นมุมมองเดิม
+      const bR = Math.max(WALK_R, Math.hypot(back.pos.x, back.pos.z));
+      keys.push({ p: new THREE.Vector3(Math.cos(bA) * bR, EYE + 0.3, Math.sin(bA) * bR), look: new THREE.Vector3(0, 2.6, 0), fov: base });
+      keys.push({ p: back.pos.clone(), look: back.tgt.clone(), fov: base });
+      playPath(keys, { speed: 6, turn: 1.9, maxDur: 8, endMin: back.min });
     }
     // ตุ๊กตาหิมะที่คลิก: กล้องเลื่อนไปหา และตุ๊กตาโยกทักทายเบา ๆ ตอนเปิดดู
     let focusDecorGroup: THREE.Group | null = null;
