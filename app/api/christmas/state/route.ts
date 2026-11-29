@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // สถานะกลางของต้นคริสต์มาสในห้องที่เลือก ผู้ใช้ทุกคนในห้องได้ข้อมูลชุดเดียวกัน
-// s-maxage=1 ให้ CDN เก็บคำตอบต่อห้องไว้ 1 วินาที ทำให้คนจำนวนมากไม่ยิงฐานข้อมูลพร้อมกัน
+// s-maxage=2 ให้ CDN เก็บคำตอบต่อห้องไว้ 2 วินาที ทำให้คนจำนวนมากไม่ยิงฐานข้อมูลพร้อมกัน
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const room = getRoom(q.get("room"));
@@ -21,6 +21,6 @@ export async function GET(req: Request) {
   const cut = num("cut");
   const state = await readState(room.id, Date.now(), have, cut === undefined ? undefined : cut);
   return NextResponse.json(state, {
-    headers: { "Cache-Control": "public, max-age=0, s-maxage=1, stale-while-revalidate=2" },
+    headers: { "Cache-Control": "public, max-age=0, s-maxage=2, stale-while-revalidate=4" },
   });
 }
