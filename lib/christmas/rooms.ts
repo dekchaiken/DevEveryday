@@ -2,6 +2,8 @@
 // จังหวัดยอดนิยมขึ้นก่อนในหน้าเลือกห้อง และมีฉากฉากหลังสามมิติเฉพาะ (แลนด์มาร์ก) ส่วนจังหวัดอื่นใช้ฉากตามภูมิภาค
 // ใช้แอปเดียวกัน แยกข้อมูลด้วย key ของห้อง (id ของ 4 ห้องเดิมไม่เปลี่ยน ข้อมูลเดิมจึงยังอยู่ครบ)
 
+import { provinceLook, type Signature } from "./provinceLandmarks";
+
 export const ROOM_CAPACITY = 150; // จำนวนคนออนไลน์สูงสุดต่อห้อง
 
 // ฉากหลัง: เมืองหลวง / ดอยในหมอก / ทุ่งนา / ทะเล / เมืองเก่า
@@ -20,6 +22,7 @@ export type RoomTheme = {
   accent: string;
   skyline: SceneKind;
   landmarks: Landmark[];
+  signature: Signature[]; // แลนด์มาร์กประจำจังหวัด (โมเดลเฉพาะ)
   popular?: number; // ลำดับยอดนิยม (1 = บนสุด)
 };
 
@@ -138,13 +141,14 @@ export const ROOMS: RoomTheme[] = ROWS.map(([id, name, region, kind, landmarks =
   id,
   name,
   region,
-  blurb: extra.blurb ?? KIND[kind].blurb,
+  blurb: extra.blurb ?? provinceLook(id).blurb ?? KIND[kind].blurb,
   skyTop: KIND[kind].skyTop,
   skyBottom: KIND[kind].skyBottom,
   ground: "#f2ecdc",
   accent: KIND[kind].accent,
   skyline: kind,
   landmarks,
+  signature: provinceLook(id).sig,
   ...(extra.popular ? { popular: extra.popular } : {}),
 }));
 

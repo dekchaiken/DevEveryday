@@ -22,6 +22,8 @@ import { buildWishVillage } from "./wishVillage";
 import { buildSnowman } from "./snowmanModel";
 import { buildSurroundings } from "./treeSurroundings";
 import { buildBackdrop, HILL_SCALE } from "./roomBackdrop";
+import { buildProvinceLandmarks } from "./provinceLandmarks";
+import type { Signature } from "@/lib/christmas/provinceLandmarks";
 import { buildRailway } from "./plazaRailway";
 import { buildPlazaCrowd } from "./plazaCrowd";
 import { areaName, buildGiftHunt } from "./giftHunt";
@@ -80,7 +82,7 @@ export type TreeSceneHandle = {
 };
 
 type Props = {
-  scenery?: { kind: SceneKind; landmarks: Landmark[] }; // ฉากหลังของห้อง (จังหวัด)
+  scenery?: { kind: SceneKind; landmarks: Landmark[]; signature?: Signature[] }; // ฉากหลังของห้อง (จังหวัด)
   ornaments: Ornament[];
   preview: Preview;
   reducedMotion: boolean;
@@ -544,6 +546,9 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ฉากหลังไกลของจังหวัด (ตึก ดอย ทุ่งนา ทะเล เมืองเก่า และแลนด์มาร์ก)
     const backdrop = buildBackdrop(sceneKind, scenery?.landmarks ?? [], isSmall);
     scene.add(backdrop.group);
+    // แลนด์มาร์กประจำจังหวัด (โมเดลเฉพาะ เช่น พระธาตุพนม สะพานข้ามแม่น้ำแคว มัสยิดกลาง)
+    const province = buildProvinceLandmarks(scenery?.signature ?? [], sceneKind, isSmall);
+    scene.add(province.group);
     // พระจันทร์อยู่บนท้องฟ้าจริง (ทิศเดิมเสมอ หมุนกล้องแล้วพระจันทร์อยู่ที่เดิม ไม่ตามจอ)
     scene.add(buildMoon());
     // ทางรถไฟคริสต์มาสรอบขอบลาน พร้อมเสาไฟทาง
@@ -1105,6 +1110,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       village.update(t, reduced, camera.position);
       surroundings.update(t, reduced);
       backdrop.update(t, reduced);
+      province.update(t, reduced);
       railway.update(serverNowMs() / 1000, reduced);
       festival.update(t, reduced);
       observatory.update(t, reduced);

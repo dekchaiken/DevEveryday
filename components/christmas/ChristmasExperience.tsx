@@ -1101,7 +1101,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
 
       {webglOk ? (
         <TreeScene
-          scenery={{ kind: room.skyline, landmarks: room.landmarks }}
+          scenery={{ kind: room.skyline, landmarks: room.landmarks, signature: room.signature }}
           onReady={(h) => {
             treeRef.current = h;
             if (process.env.NODE_ENV !== "production") Object.assign(window as object, { __tree: h });
