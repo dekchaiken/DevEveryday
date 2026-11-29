@@ -92,7 +92,7 @@ export function CardReveal({
               <CardView spec={card} tilt={phase === "show"} />
             </div>
           </div>
-          <EnvelopeArt envelope={card.envelope} props={card.envProps} className="xz-env-reveal" />
+          <EnvelopeArt envelope={card.envelope} color={card.envColor} pattern={card.envPattern} ink={card.envInk} props={card.envProps} className="xz-env-reveal" />
         </div>
 
         {phase === "show" && (
@@ -197,7 +197,7 @@ export function WishZone({
               <button type="button" className="xz-hang" style={{ animationDelay: `${(i % 7) * 0.35}s` }} onClick={() => setOpenId(c.id)} aria-label={`เปิดการ์ดของ ${c.name}`}>
                 <span className="xz-string" aria-hidden />
                 <span className="xz-zone-env">
-                  <EnvelopeArt envelope={c.envelope} props={c.envProps} className="xz-env-zone-art" />
+                  <EnvelopeArt envelope={c.envelope} color={c.envColor} pattern={c.envPattern} ink={c.envInk} props={c.envProps} className="xz-env-zone-art" />
                   <span className="xz-to">{c.name}</span>
                 </span>
               </button>

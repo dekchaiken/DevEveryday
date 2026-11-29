@@ -9,7 +9,7 @@ import type { HuntHint, Preview, ScenePlay, TreeSceneHandle } from "./TreeScene"
 import { DEFAULT_ACTIVITIES, type ActivityConfig } from "@/lib/christmas/activities";
 import type { GiftRecord } from "@/lib/christmas/giftSpec";
 import type { ZoneKind } from "./zoneMarkers";
-import { FireworksShow, GiftTag, ObservatoryPanel, PlacesMenu, PlaceTutorial, RinkPanel, SantaPanel, SkateArt, SkateHud, tutorialSeen } from "./PlaceUI";
+import { FireworksShow, GiftTag, SceneLoader, ObservatoryPanel, PlacesMenu, PlaceTutorial, RinkPanel, SantaPanel, SkateArt, SkateHud, tutorialSeen } from "./PlaceUI";
 import { GiftWrap } from "./GiftWrap";
 import { SnowballHud, SnowballTutorial, SnowJoystick, SnowSplat, snowTutorialSeen, useCoarsePointer, useSnowScore } from "./SnowballHud";
 import { getRoom, type RoomTheme } from "@/lib/christmas/rooms";
@@ -1472,6 +1472,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       {snowPlay && !zoneOpen && coarse && <SnowJoystick onMove={snowMove} />}
       {snowPlay && <SnowSplat n={splatN} />}
       {snowTut && <SnowballTutorial coarse={coarse} onClose={() => setSnowTut(false)} />}
+      {webglOk && giftDone && <SceneLoader show={!sceneReady} />}
       {/* สถานที่: แผงล่าง หน้าจอลานสเก็ต โรงงานห่อของขวัญ ป้ายของขวัญ และพลุพร้อมกันทุกจังหวัด */}
       {place === "santa" && !wrapOpen && <SantaPanel left={giftLeft} limit={giftLimit} total={giftTotal} onWrap={() => setWrapOpen(true)} onBack={leavePlace} />}
       {place === "rink" && !skating && <RinkPanel best={skateBest} onStart={startSkating} onBack={leavePlace} />}

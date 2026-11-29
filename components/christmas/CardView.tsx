@@ -5,6 +5,7 @@ import { textsOf, type CardSpec, type FontKey } from "@/lib/christmas/cardSpec";
 import { PropArt } from "./CardProps";
 import "./cardfonts.css";
 import "./wishcards.css";
+import "./cardstudio.css";
 
 // ฟอนต์ของกล่องข้อความ: มาตรฐานใช้ฟอนต์ของแอป ฟอนต์อื่นมีสำรองเป็นฟอนต์ไทยเสมอ
 export const FONT_CSS: Record<FontKey, string> = {
@@ -16,7 +17,40 @@ export const FONT_CSS: Record<FontKey, string> = {
   sriracha: "'Sriracha', 'Mitr', cursive",
   pacifico: "'Pacifico', 'Mitr', cursive",
   xmas: "'Mountains of Christmas', 'Mitr', cursive",
+  itim: "'Itim', 'Mitr', sans-serif",
+  mali: "'Mali', 'Mitr', cursive",
+  charm: "'Charm', 'Mitr', cursive",
+  chonburi: "'Chonburi', 'Mitr', serif",
+  srisakdi: "'Srisakdi', 'Mitr', serif",
+  kodchasan: "'Kodchasan', 'Mitr', sans-serif",
+  niramit: "'Niramit', 'IBM Plex Sans Thai', sans-serif",
+  dancing: "'Dancing Script', 'Mitr', cursive",
 };
+
+export type EditTarget = { kind: "prop"; index: number } | { kind: "text"; id: string };
+export type HandleAction = "move" | "resize" | "rotate" | "delete" | "dup";
+
+// ปุ่มจับบนชิ้นที่เลือก: มุมขวาล่าง = ย่อขยาย, จุดบน = หมุน, มุมขวาบน = ลบ, มุมซ้ายบน = ทำสำเนา
+// ขนาดปุ่มคงที่แม้ชิ้นถูกขยาย (หารด้วยสเกลของชิ้น)
+function Handles({ s, onHandle }: { s: number; onHandle: (a: HandleAction, e: ReactPointerEvent<HTMLElement>) => void }) {
+  const st = { "--inv": 1 / s } as CSSProperties;
+  const down = (a: HandleAction) => (e: ReactPointerEvent<HTMLElement>) => {
+    e.stopPropagation();
+    onHandle(a, e);
+  };
+  return (
+    <span className="xcs-handles" style={st} aria-hidden>
+      <span className="xcs-h is-rot" onPointerDown={down("rotate")} title="หมุน" />
+      <span className="xcs-h is-del" onPointerDown={down("delete")} title="ลบ">
+        ×
+      </span>
+      <span className="xcs-h is-dup" onPointerDown={down("dup")} title="ทำสำเนา">
+        +
+      </span>
+      <span className="xcs-h is-size" onPointerDown={down("resize")} title="ย่อ/ขยาย" />
+    </span>
+  );
+}
 
 // การ์ดหนึ่งใบแบบ 3 มิติ: เอียงตามเมาส์หรือนิ้ว ของตกแต่งและข้อความวางได้อิสระ
 export function CardView({
@@ -27,6 +61,7 @@ export function CardView({
   onPropDown,
   selectedText,
   onTextDown,
+  onHandle,
   className,
 }: {
   spec: CardSpec;
@@ -36,18 +71,19 @@ export function CardView({
   onPropDown?: (index: number, e: ReactPointerEvent<HTMLDivElement>) => void;
   selectedText?: string | null;
   onTextDown?: (id: string, e: ReactPointerEvent<HTMLDivElement>) => void;
+  onHandle?: (t: EditTarget, a: HandleAction, e: ReactPointerEvent<HTMLElement>) => void;
   className?: string;
 }) {
   const own = useRef<HTMLDivElement>(null);
   const ref = cardRef ?? own;
   const texts = textsOf(spec);
-  // การ์ดขยับเบา ๆ ตลอดเวลาเอง ไม่ต้องเอาเมาส์ไปชี้ก่อน (tilt ใช้เป็นการเคลื่อนไหวอัตโนมัติ)
-  const cardStyle = (spec.bgColor ? ({ "--base": spec.bgColor } as CSSProperties) : undefined);
+  const cardStyle = spec.bgColor ? ({ "--base": spec.bgColor } as CSSProperties) : undefined;
 
   return (
     <div className={`xc-card-wrap ${className ?? ""}`}>
-      <div ref={ref} className={`xc-card xc-theme-${spec.theme} xc-env-${spec.envelope} ${tilt ? "is-idle" : ""}`} style={cardStyle}>
+      <div ref={ref} className={`xc-card xc-theme-${spec.theme} xc-env-${spec.envelope} ${spec.bgColor ? "has-bg" : ""} ${tilt ? "is-idle" : ""}`} style={cardStyle}>
         <div className="xc-card-face">
+          <div className="xc-card-deco" aria-hidden />
           <div className="xc-card-frame" aria-hidden />
           <div className="xc-card-props">
             {spec.props.map((p, i) => (
@@ -58,13 +94,14 @@ export function CardView({
                 onPointerDown={onPropDown ? (e) => onPropDown(i, e) : undefined}
               >
                 <PropArt kind={p.kind} />
+                {selected === i && onHandle && <Handles s={p.s} onHandle={(a, e) => onHandle({ kind: "prop", index: i }, a, e)} />}
               </div>
             ))}
           </div>
           {texts.map((t) => (
             <div
               key={t.id}
-              className={`xc-text ${t.effect !== "none" ? `fx-${t.effect}` : ""} ${selectedText === t.id ? "is-sel" : ""} ${onTextDown ? "is-drag" : ""} ${t.text ? "" : "is-empty"}`}
+              className={`xc-text ${t.effect !== "none" ? `fx-${t.effect}` : ""} ${t.bg ? `bg-${t.bg}` : ""} ${t.align ? `al-${t.align}` : ""} ${selectedText === t.id ? "is-sel" : ""} ${onTextDown ? "is-drag" : ""} ${t.text ? "" : "is-empty"}`}
               style={
                 {
                   left: `${t.x * 100}%`,
@@ -74,12 +111,17 @@ export function CardView({
                   color: t.color,
                   fontWeight: t.bold ? 700 : 400,
                   fontStyle: t.italic ? "italic" : "normal",
+                  textAlign: t.align ?? "center",
                   "--tc": t.color,
+                  "--tb": t.bgColor ?? "#fffaf0",
                 } as CSSProperties
               }
               onPointerDown={onTextDown ? (e) => onTextDown(t.id, e) : undefined}
             >
-              {t.text || "ข้อความ"}
+              <span className="xc-text-in">
+                <span className="xc-text-tx">{t.text || "แตะเพื่อพิมพ์ข้อความ"}</span>
+              </span>
+              {selectedText === t.id && onHandle && <Handles s={t.s} onHandle={(a, e) => onHandle({ kind: "text", id: t.id }, a, e)} />}
             </div>
           ))}
           {spec.name && <span className="xc-card-sign">— {spec.name}</span>}

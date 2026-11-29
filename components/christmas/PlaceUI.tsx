@@ -442,3 +442,67 @@ export function SkateArt({ coarse, step }: { coarse: boolean; step: number }) {
     </div>
   );
 }
+
+// ---------- กำลังโหลดฉาก 0–100%: ใช้ความคืบหน้าจริงจากการสร้างฉาก ค่อย ๆ ไล่ตัวเลขให้ลื่น ----------
+export function SceneLoader({ show }: { show: boolean }) {
+  const [target, setTarget] = useState(() => {
+    if (typeof document === "undefined") return 0;
+    return Number(document.documentElement.dataset.sceneProgress ?? 0) / 100;
+  });
+  const [shown, setShown] = useState(0);
+  const [gone, setGone] = useState(!show);
+  useEffect(() => {
+    const on = (e: Event) => setTarget((e as CustomEvent<number>).detail);
+    window.addEventListener("xmas-scene-progress", on);
+    return () => window.removeEventListener("xmas-scene-progress", on);
+  }, []);
+  useEffect(() => {
+    if (show) {
+      setGone(false);
+      return;
+    }
+    // ครบแล้ว: ไล่ไป 100% แล้วจางหาย
+    setTarget(1);
+    const t = window.setTimeout(() => setGone(true), 700);
+    return () => window.clearTimeout(t);
+  }, [show]);
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      setShown((v) => {
+        // ไล่เข้าหาค่าจริง และค่อย ๆ คืบเองเล็กน้อยระหว่างรอช่วงถัดไป (ไม่ค้างนิ่ง) แต่ไม่เกินค่าจริง + 6%
+        const cap = Math.min(0.99, target + (target < 1 ? 0.06 : 0));
+        const nv = v < target ? v + (target - v) * 0.12 + 0.002 : v < cap ? v + 0.0009 : v;
+        return Math.min(target >= 1 ? 1 : cap, nv);
+      });
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+  if (gone) return null;
+  const pct = Math.round(shown * 100);
+  const tips = ["กำลังปลูกต้นคริสต์มาส…", "กำลังแขวนไฟประดับ…", "กำลังโรยหิมะทั่วลาน…", "กำลังเปิดไฟหมู่บ้านคำอวยพร…", "ซานต้ากำลังเตรียมรถเลื่อน…", "เกือบเสร็จแล้ว!"];
+  return (
+    <div className={`xld ${show ? "" : "is-done"}`} role="status" aria-live="polite" aria-label={`กำลังโหลดฉาก ${pct}%`}>
+      <div className="xld-card">
+        <svg className="xld-tree" viewBox="0 0 64 80" aria-hidden>
+          <defs>
+            <clipPath id="xld-clip">
+              <rect x="0" y={80 - 80 * shown} width="64" height={80 * shown + 1} />
+            </clipPath>
+          </defs>
+          <path d="M32 6 50 32H42L56 52H44L60 72H4L20 52H8L22 32H14z" fill="rgba(255,255,255,0.1)" />
+          <path d="M32 6 50 32H42L56 52H44L60 72H4L20 52H8L22 32H14z" fill="#2f8a5a" clipPath="url(#xld-clip)" />
+          <rect x="28" y="72" width="8" height="7" rx="1" fill="#8b5a2b" />
+          <path d="M32 0l2 4.5 5 .5-3.7 3.3 1 4.9L32 10.8l-4.3 2.4 1-4.9L25 5l5-.5z" fill={pct >= 99 ? "#ffd76a" : "rgba(255,215,106,0.35)"} />
+        </svg>
+        <b>{pct}%</b>
+        <span className="xld-bar">
+          <i style={{ width: `${pct}%` }} />
+        </span>
+        <small>{tips[Math.min(tips.length - 1, Math.floor(shown * tips.length))]}</small>
+      </div>
+    </div>
+  );
+}

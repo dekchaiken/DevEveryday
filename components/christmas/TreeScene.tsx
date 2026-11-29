@@ -288,7 +288,17 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       renderer.dispose();
       renderer.domElement.remove();
     };
+    // ความคืบหน้าการสร้างฉาก (หน้าเว็บแสดงเป็น 0–100%)
+    let stageN = 0;
+    const STAGES = 11;
+    const report = (p: number) => {
+      document.documentElement.dataset.sceneProgress = String(Math.round(p * 100));
+      window.dispatchEvent(new CustomEvent("xmas-scene-progress", { detail: p }));
+    };
+    report(0.04);
     const stage = async () => {
+      stageN++;
+      report(Math.min(0.94, 0.06 + (stageN / STAGES) * 0.88));
       await nextFrame();
       return cancelled;
     };
@@ -1391,7 +1401,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const zx = ZONE.x;
     const zz = ZONE.z;
     function api_setZoneCards(list: CardRecord[]) {
-      village.setCards(list.slice(0, ZONE_CAPACITY).map((c) => ({ id: c.id, envelope: c.envelope, name: c.name })));
+      village.setCards(list.slice(0, ZONE_CAPACITY).map((c) => ({ id: c.id, envelope: c.envelope, name: c.name, color: c.envColor, pattern: c.envPattern, ink: c.envInk })));
     }
     const sceneryUpdaters: ((t: number, reduced: boolean) => void)[] = [];
     // พลุในโซนเป็นจังหวะเบา ๆ เหนือลาน (ปิดเมื่อผู้ใช้ตั้งค่าลดการเคลื่อนไหว)
@@ -2549,6 +2559,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const begin = () => {
       if (disposed) return;
       sceneBuilt = true;
+      report(1);
       renderer.render(scene, camera);
       document.documentElement.dataset.sceneReady = "1";
       window.dispatchEvent(new Event("xmas-scene-ready"));

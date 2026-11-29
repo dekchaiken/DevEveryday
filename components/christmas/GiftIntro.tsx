@@ -17,6 +17,14 @@ export default function GiftIntro({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>("play");
   const [globeOn, setGlobeOn] = useState(false);
   const flashRef = useRef<HTMLDivElement>(null);
+  // ความคืบหน้าการสร้างลานเบื้องหลัง (แสดงใต้ลูกแก้ว ให้รู้ว่ากำลังโหลด ไม่ได้ค้าง)
+  const [prog, setProg] = useState(0);
+  useEffect(() => {
+    const on = (e: Event) => setProg(Math.round((e as CustomEvent<number>).detail * 100));
+    window.addEventListener("xmas-scene-progress", on);
+    if (document.documentElement.dataset.sceneReady === "1") setProg(100);
+    return () => window.removeEventListener("xmas-scene-progress", on);
+  }, []);
 
   // ก่อนวาดหน้าจอ: ถ้าเป็นการเปลี่ยนห้องภายในเว็บ ข้ามหน้าเปิดไปเลย
   useLayoutEffect(() => {
@@ -94,7 +102,15 @@ export default function GiftIntro({ children }: { children: ReactNode }) {
             />
           )}
 
-          <p className="xmas-gift-hint">{!globeOn ? "กำลังเตรียมลานคริสต์มาส…" : phase === "play" ? "แตะลูกแก้วหิมะเพื่อเข้าสู่ลานคริสต์มาส" : ""}</p>
+          <p className="xmas-gift-hint">
+            {!globeOn ? "กำลังเตรียมลานคริสต์มาส…" : phase === "play" ? "แตะลูกแก้วหิมะเพื่อเข้าสู่ลานคริสต์มาส" : phase === "open" && prog < 100 ? `กำลังจัดลานคริสต์มาส ${prog}%` : ""}
+          </p>
+          {globeOn && phase !== "leaving" && prog < 100 && (
+            <div className="xmas-gift-prog" aria-label={`เตรียมลาน ${prog}%`}>
+              <i style={{ width: `${prog}%` }} />
+              <small>เตรียมลาน {prog}%</small>
+            </div>
+          )}
 
           {phase === "play" && (
             <button className="xmas-gift-skip" onClick={skip}>
