@@ -12,6 +12,6 @@ export async function GET() {
   const rooms = ROOMS.map((r) => ({ ...r, online: counts[r.id] ?? 0, capacity: ROOM_CAPACITY, hung: totals[r.id]?.ornaments ?? 0 }));
   return NextResponse.json(
     { rooms, goal: TREE_CAPACITY, champions: champs },
-    { headers: { "Cache-Control": "public, s-maxage=5, stale-while-revalidate=10" } },
+    { headers: { "Cache-Control": "public, max-age=0, s-maxage=5, stale-while-revalidate=10" } },
   );
 }

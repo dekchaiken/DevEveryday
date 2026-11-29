@@ -12,7 +12,16 @@ export type ActivityConfig = {
   tutorial: boolean; // สอนวิธีเล่นครั้งแรก
   ornamentQuota: number; // ลูกบอลต่อคนต่อห้อง
   cardQuota: number; // การ์ดต่อคนต่อห้อง
+  santa: boolean; // บ้านซานต้าและโรงงานห่อของขวัญ
+  giftQuota: number; // ของขวัญที่ห่อแล้ววางใต้ต้นได้ต่อคนต่อห้อง
+  rink: boolean; // เข้าไปไถลเล่นในลานสเก็ต
+  observatory: boolean; // หอดูดาวบนเนิน (นับถอยหลังและพลุพร้อมกันทุกจังหวัด)
+  fireworksAt: number; // เวลาเริ่มพลุพร้อมกัน (ms ตามเวลาสากล)
+  fireworksMinutes: number; // พลุยิงนานกี่นาที
 };
+
+// เที่ยงคืนวันคริสต์มาส ตามเวลาไทย (คืนวันที่ 24 ต่อ 25)
+export const XMAS_SHOW_AT = Date.UTC(2026, 11, 24, 17, 0, 0);
 
 export const DEFAULT_ACTIVITIES: ActivityConfig = {
   crowd: true,
@@ -26,5 +35,11 @@ export const DEFAULT_ACTIVITIES: ActivityConfig = {
   tutorial: true,
   ornamentQuota: 3,
   cardQuota: 3,
+  santa: true,
+  giftQuota: 2,
+  rink: true,
+  observatory: true,
+  fireworksAt: Date.UTC(2026, 11, 24, 17, 0, 0),
+  fireworksMinutes: 5,
 };
 

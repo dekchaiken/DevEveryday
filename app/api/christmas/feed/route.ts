@@ -18,6 +18,6 @@ export async function GET(req: Request) {
 
   return NextResponse.json(
     { exclusive, supporters },
-    { headers: { "Cache-Control": "public, s-maxage=5, stale-while-revalidate=10" } },
+    { headers: { "Cache-Control": "public, max-age=0, s-maxage=5, stale-while-revalidate=10" } },
   );
 }

@@ -9,6 +9,6 @@ export async function GET() {
   const c = await getConfig();
   return NextResponse.json(
     { enabled: c.enabled, payMode: c.payMode, presetPrices: c.presetPrices, customMin: c.customMin, customMax: c.customMax, decorPrice: c.decorPrice, messagePrice: c.messagePrice, celebrateMessage: c.celebrateMessage, activities: c.activities },
-    { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" } },
+    { headers: { "Cache-Control": "public, max-age=0, s-maxage=30, stale-while-revalidate=60" } },
   );
 }

@@ -105,7 +105,12 @@ export function validateActivities(input: unknown): { value: ActivityConfig } | 
   const huntCount = num("huntCount", 1, 10, "จำนวนกล่องของขวัญ");
   const ornamentQuota = num("ornamentQuota", 1, 20, "โควตาลูกบอล");
   const cardQuota = num("cardQuota", 1, 20, "โควตาการ์ด");
-  for (const v of [crowdMax, huntCount, ornamentQuota, cardQuota]) if (typeof v === "string") return { error: v };
+  const giftQuota = num("giftQuota", 1, 10, "โควตาของขวัญ");
+  const fireworksMinutes = num("fireworksMinutes", 1, 30, "ระยะเวลาพลุ");
+  for (const v of [crowdMax, huntCount, ornamentQuota, cardQuota, giftQuota, fireworksMinutes]) if (typeof v === "string") return { error: v };
+  const fwRaw = a.fireworksAt === undefined ? DEFAULT_ACTIVITIES.fireworksAt : Number(a.fireworksAt);
+  // ยอมรับช่วงปี 2025–2030 กันพิมพ์ผิดจนพลุไม่ขึ้นเลย
+  if (!Number.isFinite(fwRaw) || fwRaw < Date.UTC(2025, 0, 1) || fwRaw > Date.UTC(2030, 11, 31)) return { error: "เวลาพลุไม่ถูกต้อง" };
   return {
     value: {
       crowd: bool("crowd"),
@@ -119,6 +124,12 @@ export function validateActivities(input: unknown): { value: ActivityConfig } | 
       tutorial: bool("tutorial"),
       ornamentQuota: ornamentQuota as number,
       cardQuota: cardQuota as number,
+      santa: bool("santa"),
+      giftQuota: giftQuota as number,
+      rink: bool("rink"),
+      observatory: bool("observatory"),
+      fireworksAt: Math.round(fwRaw),
+      fireworksMinutes: fireworksMinutes as number,
     },
   };
 }

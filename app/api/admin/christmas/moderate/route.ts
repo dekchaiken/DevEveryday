@@ -3,6 +3,7 @@ import { ROOMS } from "@/lib/christmas/rooms";
 import { clearDecor, removeDecor } from "@/lib/christmas/decor";
 import { clearRoomStore, removeEvent, removeOrnament } from "@/lib/christmas/store";
 import { writeLog } from "@/lib/christmas/log";
+import { removeGift } from "@/lib/christmas/gifts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +12,7 @@ type Action =
   | { action: "delete_ornament"; room: string; id: string }
   | { action: "delete_decor"; room: string; slot: number }
   | { action: "delete_event"; room: string; id: string }
+  | { action: "delete_gift"; room: string; id: string }
   | { action: "clear_room"; room: string };
 
 const ROOM_IDS = new Set(ROOMS.map((r) => r.id));
@@ -53,6 +55,10 @@ export async function POST(req: Request) {
       const ok = await removeEvent(room, it.id);
       if (ok) await writeLog({ type: "moderation", room, actor: "admin", text: `ลบเหตุการณ์ ${it.id.slice(0, 8)}` });
       results.push({ ok, note: ok ? "ลบเหตุการณ์แล้ว" : "ไม่พบรายการ" });
+    } else if (it.action === "delete_gift") {
+      const ok = await removeGift(room, String(it.id));
+      if (ok) await writeLog({ type: "moderation", room, actor: "admin", text: `ลบของขวัญใต้ต้น ${String(it.id).slice(0, 8)}` });
+      results.push({ ok, note: ok ? "ลบของขวัญแล้ว" : "ไม่พบรายการ" });
     } else {
       results.push({ ok: false, note: "คำสั่งไม่ถูกต้อง" });
     }

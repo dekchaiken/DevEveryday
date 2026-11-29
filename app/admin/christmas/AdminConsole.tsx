@@ -4,7 +4,16 @@
 // แจ้งเตือนคำสั่งใหม่และการชำระเงินเป็นกล่องข้อความมุมจอ (และส่งต่อผ่าน Webhook ถ้าตั้งค่าไว้)
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import "./admin.css";
-import type { ActivityConfig } from "@/lib/christmas/activities";
+import { XMAS_SHOW_AT, type ActivityConfig } from "@/lib/christmas/activities";
+import type { GiftRecord } from "@/lib/christmas/giftSpec";
+
+// แปลงเวลาสำหรับช่องกรอกวันเวลา ให้เป็นเวลาไทยเสมอ ไม่ขึ้นกับเขตเวลาของเครื่องแอดมิน
+const BKK = 7 * 3600_000;
+const toBkkInput = (ms: number) => new Date(ms + BKK).toISOString().slice(0, 16);
+const fromBkkInput = (v: string) => {
+  const t = Date.parse(`${v}:00Z`);
+  return Number.isFinite(t) ? t - BKK : null;
+};
 
 type Config = {
   enabled: boolean;
@@ -1198,7 +1207,7 @@ function FilterSection({
 
 // ---------- กิจกรรมในลาน: เปิด/ปิดและปรับค่าแต่ละกิจกรรม มีผลกับผู้เล่นภายในราว 30 วินาที ----------
 type ActKey = keyof ActivityConfig;
-const ACT_GROUPS: { title: string; note: string; toggle: ActKey; extra?: { key: ActKey; label: string; kind: "num" | "bool"; min?: number; max?: number; unit?: string; note?: string }[] }[] = [
+const ACT_GROUPS: { title: string; note: string; toggle: ActKey; extra?: { key: ActKey; label: string; kind: "num" | "bool" | "datetime"; min?: number; max?: number; unit?: string; note?: string }[] }[] = [
   {
     title: "ผู้คนเดินเล่นในลาน",
     note: "หุ่นคนเดินชมต้นไม้ อ่านการ์ด นั่งม้านั่ง คุยกัน จำนวนเพิ่มตามคนออนไลน์",
@@ -1221,6 +1230,26 @@ const ACT_GROUPS: { title: string; note: string; toggle: ActKey; extra?: { key: 
     extra: [
       { key: "snowTargets", label: "เป้ากวางเรนเดียร์ลอยรอบลาน (+3 คะแนน)", kind: "bool" },
       { key: "snowThrowBack", label: "คนที่โดนปามีโอกาสปาคืน (หิมะกระเด็นใส่จอ)", kind: "bool" },
+    ],
+  },
+  {
+    title: "บ้านซานต้า · โรงงานห่อของขวัญ",
+    note: "ผู้เล่นห่อของขวัญ (กล่อง กระดาษ ริบบิ้น โบว์ ป้าย) แล้ววางใต้ต้นคริสต์มาสให้ทุกคนในห้องเห็น ข้อความบนป้ายผ่านตัวกรองคำต้องห้าม",
+    toggle: "santa",
+    extra: [{ key: "giftQuota", label: "ของขวัญต่อคนต่อห้อง", kind: "num", min: 1, max: 10, unit: "กล่อง" }],
+  },
+  {
+    title: "ลานสเก็ตน้ำแข็ง",
+    note: "ผู้เล่นเข้าไปไถลเล่นเอง ลากนิ้วหรือใช้ WASD เก็บดาวทองบนลาน หมุนตัวโชว์ได้",
+    toggle: "rink",
+  },
+  {
+    title: "หอดูดาวบนเนิน · พลุพร้อมกันทุกจังหวัด",
+    note: "นับถอยหลังสู่คืนคริสต์มาส 10 วินาทีสุดท้ายขึ้นจอทุกคนพร้อมกัน แล้วพลุขึ้นทุกห้องตามเวลาที่ตั้ง (ใช้นาฬิกาเซิร์ฟเวอร์ ทุกเครื่องตรงกัน)",
+    toggle: "observatory",
+    extra: [
+      { key: "fireworksAt", label: "เวลาเริ่มพลุ (เวลาไทย)", kind: "datetime" },
+      { key: "fireworksMinutes", label: "ยิงพลุนาน", kind: "num", min: 1, max: 30, unit: "นาที" },
     ],
   },
   {
@@ -1272,7 +1301,30 @@ function ActivitiesSection({ dash, reload, toast }: { dash: Dash; reload: () => 
                 {g.extra && (
                   <div className="adm-act-extra" aria-disabled={!on}>
                     {g.extra.map((x) =>
-                      x.kind === "num" ? (
+                      x.kind === "datetime" ? (
+                        <div key={x.key} className="adm-act-num">
+                          <span>{x.label}</span>
+                          <input
+                            type="datetime-local"
+                            className="adm-dt"
+                            disabled={!on}
+                            value={toBkkInput(acts[x.key] as number)}
+                            onChange={(e) => {
+                              const v = fromBkkInput(e.target.value);
+                              if (v) set(x.key, v as never);
+                            }}
+                          />
+                          <span className="adm-dt-row">
+                            <button type="button" className="adm-btn" disabled={!on} onClick={() => set(x.key, XMAS_SHOW_AT as never)}>
+                              เที่ยงคืนวันคริสต์มาส
+                            </button>
+                            <button type="button" className="adm-btn" disabled={!on} onClick={() => set(x.key, (Math.ceil((Date.now() + 70_000) / 60000) * 60000) as never)}>
+                              ทดสอบในอีก 1 นาที
+                            </button>
+                          </span>
+                          <small>ทดสอบแล้วอย่าลืมกด “เที่ยงคืนวันคริสต์มาส” แล้วบันทึกอีกครั้ง พลุทดสอบจะขึ้นจริงกับทุกคนที่ออนไลน์อยู่</small>
+                        </div>
+                      ) : x.kind === "num" ? (
                         <label key={x.key} className="adm-act-num">
                           <span>{x.label}</span>
                           <span className="adm-stepper">
@@ -1339,6 +1391,8 @@ function ActivitiesSection({ dash, reload, toast }: { dash: Dash; reload: () => 
         </div>
       </section>
 
+      <GiftModeration dash={dash} toast={toast} />
+
       <div className={`adm-savebar ${dirty ? "is-dirty" : ""}`}>
         <span>{dirty ? "มีการเปลี่ยนแปลงที่ยังไม่บันทึก" : "บันทึกล่าสุดแล้ว"}</span>
         <button type="button" className="adm-btn" disabled={!dirty || saving} onClick={() => setActs(dash.config.activities)}>
@@ -1349,6 +1403,62 @@ function ActivitiesSection({ dash, reload, toast }: { dash: Dash; reload: () => 
         </button>
       </div>
     </>
+  );
+}
+
+// ของขวัญใต้ต้นล่าสุดของห้องที่เลือก ลบชิ้นที่ไม่เหมาะสมได้
+function GiftModeration({ dash, toast }: { dash: Dash; toast: (t: Toast["tone"], s: string) => void }) {
+  const [room, setRoom] = useState(dash.rooms[0]?.id ?? "bangkok");
+  const [list, setList] = useState<GiftRecord[] | null>(null);
+  const load = useCallback(async () => {
+    setList(null);
+    const d = (await fetch(`/api/christmas/gift?room=${room}`, { cache: "no-store" }).then((r) => r.json())) as { gifts?: GiftRecord[] };
+    setList(d.gifts ?? []);
+  }, [room]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  async function del(g: GiftRecord) {
+    const res = await fetch("/api/admin/christmas/moderate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "delete_gift", room, id: g.id }) });
+    const d = (await res.json()) as { results?: { ok: boolean; note: string }[] };
+    const r = d.results?.[0];
+    toast(r?.ok ? "ok" : "bad", r?.note ?? "ลบไม่สำเร็จ");
+    if (r?.ok) setList((l) => (l ?? []).filter((x) => x.id !== g.id));
+  }
+  return (
+    <section className="adm-card">
+      <header className="adm-card-head">
+        <h2>ของขวัญใต้ต้นล่าสุด</h2>
+        <select value={room} onChange={(e) => setRoom(e.target.value)} aria-label="เลือกห้อง">
+          {dash.rooms.map((r) => (
+            <option key={r.id} value={r.id}>
+              {roomLabel(r.id)}
+            </option>
+          ))}
+        </select>
+      </header>
+      {list === null ? (
+        <p className="adm-muted">กำลังโหลด…</p>
+      ) : list.length === 0 ? (
+        <p className="adm-empty">ยังไม่มีของขวัญในห้องนี้</p>
+      ) : (
+        <ul className="adm-gifts">
+          {list.map((g) => (
+            <li key={g.id}>
+              <div>
+                <b>{g.name}</b>
+                {g.to && <span className="adm-muted"> → {g.to}</span>}
+                <small>{g.msg || "(ไม่มีข้อความ)"}</small>
+              </div>
+              <span className="adm-muted">{ago(g.createdAt)}</span>
+              <button type="button" className="adm-btn danger" onClick={() => del(g)}>
+                ลบ
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

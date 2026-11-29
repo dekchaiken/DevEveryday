@@ -10,5 +10,5 @@ export async function GET(req: Request) {
   const room = getRoom(new URL(req.url).searchParams.get("room"));
   if (!room) return NextResponse.json({ error: "ไม่พบห้องนี้" }, { status: 400 });
   const decor = await listDecor(room.id);
-  return NextResponse.json({ decor }, { headers: { "Cache-Control": "public, s-maxage=3, stale-while-revalidate=6" } });
+  return NextResponse.json({ decor }, { headers: { "Cache-Control": "public, max-age=0, s-maxage=3, stale-while-revalidate=6" } });
 }
