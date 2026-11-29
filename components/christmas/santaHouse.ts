@@ -135,7 +135,8 @@ export function buildSantaHouse(opts: { small: boolean; glowTex: THREE.Texture }
     stone: new THREE.MeshStandardMaterial({ color: 0x8c8f96, roughness: 0.95, flatShading: true }),
     roof: new THREE.MeshPhysicalMaterial({ color: 0x9e1b2f, roughness: 0.45, clearcoat: 0.5 }),
     snow: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }),
-    ice: new THREE.MeshPhysicalMaterial({ color: 0xdff4ff, roughness: 0.05, transmission: 0.2, clearcoat: 1, transparent: true, opacity: 0.85 }),
+    // น้ำแข็งย้อย: ห้ามใช้ transmission เพราะ three.js จะวาดทั้งฉากซ้ำอีกรอบทุกเฟรมที่บ้านอยู่ในจอ (ซูมออกแล้วกระตุก)
+    ice: new THREE.MeshStandardMaterial({ color: 0xdff4ff, roughness: 0.12, metalness: 0.1, emissive: 0x3a5a70, emissiveIntensity: 0.25, transparent: true, opacity: 0.85 }),
     brick: new THREE.MeshStandardMaterial({ map: brick, roughness: 0.9 }),
     door: new THREE.MeshPhysicalMaterial({ color: 0xb3162f, roughness: 0.35, clearcoat: 0.6 }),
     gold: new THREE.MeshStandardMaterial({ color: 0xf2c25a, roughness: 0.25, metalness: 0.9 }),
