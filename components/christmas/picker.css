@@ -1,0 +1,883 @@
+/* ==========================================================================
+   หน้าเลือกจังหวัด · ธีมคริสต์มาสกลางคืน
+   ฉากหลังเป็นท้องฟ้ากลางคืน มีหิมะตก ดาวกะพริบ และสายไฟประดับพาดด้านบน
+   การ์ดเป็นกระจกฝ้าขอบทองบาง ๆ ทุกการเคลื่อนไหวปิดเองเมื่อผู้ใช้ตั้งค่าลดการเคลื่อนไหว
+   ========================================================================== */
+
+.xpick {
+  --paper: #f7f2e6;
+  --paper-3: #fffdf7;
+  --spruce: #0b241c;
+  --spruce-2: #12382c;
+  --berry: #c0354c;
+  --berry-2: #e2566c;
+  --foil: #b8904a;
+  --foil-soft: #e8d19a;
+  --foil-hi: #fff0c4;
+  --ink: #f2ede1;
+  --ink-2: rgba(242, 237, 225, 0.66);
+  --ink-3: rgba(242, 237, 225, 0.44);
+  --glass: rgba(10, 38, 29, 0.55);
+  --glass-2: rgba(12, 46, 35, 0.72);
+  --hair: rgba(232, 209, 154, 0.22);
+  --hair-2: rgba(232, 209, 154, 0.38);
+  --room-accent: var(--foil-soft);
+  --sans: var(--font-mono), var(--font-thai), ui-monospace, monospace;
+
+  position: relative;
+  min-height: 100dvh;
+  isolation: isolate;
+  overflow-x: clip;
+  color: var(--ink);
+  font-family: var(--sans);
+  background:
+    radial-gradient(110% 60% at 50% 100%, rgba(232, 209, 154, 0.16), transparent 68%),
+    radial-gradient(70% 45% at 85% 2%, rgba(192, 53, 76, 0.16), transparent 70%),
+    radial-gradient(60% 40% at 12% 8%, rgba(96, 164, 196, 0.16), transparent 70%),
+    linear-gradient(176deg, #061a16 0%, #0a2a21 42%, #0f3a2c 100%);
+}
+
+/* ---------- ชั้นตกแต่งฉากหลัง ---------- */
+.xpick-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+/* ดาวกะพริบ */
+.xpick-stars {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1.6px 1.6px at 12% 14%, rgba(255, 250, 235, 0.9), transparent 60%),
+    radial-gradient(1.4px 1.4px at 28% 7%, rgba(255, 250, 235, 0.7), transparent 60%),
+    radial-gradient(1.8px 1.8px at 46% 18%, rgba(255, 250, 235, 0.8), transparent 60%),
+    radial-gradient(1.3px 1.3px at 63% 9%, rgba(255, 250, 235, 0.65), transparent 60%),
+    radial-gradient(1.7px 1.7px at 78% 20%, rgba(255, 250, 235, 0.85), transparent 60%),
+    radial-gradient(1.4px 1.4px at 91% 12%, rgba(255, 250, 235, 0.7), transparent 60%),
+    radial-gradient(1.5px 1.5px at 20% 32%, rgba(255, 250, 235, 0.55), transparent 60%),
+    radial-gradient(1.5px 1.5px at 72% 36%, rgba(255, 250, 235, 0.5), transparent 60%);
+  animation: xp-twinkle 5.5s ease-in-out infinite;
+}
+/* หิมะตกสามชั้น ชั้นหน้าเม็ดใหญ่และตกเร็วกว่า */
+.xpick-snow i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -140px;
+  bottom: -140px;
+  display: block;
+  background-repeat: repeat;
+  will-change: transform;
+}
+.xpick-snow i:nth-child(1) {
+  background-image:
+    radial-gradient(2px 2px at 10% 10%, rgba(255, 255, 255, 0.75), transparent 60%),
+    radial-gradient(2px 2px at 35% 45%, rgba(255, 255, 255, 0.6), transparent 60%),
+    radial-gradient(2px 2px at 62% 20%, rgba(255, 255, 255, 0.7), transparent 60%),
+    radial-gradient(2px 2px at 85% 65%, rgba(255, 255, 255, 0.55), transparent 60%),
+    radial-gradient(2px 2px at 20% 80%, rgba(255, 255, 255, 0.65), transparent 60%);
+  background-size: 320px 320px;
+  animation: xp-fall 20s linear infinite;
+}
+.xpick-snow i:nth-child(2) {
+  background-image:
+    radial-gradient(3px 3px at 22% 30%, rgba(255, 255, 255, 0.6), transparent 60%),
+    radial-gradient(3px 3px at 70% 12%, rgba(255, 255, 255, 0.5), transparent 60%),
+    radial-gradient(3px 3px at 48% 72%, rgba(255, 255, 255, 0.55), transparent 60%);
+  background-size: 460px 460px;
+  animation: xp-fall 32s linear infinite;
+}
+.xpick-snow i:nth-child(3) {
+  background-image:
+    radial-gradient(4.5px 4.5px at 55% 25%, rgba(255, 255, 255, 0.45), transparent 60%),
+    radial-gradient(4px 4px at 15% 68%, rgba(255, 255, 255, 0.4), transparent 60%);
+  background-size: 640px 640px;
+  animation: xp-fall 46s linear infinite;
+}
+/* แสงเหนือจาง ๆ ไหวช้า ๆ ที่ขอบบน */
+.xpick-aurora {
+  position: absolute;
+  inset: -20% -10% auto -10%;
+  height: 60vh;
+  background:
+    radial-gradient(45% 60% at 30% 40%, rgba(110, 220, 180, 0.12), transparent 70%),
+    radial-gradient(40% 55% at 70% 30%, rgba(140, 170, 255, 0.1), transparent 70%);
+  filter: blur(14px);
+  animation: xp-drift 26s ease-in-out infinite alternate;
+}
+
+/* ---------- สายไฟประดับด้านบน ---------- */
+.xpick-garland {
+  position: absolute;
+  top: 0;
+  left: -2%;
+  width: 104%;
+  height: 72px;
+  z-index: 1;
+  pointer-events: none;
+}
+.xpick-garland svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.xpick-garland .wire {
+  fill: none;
+  stroke: rgba(232, 209, 154, 0.3);
+  stroke-width: 2;
+}
+.xpick-garland .bulb {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  margin-top: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.9), currentColor 62%);
+  box-shadow: 0 0 10px 1px currentColor;
+  animation: xp-blink 3.4s ease-in-out infinite;
+}
+/* ขั้วหลอดเล็ก ๆ ที่ต่อขึ้นไปหาสายไฟ */
+.xpick-garland .bulb::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 1.5px;
+  height: 7px;
+  translate: -50% 0;
+  background: rgba(232, 209, 154, 0.4);
+}
+
+/* ---------- โครงหน้า ---------- */
+.xpick-inner {
+  position: relative;
+  z-index: 2;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding-block: clamp(56px, 9vw, 96px) clamp(48px, 8vw, 88px);
+  padding-left: max(18px, env(safe-area-inset-left, 0px));
+  padding-right: max(18px, env(safe-area-inset-right, 0px));
+}
+
+/* ---------- ส่วนหัว ---------- */
+.xp-hero {
+  text-align: center;
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  animation: xp-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.xp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px 7px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--hair-2);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--foil-soft);
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  box-shadow: 0 10px 26px -18px rgba(0, 0, 0, 0.9);
+}
+.xp-chip svg {
+  width: 17px;
+  height: 17px;
+  animation: xp-spin 9s linear infinite;
+}
+.xp-hero h1 {
+  margin: 0;
+  max-width: 18ch;
+  font-size: clamp(30px, 6.4vw, 56px);
+  line-height: 1.12;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  background: linear-gradient(176deg, #fffdf6 12%, var(--foil-soft) 58%, var(--foil) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.45));
+}
+.xp-lead {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: clamp(13.5px, 2.6vw, 15.5px);
+  line-height: 1.75;
+  text-wrap: pretty;
+}
+/* ลูกบอลแขวนใต้หัวข้อ แกว่งเบา ๆ */
+.xp-baubles {
+  display: flex;
+  gap: clamp(14px, 4vw, 30px);
+  margin-top: 2px;
+}
+.xp-baubles span {
+  display: block;
+  width: 2px;
+  height: clamp(28px, 6vw, 42px);
+  background: linear-gradient(180deg, transparent, var(--hair-2));
+  position: relative;
+  transform-origin: top center;
+  animation: xp-swing 4.2s ease-in-out infinite;
+}
+.xp-baubles span::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  width: 16px;
+  height: 16px;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.85), var(--c) 58%, rgba(0, 0, 0, 0.35));
+  box-shadow: 0 0 16px -2px var(--c);
+}
+.xp-baubles span:nth-child(1) { --c: #e2566c; animation-delay: -0.2s; }
+.xp-baubles span:nth-child(2) { --c: #e8d19a; animation-delay: -1.1s; height: clamp(38px, 7.5vw, 56px); }
+.xp-baubles span:nth-child(3) { --c: #6ec8a8; animation-delay: -2s; }
+.xp-baubles span:nth-child(4) { --c: #7fb3e8; animation-delay: -0.7s; height: clamp(34px, 7vw, 50px); }
+.xp-baubles span:nth-child(5) { --c: #e2566c; animation-delay: -1.6s; }
+
+/* ---------- แผ่นกระจกใช้ซ้ำ ---------- */
+.xp-panel {
+  border-radius: 26px;
+  border: 1px solid var(--hair);
+  background: linear-gradient(180deg, var(--glass-2), var(--glass));
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow:
+    0 40px 90px -46px rgba(0, 0, 0, 0.9),
+    0 1px 0 rgba(255, 255, 255, 0.06) inset;
+}
+
+/* ---------- กระดานแข่ง ---------- */
+.xp-race {
+  margin-top: clamp(32px, 6vw, 56px);
+  padding: clamp(18px, 3.4vw, 30px);
+  position: relative;
+  overflow: hidden;
+  animation: xp-rise 0.7s 0.08s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.xp-race::before {
+  content: "";
+  position: absolute;
+  inset: -40% -30% auto auto;
+  width: 340px;
+  height: 340px;
+  background: radial-gradient(circle, rgba(232, 209, 154, 0.18), transparent 68%);
+  pointer-events: none;
+}
+.xp-race-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: flex-end;
+  justify-content: space-between;
+  position: relative;
+}
+.xp-kicker {
+  display: block;
+  color: var(--foil);
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.xp-race-head h2 {
+  margin: 0 0 6px;
+  font-size: clamp(19px, 3.4vw, 27px);
+  line-height: 1.25;
+  color: var(--paper-3);
+  font-weight: 700;
+}
+.xp-race-head p {
+  margin: 0;
+  max-width: 48ch;
+  color: var(--ink-3);
+  font-size: 12.8px;
+  line-height: 1.7;
+}
+.xp-stats {
+  display: flex;
+  gap: 10px;
+}
+.xp-stats span {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  min-width: 104px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--hair);
+  background: rgba(6, 26, 20, 0.5);
+}
+.xp-stats b {
+  font-size: clamp(18px, 3.4vw, 24px);
+  color: var(--foil-soft);
+  font-variant-numeric: tabular-nums;
+}
+.xp-stats small {
+  font-size: 10.5px;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.xp-race-body {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+}
+@media (max-width: 760px) {
+  .xp-race-body { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* แท่นแชมป์ */
+.xp-podium {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.xp-champ {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: center;
+  padding: 13px 15px;
+  border-radius: 18px;
+  text-decoration: none;
+  border: 1px solid var(--hair-2);
+  background: linear-gradient(135deg, rgba(232, 209, 154, 0.18), rgba(10, 38, 29, 0.4));
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.xp-champ:hover { transform: translateY(-2px); box-shadow: 0 18px 34px -22px rgba(0, 0, 0, 0.9); }
+.xp-medal {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: 15px;
+  color: #26190a;
+  background: linear-gradient(180deg, #fff0c4, #c99a3f);
+  box-shadow: 0 0 18px -4px rgba(232, 209, 154, 0.8);
+}
+.xp-champ.is-2 .xp-medal { background: linear-gradient(180deg, #f3f6f8, #a8b4bd); }
+.xp-champ.is-3 .xp-medal { background: linear-gradient(180deg, #f0cdae, #b2764a); }
+.xp-champ b { color: var(--paper-3); font-size: 15px; }
+.xp-champ small { color: var(--ink-3); font-size: 11px; }
+
+.xp-champ-empty {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  text-align: center;
+  padding: clamp(22px, 4vw, 34px) 18px;
+  border-radius: 20px;
+  border: 1px dashed var(--hair-2);
+  background: rgba(6, 26, 20, 0.42);
+}
+.xp-trophy {
+  color: var(--foil-soft);
+  animation: xp-float 3.6s ease-in-out infinite;
+  filter: drop-shadow(0 0 18px rgba(232, 209, 154, 0.45));
+}
+.xp-champ-empty b { color: var(--paper-3); font-size: 15.5px; }
+.xp-champ-empty small { color: var(--ink-3); font-size: 11.8px; line-height: 1.7; max-width: 30ch; }
+
+/* 5 อันดับ */
+.xp-top {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.xp-top a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 11px 14px;
+  border-radius: 16px;
+  text-decoration: none;
+  border: 1px solid transparent;
+  background: rgba(6, 26, 20, 0.42);
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+.xp-top a:hover {
+  background: rgba(14, 54, 42, 0.6);
+  border-color: var(--hair);
+  transform: translateX(3px);
+}
+.xp-rank {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--foil-soft);
+  background: rgba(232, 209, 154, 0.12);
+  border: 1px solid var(--hair);
+}
+.xp-top-main { display: grid; gap: 6px; min-width: 0; }
+.xp-top-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.xp-top-name b { color: var(--paper-3); font-size: 14.5px; }
+.xp-top-name small { color: var(--ink-3); font-size: 11px; }
+.xp-top-num { text-align: right; }
+.xp-top-num b { color: var(--foil-soft); font-size: 15px; font-variant-numeric: tabular-nums; }
+.xp-top-num small { color: var(--ink-3); font-size: 10.5px; }
+
+/* แถบความคืบหน้า */
+.xp-bar {
+  display: block;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+  position: relative;
+}
+.xp-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--room-accent, var(--foil-soft)), var(--foil-hi));
+  box-shadow: 0 0 12px -2px var(--room-accent, var(--foil-soft));
+  transition: width 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+  overflow: hidden;
+}
+.xp-bar i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.55) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: xp-shimmer 2.8s ease-in-out infinite;
+}
+.xp-bar.is-thin { height: 5px; }
+
+/* ---------- หัวข้อของแต่ละส่วน ---------- */
+.xp-h {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: clamp(36px, 6vw, 60px) 0 16px;
+  color: var(--paper-3);
+  font-size: clamp(17px, 3vw, 22px);
+  font-weight: 700;
+}
+.xp-h::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--hair-2), transparent);
+}
+.xp-h em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+/* ---------- การ์ดจังหวัดยอดนิยม ---------- */
+.xp-pop {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 248px), 1fr));
+}
+.xp-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  overflow: hidden;
+  text-decoration: none;
+  border: 1px solid var(--hair);
+  background: linear-gradient(180deg, var(--glass-2), rgba(8, 30, 23, 0.82));
+  box-shadow: 0 26px 54px -34px rgba(0, 0, 0, 0.95);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.26s ease, border-color 0.26s ease;
+  animation: xp-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.xp-card:hover,
+.xp-card:focus-visible {
+  transform: translateY(-6px);
+  border-color: var(--hair-2);
+  box-shadow: 0 40px 72px -36px rgba(0, 0, 0, 1), 0 0 0 1px rgba(232, 209, 154, 0.18);
+}
+.xp-card.is-full { opacity: 0.55; pointer-events: none; }
+
+.xp-art {
+  position: relative;
+  height: 126px;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--sky-top, #0b2a21), var(--sky-bottom, #1f4d3c));
+}
+.xp-art .xmas-skyline {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 72%;
+  color: rgba(4, 16, 12, 0.82);
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.xp-card:hover .xp-art .xmas-skyline { transform: scale(1.06); }
+.xp-moon {
+  position: absolute;
+  top: 16px;
+  right: 22px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 32%, #fffaf0, #ead9ae);
+  box-shadow: 0 0 30px 6px rgba(255, 244, 214, 0.35);
+}
+/* ขอบหิมะด้านล่างของภาพ */
+.xp-snowcap {
+  position: absolute;
+  left: -2%;
+  right: -2%;
+  bottom: -1px;
+  height: 22px;
+  background: var(--paper);
+  opacity: 0.92;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  filter: blur(0.2px);
+}
+.xp-ribbon {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #26190a;
+  background: linear-gradient(180deg, #fff0c4, #d2a44c);
+  box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.9);
+}
+
+.xp-body {
+  display: grid;
+  gap: 9px;
+  padding: 16px 16px 15px;
+}
+.xp-name {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.xp-name b { color: var(--paper-3); font-size: 17px; }
+.xp-name span { color: var(--ink-3); font-size: 11px; white-space: nowrap; }
+.xp-blurb {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12.2px;
+  line-height: 1.7;
+  min-height: 2.9em;
+}
+.xp-meter { display: grid; gap: 6px; }
+.xp-meter-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+.xp-meter-top b { color: var(--foil-soft); font-variant-numeric: tabular-nums; }
+.xp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.xp-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  vertical-align: 1px;
+}
+.xp-dot.is-live {
+  background: #58d996;
+  box-shadow: 0 0 0 0 rgba(88, 217, 150, 0.6);
+  animation: xp-ping 2.2s ease-out infinite;
+}
+.xp-enter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--foil-soft);
+  font-weight: 700;
+}
+.xp-enter svg { width: 14px; height: 14px; transition: transform 0.22s ease; }
+.xp-card:hover .xp-enter svg { transform: translateX(4px); }
+.xp-tag { font-style: normal; font-weight: 700; }
+.xp-tag.is-hot { color: #7fe3b0; }
+.xp-tag.is-full { color: var(--berry-2); }
+
+/* ---------- แถบเครื่องมือค้นหา ---------- */
+.xp-tools {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px;
+  border-radius: 20px;
+  border: 1px solid var(--hair);
+  background: rgba(7, 28, 22, 0.86);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.xp-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.xp-search svg {
+  position: absolute;
+  left: 13px;
+  width: 16px;
+  height: 16px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.xp-search input {
+  width: 100%;
+  padding: 11px 14px 11px 38px;
+  border-radius: 13px;
+  border: 1px solid var(--hair);
+  background: rgba(4, 18, 14, 0.7);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.xp-search input::placeholder { color: var(--ink-3); }
+.xp-search input:focus {
+  border-color: var(--hair-2);
+  box-shadow: 0 0 0 3px rgba(232, 209, 154, 0.14);
+}
+.xp-chips {
+  position: relative;
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+  /* จางที่ขอบขวา บอกว่ายังเลื่อนดูต่อได้ */
+  mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent);
+}
+.xp-chips::-webkit-scrollbar { display: none; }
+.xp-chips button {
+  flex: none;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--hair);
+  background: rgba(4, 18, 14, 0.6);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.xp-chips button:hover { color: var(--ink); border-color: var(--hair-2); }
+.xp-chips button.is-on {
+  color: #26190a;
+  font-weight: 700;
+  border-color: transparent;
+  background: linear-gradient(180deg, #fff0c4, #d7ab57);
+}
+.xp-tools-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.xp-sortlabel { color: var(--ink-3); font-size: 11px; letter-spacing: 0.06em; }
+
+/* ---------- รายการทุกจังหวัด ---------- */
+.xp-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 268px), 1fr));
+}
+.xp-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px 10px 10px;
+  border-radius: 16px;
+  text-decoration: none;
+  border: 1px solid var(--hair);
+  background: rgba(8, 32, 25, 0.6);
+  overflow: hidden;
+  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.xp-row:hover,
+.xp-row:focus-visible {
+  transform: translateY(-3px);
+  border-color: var(--hair-2);
+  background: rgba(14, 50, 39, 0.75);
+}
+.xp-row.is-full { opacity: 0.5; pointer-events: none; }
+.xp-row-art {
+  position: relative;
+  height: 44px;
+  border-radius: 11px;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--sky-top, #0b2a21), var(--sky-bottom, #1f4d3c));
+}
+.xp-row-art .xmas-skyline {
+  display: block;
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 76%;
+  color: rgba(4, 16, 12, 0.85);
+}
+.xp-row-main { display: grid; gap: 5px; min-width: 0; }
+.xp-row-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.xp-row-name b {
+  color: var(--paper-3);
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.xp-hash {
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.xp-crown {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  color: #26190a;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff0c4, #d7ab57);
+}
+.xp-row-sub { color: var(--ink-3); font-size: 10.8px; }
+.xp-row-side { text-align: right; display: grid; gap: 2px; }
+.xp-row-side b { color: var(--foil-soft); font-size: 14px; font-variant-numeric: tabular-nums; }
+.xp-row-side span { font-size: 10.5px; color: var(--ink-3); }
+.xp-row-side span.is-live { color: #7fe3b0; }
+
+.xp-note {
+  margin: 14px 0 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--hair);
+  background: rgba(192, 53, 76, 0.14);
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.xp-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 36px 16px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* ---------- การเคลื่อนไหว ---------- */
+@keyframes xp-fall {
+  from { transform: translate3d(0, -160px, 0); }
+  to { transform: translate3d(-40px, 160px, 0); }
+}
+@keyframes xp-twinkle {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+@keyframes xp-drift {
+  from { transform: translateX(-4%) translateY(0); }
+  to { transform: translateX(5%) translateY(10px); }
+}
+@keyframes xp-blink {
+  0%, 100% { opacity: 1; filter: drop-shadow(0 0 6px currentColor); }
+  50% { opacity: 0.35; filter: none; }
+}
+@keyframes xp-swing {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(7deg); }
+}
+@keyframes xp-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes xp-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+@keyframes xp-shimmer {
+  0% { transform: translateX(-100%); }
+  60%, 100% { transform: translateX(220%); }
+}
+@keyframes xp-ping {
+  0% { box-shadow: 0 0 0 0 rgba(88, 217, 150, 0.55); }
+  70%, 100% { box-shadow: 0 0 0 7px rgba(88, 217, 150, 0); }
+}
+@keyframes xp-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xpick *,
+  .xpick *::before,
+  .xpick *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- จอเล็ก ---------- */
+@media (max-width: 520px) {
+  .xpick-garland { height: 54px; }
+  .xp-stats { width: 100%; }
+  .xp-stats span { flex: 1; min-width: 0; }
+  .xp-art { height: 112px; }
+  .xp-row { grid-template-columns: 46px minmax(0, 1fr) auto; }
+  .xp-row-art { height: 38px; }
+}
