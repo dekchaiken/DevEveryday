@@ -3,6 +3,9 @@ import { cmd, storeConfigured } from "@/lib/redis";
 
 export type PayMode = "manual" | "gateway" | "paynoi";
 
+import { DEFAULT_ACTIVITIES, type ActivityConfig } from "./activities";
+export { DEFAULT_ACTIVITIES, type ActivityConfig };
+
 export type ChristmasConfig = {
   enabled: boolean; // เปิดรับการสนับสนุนหรือไม่
   payMode: PayMode; // manual = PromptPay QR แอดมินยืนยันเอง, gateway = Omise อัตโนมัติ
@@ -13,6 +16,7 @@ export type ChristmasConfig = {
   messagePrice: number; // ราคาข้อความอวยพรขึ้นจอ (บาท)
   blockedWords: string[]; // คำต้องห้ามเพิ่มเติมที่แอดมินกำหนด
   celebrateMessage: string; // ข้อความจากแอดมินที่ขึ้นตอนต้นคริสต์มาสแขวนครบ 999 คำอวยพร
+  activities: ActivityConfig;
 };
 
 export const DEFAULT_CONFIG: ChristmasConfig = {
@@ -25,6 +29,7 @@ export const DEFAULT_CONFIG: ChristmasConfig = {
   messagePrice: 19,
   blockedWords: [],
   celebrateMessage: "ขอบคุณทุกคำอวยพรที่ช่วยกันแขวนจนต้นคริสต์มาสของเราเต็มต้น ขอให้ทุกคนมีความสุข สุขภาพแข็งแรง และสมหวังในทุกสิ่งตลอดปีใหม่นี้",
+  activities: DEFAULT_ACTIVITIES,
 };
 
 let memConfig: ChristmasConfig | null = null;
@@ -34,7 +39,8 @@ export async function getConfig(): Promise<ChristmasConfig> {
   const raw = await cmd<string | null>("GET", "xmas:config");
   if (!raw) return DEFAULT_CONFIG;
   try {
-    return { ...DEFAULT_CONFIG, ...(JSON.parse(raw) as Partial<ChristmasConfig>) };
+    const saved = JSON.parse(raw) as Partial<ChristmasConfig>;
+    return { ...DEFAULT_CONFIG, ...saved, activities: { ...DEFAULT_ACTIVITIES, ...(saved.activities ?? {}) } };
   } catch {
     return DEFAULT_CONFIG;
   }
@@ -69,8 +75,11 @@ export function validateConfig(input: Record<string, unknown>): { value: Christm
     : [];
   const celebrateMessage =
     typeof input.celebrateMessage === "string" && input.celebrateMessage.trim() ? input.celebrateMessage.trim().slice(0, 400) : DEFAULT_CONFIG.celebrateMessage;
+  const activities = validateActivities(input.activities);
+  if ("error" in activities) return activities;
   return {
     value: {
+      activities: activities.value,
       enabled: input.enabled !== false,
       payMode,
       presetPrices: presets,
@@ -80,6 +89,36 @@ export function validateConfig(input: Record<string, unknown>): { value: Christm
       messagePrice,
       blockedWords,
       celebrateMessage,
+    },
+  };
+}
+
+// กิจกรรม: ค่าที่ไม่ได้ส่งมาใช้ค่าเริ่มต้น ตัวเลขต้องอยู่ในช่วง
+export function validateActivities(input: unknown): { value: ActivityConfig } | { error: string } {
+  const a = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const bool = (k: keyof ActivityConfig) => (typeof a[k] === "boolean" ? (a[k] as boolean) : (DEFAULT_ACTIVITIES[k] as boolean));
+  const num = (k: keyof ActivityConfig, min: number, max: number, label: string): number | string => {
+    const v = a[k] === undefined ? (DEFAULT_ACTIVITIES[k] as number) : Number(a[k]);
+    return Number.isInteger(v) && v >= min && v <= max ? v : `${label}ต้องเป็นจำนวนเต็ม ${min}–${max}`;
+  };
+  const crowdMax = num("crowdMax", 4, 60, "จำนวนคนในลาน");
+  const huntCount = num("huntCount", 1, 10, "จำนวนกล่องของขวัญ");
+  const ornamentQuota = num("ornamentQuota", 1, 20, "โควตาลูกบอล");
+  const cardQuota = num("cardQuota", 1, 20, "โควตาการ์ด");
+  for (const v of [crowdMax, huntCount, ornamentQuota, cardQuota]) if (typeof v === "string") return { error: v };
+  return {
+    value: {
+      crowd: bool("crowd"),
+      crowdMax: crowdMax as number,
+      greet: bool("greet"),
+      giftHunt: bool("giftHunt"),
+      huntCount: huntCount as number,
+      snowball: bool("snowball"),
+      snowTargets: bool("snowTargets"),
+      snowThrowBack: bool("snowThrowBack"),
+      tutorial: bool("tutorial"),
+      ornamentQuota: ornamentQuota as number,
+      cardQuota: cardQuota as number,
     },
   };
 }

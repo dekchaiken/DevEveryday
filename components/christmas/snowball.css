@@ -1,0 +1,784 @@
+/* ---------- เกมปาก้อนหิมะ ---------- */
+.xsb-chip {
+  order: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(190, 220, 255, 0.55);
+  background: rgba(14, 26, 40, 0.62);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #eef5ff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: border-color 0.2s ease, transform 0.15s ease;
+}
+.xsb-chip:hover {
+  border-color: rgba(220, 236, 255, 0.95);
+}
+.xsb-chip:active {
+  transform: scale(0.97);
+}
+.xsb-chip b {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: #13233a;
+  background: #cfe4ff;
+}
+.xsb-chip-ball,
+.xsb-hud-ball {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 30%, #e4eefb 55%, #a9c0dc 100%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  animation: xsb-wobble 2.4s ease-in-out infinite;
+}
+@keyframes xsb-wobble {
+  0%, 100% { transform: rotate(0) translateY(0); }
+  50% { transform: rotate(18deg) translateY(-1.5px); }
+}
+
+/* ป้ายคะแนน (ตำแหน่งเดียวกับคอลัมน์ภารกิจ) */
+.is-snowplay .xmas-actions {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 24px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.xsb-hud {
+  position: absolute;
+  top: 144px;
+  left: 24px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 18px;
+  background: rgba(12, 22, 34, 0.7);
+  border: 1px solid rgba(200, 225, 255, 0.28);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #eef5ff;
+  box-shadow: 0 14px 30px -16px rgba(0, 0, 0, 0.7);
+  animation: xsb-in 0.35s cubic-bezier(0.3, 1.3, 0.6, 1) both;
+}
+@keyframes xsb-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.96); }
+}
+.xsb-hud-ball {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+.xsb-score,
+.xsb-best {
+  display: grid;
+  line-height: 1.1;
+}
+.xsb-score span,
+.xsb-best span {
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: rgba(220, 234, 255, 0.7);
+}
+.xsb-score b {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  animation: xsb-bump 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.xsb-best {
+  padding-left: 10px;
+  border-left: 1px solid rgba(200, 225, 255, 0.2);
+}
+.xsb-best b {
+  font-size: 15px;
+  color: #ffd98a;
+  font-variant-numeric: tabular-nums;
+}
+@keyframes xsb-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.35); color: #ffd25e; }
+  100% { transform: scale(1); }
+}
+.xsb-streak {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: #2a1d10;
+  background: linear-gradient(180deg, #ffe29a, #f5b942);
+  animation: xsb-bump 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.xsb-help,
+.xsb-exit {
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(200, 225, 255, 0.3);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.xsb-help {
+  width: 34px;
+  font-size: 15px;
+}
+.xsb-exit {
+  padding: 0 14px;
+  font-size: 13px;
+  background: #f6f1e6;
+  color: #1d2b22;
+  border-color: transparent;
+}
+.xsb-help:focus-visible,
+.xsb-exit:focus-visible,
+.xsb-chip:focus-visible {
+  outline: 2px solid #ffd98a;
+  outline-offset: 2px;
+}
+.xsb-coach {
+  position: absolute;
+  left: 50%;
+  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 10px 16px 10px 12px;
+  border-radius: 999px;
+  background: rgba(255, 252, 244, 0.94);
+  color: #1d2b22;
+  font-size: 13.5px;
+  font-weight: 600;
+  transform: translateX(-50%);
+  pointer-events: none;
+  box-shadow: 0 12px 28px -14px rgba(0, 0, 0, 0.6);
+  animation: xsb-coach 2.4s ease-in-out infinite;
+}
+.xsb-coach i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2.5px solid #e0a72c;
+  border-right-color: transparent;
+  animation: xsb-spin 1.7s linear infinite;
+}
+@keyframes xsb-coach {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(-4px); }
+}
+@keyframes xsb-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ชั้นในฉาก: วงแหวนพลังตามนิ้ว และตัวเลขคะแนนลอย */
+.xsb-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+.xsb-meter {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 92px;
+  height: 92px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  will-change: transform;
+}
+.xsb-meter.is-on {
+  opacity: 1;
+}
+.xsb-meter svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.45));
+}
+.xsb-trk,
+.xsb-zone,
+.xsb-fill,
+.xsbt-fill {
+  fill: none;
+  stroke-width: 7;
+}
+.xsb-trk {
+  stroke: rgba(12, 22, 34, 0.55);
+}
+.xsb-zone {
+  stroke: rgba(255, 210, 94, 0.55);
+  stroke-width: 9;
+}
+.xsb-fill {
+  stroke: #eaf2ff;
+  stroke-linecap: round;
+}
+.xsb-meter.is-perfect .xsb-fill {
+  stroke: #ffd25e;
+}
+.xsb-meter.is-perfect .xsb-zone {
+  stroke: #ffd25e;
+}
+.xsb-meter .xsb-ball {
+  position: absolute;
+  inset: 31px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 30%, #e4eefb 55%, #a9c0dc 100%);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.xsb-meter b {
+  position: absolute;
+  left: 50%;
+  top: -14px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #ffd25e;
+  color: #2a1d10;
+  font-size: 12px;
+  white-space: nowrap;
+  transform: translate(-50%, 4px) scale(0.8);
+  opacity: 0;
+  transition: opacity 0.1s ease, transform 0.15s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.xsb-meter.is-perfect b {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+.xsb-pop {
+  position: absolute;
+  font-size: 22px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(20, 40, 70, 0.55), 0 0 12px rgba(160, 200, 255, 0.6);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  animation: xsb-pop 1.25s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.xsb-pop.is-target {
+  color: #ffe9b0;
+  font-size: 26px;
+}
+.xsb-pop.is-gold {
+  color: #ffd25e;
+  font-size: 28px;
+  text-shadow: 0 2px 0 rgba(90, 50, 0, 0.6), 0 0 16px rgba(255, 200, 80, 0.8);
+}
+.xsb-pop.is-word {
+  font-size: 15px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 210, 94, 0.95);
+  color: #2a1d10;
+  text-shadow: none;
+}
+@keyframes xsb-pop {
+  0% { opacity: 0; transform: translate(-50%, -30%) scale(0.4); }
+  18% { opacity: 1; transform: translate(-50%, -60%) scale(1.15); }
+  35% { transform: translate(-50%, -70%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -190%) scale(0.95); }
+}
+
+/* หิมะกระเด็นใส่จอ */
+.xsb-splat {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 40;
+  width: min(62vw, 380px);
+  pointer-events: none;
+  transform: translate(calc(-50% + var(--sx, 0px)), calc(-50% + var(--sy, 0px)));
+}
+.xsb-splat svg {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 6px 14px rgba(30, 50, 80, 0.35));
+  animation: xsb-splat 2.6s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  transform-origin: 50% 45%;
+}
+.xsb-splat .xsb-drip {
+  animation: xsb-drip 2.6s ease-in both;
+}
+.xsb-splat .xsb-drip.is-2 {
+  animation-delay: 0.25s;
+}
+.xsb-splat b {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(20, 36, 58, 0.82);
+  color: #fff;
+  font-size: 14px;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  animation: xsb-splat-text 2.6s ease both;
+}
+@keyframes xsb-splat {
+  0% { opacity: 0; transform: scale(0.2) rotate(-12deg); }
+  8% { opacity: 1; transform: scale(1.12) rotate(3deg); }
+  16% { transform: scale(0.96, 1.04) rotate(0); }
+  24% { transform: scale(1); }
+  70% { opacity: 1; transform: translateY(14px) scale(1, 1.02); }
+  100% { opacity: 0; transform: translateY(46px) scale(0.98, 1.06); }
+}
+@keyframes xsb-drip {
+  0%, 20% { transform: scaleY(0.4); transform-origin: top; }
+  100% { transform: scaleY(1.6); transform-origin: top; }
+}
+@keyframes xsb-splat-text {
+  0%, 10% { opacity: 0; }
+  20%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ---------- สอนวิธีเล่น ---------- */
+.xsbt {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(6, 12, 20, 0.6);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  animation: xsbt-fade 0.25s ease both;
+}
+@keyframes xsbt-fade {
+  from { opacity: 0; }
+}
+.xsbt-card {
+  position: relative;
+  width: min(400px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 18px 18px 16px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #fffdf8, #f2ead8);
+  color: #1d2b22;
+  box-shadow: 0 30px 60px -24px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(184, 144, 74, 0.35);
+  animation: xsbt-card 0.4s cubic-bezier(0.3, 1.3, 0.6, 1) both;
+}
+@keyframes xsbt-card {
+  from { opacity: 0; transform: translateY(16px) scale(0.96); }
+}
+.xsbt-x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  color: #1d2b22;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.xsbt-stage {
+  position: relative;
+  height: 170px;
+  margin-bottom: 14px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 120%, #e9f1fb 0 38%, transparent 39%), linear-gradient(180deg, #1c3550, #2c5274 70%, #3d6a8f);
+  animation: xsbt-fade 0.3s ease both;
+}
+.xsbt-kicker {
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+  color: #a2741f;
+}
+.xsbt-card h2 {
+  margin: 4px 0 6px;
+  font-size: 20px;
+  text-wrap: balance;
+}
+.xsbt-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #45503f;
+}
+.xsbt-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.xsbt-dots {
+  display: flex;
+  gap: 6px;
+  margin-right: auto;
+}
+.xsbt-dots button {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(29, 43, 34, 0.22);
+  cursor: pointer;
+  transition: width 0.25s ease, background 0.25s ease;
+}
+.xsbt-dots button.is-on {
+  width: 22px;
+  background: #c8323f;
+}
+.xsbt-back,
+.xsbt-next {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+.xsbt-back {
+  border: 1px solid rgba(29, 43, 34, 0.2);
+  background: transparent;
+  color: #1d2b22;
+}
+.xsbt-next {
+  border: 0;
+  background: #c8323f;
+  color: #fff;
+  box-shadow: 0 8px 18px -10px rgba(200, 50, 63, 0.9);
+}
+.xsbt-x:focus-visible,
+.xsbt-back:focus-visible,
+.xsbt-next:focus-visible,
+.xsbt-dots button:focus-visible {
+  outline: 2px solid #c8323f;
+  outline-offset: 2px;
+}
+
+/* ภาพประกอบ: เป้ากวาง (ใช้ร่วมกันทุกขั้น) */
+.xsbt-art {
+  position: absolute;
+  inset: 0;
+}
+.xsbt-deer {
+  position: absolute;
+  right: 18%;
+  top: 22%;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 58%, #e0283a 0 8%, transparent 9%),
+    radial-gradient(circle at 38% 42%, #1d1410 0 5%, #fff 6% 10%, transparent 11%),
+    radial-gradient(circle at 62% 42%, #1d1410 0 5%, #fff 6% 10%, transparent 11%),
+    radial-gradient(circle, #a06b46 0 44%, #8a5a3b 45% 62%, #c8323f 63% 70%, #f6efe2 71% 78%, #c8323f 79% 92%, #f6efe2 93%);
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.35);
+  animation: xsbt-sway 2.6s ease-in-out infinite;
+}
+.xsbt-deer::before,
+.xsbt-deer::after {
+  content: "";
+  position: absolute;
+  top: -20px;
+  width: 22px;
+  height: 26px;
+  border: 4px solid #6b4a2f;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+}
+.xsbt-deer::before {
+  left: -2px;
+  border-right: 0;
+  transform: rotate(-24deg);
+}
+.xsbt-deer::after {
+  right: -2px;
+  border-left: 0;
+  transform: rotate(24deg);
+}
+@keyframes xsbt-sway {
+  0%, 100% { transform: translateX(-10px) rotate(-4deg); }
+  50% { transform: translateX(10px) rotate(4deg); }
+}
+
+/* ขั้นที่ 1: นิ้ว/เมาส์กดค้างที่เป้า เส้นโค้งค่อย ๆ ขึ้น */
+.is-aim .xsbt-deer {
+  animation: none;
+}
+.xsbt-arc {
+  position: absolute;
+  left: 4%;
+  top: 14%;
+  width: 76%;
+  height: 70%;
+}
+.xsbt-arc path {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 12;
+  opacity: 0;
+  animation: xsbt-arc 2.6s ease-in-out infinite;
+}
+@keyframes xsbt-arc {
+  0%, 22% { opacity: 0; }
+  40%, 80% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+.xsbt-press {
+  position: absolute;
+  right: calc(18% + 11px);
+  top: calc(22% + 11px);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 3px solid #ffd25e;
+  opacity: 0;
+  animation: xsbt-press 2.6s ease-out infinite;
+}
+@keyframes xsbt-press {
+  0%, 18% { opacity: 0; transform: scale(0.4); }
+  26% { opacity: 1; transform: scale(1); }
+  80% { opacity: 1; transform: scale(1.25); }
+  100% { opacity: 0; transform: scale(1.6); }
+}
+.xsbt-hand {
+  position: absolute;
+  right: calc(18% - 16px);
+  top: calc(22% + 30px);
+  width: 46px;
+  height: 56px;
+  background-repeat: no-repeat;
+  background-size: contain;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35));
+  animation: xsbt-hand 2.6s ease-in-out infinite;
+}
+.xsbt-hand.is-finger {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 56'%3E%3Cpath d='M16 4a5 5 0 0 1 10 0v20l4-1a5 5 0 0 1 6 3l1 1a5 5 0 0 1 6 4v10c0 8-6 15-15 15h-3c-6 0-10-3-13-8L4 36a5 5 0 0 1 8-6l4 4z' fill='%23fff' stroke='%23324a63' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.xsbt-hand.is-mouse {
+  width: 34px;
+  height: 42px;
+  right: calc(18% - 4px);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 42'%3E%3Cpath d='M3 2l27 18-12 2 7 14-6 3-7-14-9 8z' fill='%23fff' stroke='%23324a63' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+@keyframes xsbt-hand {
+  0% { transform: translate(-70px, 40px); }
+  18% { transform: translate(0, 0); }
+  24%, 80% { transform: translate(0, 0) scale(0.92); }
+  92%, 100% { transform: translate(0, 0) scale(1); }
+}
+
+/* ขั้นที่ 2: วงแหวนพลังวิ่งขึ้นลง เข้าช่องทองแล้วเรืองแสง */
+.xsbt-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 104px;
+  height: 104px;
+  transform: translate(-50%, -58%) rotate(-90deg);
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.4));
+}
+.xsbt-fill {
+  stroke: #eaf2ff;
+  stroke-linecap: round;
+  stroke-dasharray: 0 201;
+  animation: xsbt-fill 3.4s ease-in-out infinite;
+}
+@keyframes xsbt-fill {
+  0% { stroke-dasharray: 0 201; stroke: #eaf2ff; }
+  40% { stroke-dasharray: 118 201; stroke: #eaf2ff; }
+  48%, 62% { stroke-dasharray: 150 201; stroke: #ffd25e; }
+  70% { stroke-dasharray: 150 201; stroke: #ffd25e; }
+  100% { stroke-dasharray: 0 201; stroke: #eaf2ff; }
+}
+.xsbt-go {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #ffd25e;
+  color: #2a1d10;
+  font-size: 13px;
+  transform: translateX(-50%);
+  animation: xsbt-go 3.4s ease-in-out infinite;
+}
+@keyframes xsbt-go {
+  0%, 44% { opacity: 0; transform: translateX(-50%) scale(0.7); }
+  50%, 66% { opacity: 1; transform: translateX(-50%) scale(1.08); }
+  74%, 100% { opacity: 0; transform: translateX(-50%) scale(0.9); }
+}
+.xsbt-tag {
+  position: absolute;
+  bottom: 12px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.16);
+  color: #eaf2ff;
+}
+.xsbt-tag.is-short {
+  left: 10px;
+}
+.xsbt-tag.is-gold {
+  left: 50%;
+  transform: translateX(-50%);
+  background: #ffd25e;
+  color: #2a1d10;
+}
+.xsbt-tag.is-long {
+  right: 10px;
+}
+
+/* ขั้นที่ 3: ก้อนหิมะลอยไปโดนเป้า +3 และโดนคน +1 */
+.is-score .xsbt-deer {
+  right: 14%;
+  top: 18%;
+  animation: xsbt-hitdeer 3s ease-in-out infinite;
+}
+@keyframes xsbt-hitdeer {
+  0%, 38% { transform: rotate(0) scale(1); }
+  44% { transform: rotate(140deg) scale(1.1); }
+  56% { transform: rotate(720deg) scale(0.9); opacity: 1; }
+  64%, 86% { transform: rotate(720deg) scale(0); opacity: 0; }
+  100% { transform: rotate(720deg) scale(1); opacity: 1; }
+}
+.xsbt-ball {
+  position: absolute;
+  left: 12%;
+  bottom: 10%;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 30%, #e4eefb 55%, #a9c0dc 100%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  offset-path: path("M0 0 Q 120 -150 228 -92");
+  animation: xsbt-fly 3s cubic-bezier(0.35, 0.1, 0.6, 1) infinite;
+}
+@keyframes xsbt-fly {
+  0% { offset-distance: 0%; opacity: 1; transform: scale(1); }
+  40% { offset-distance: 100%; opacity: 1; transform: scale(0.8); }
+  44%, 100% { offset-distance: 100%; opacity: 0; transform: scale(2); }
+}
+.xsbt-plus {
+  position: absolute;
+  right: 18%;
+  top: 14%;
+  font-size: 26px;
+  font-weight: 800;
+  color: #ffd25e;
+  text-shadow: 0 2px 0 rgba(90, 50, 0, 0.6);
+  opacity: 0;
+  animation: xsbt-plus 3s ease-out infinite;
+}
+.xsbt-plus.is-p {
+  right: auto;
+  left: 18%;
+  top: 30%;
+  color: #fff;
+  font-size: 20px;
+  text-shadow: 0 2px 0 rgba(20, 40, 70, 0.55);
+  animation-delay: 1.4s;
+}
+@keyframes xsbt-plus {
+  0%, 40% { opacity: 0; transform: translateY(10px) scale(0.5); }
+  48% { opacity: 1; transform: translateY(-6px) scale(1.15); }
+  75% { opacity: 1; transform: translateY(-20px) scale(1); }
+  90%, 100% { opacity: 0; transform: translateY(-32px); }
+}
+.xsbt-person {
+  position: absolute;
+  left: 18%;
+  top: 46%;
+  width: 28px;
+  height: 54px;
+  border-radius: 14px 14px 6px 6px;
+  background: radial-gradient(circle at 50% 14px, #e0b796 0 9px, transparent 10px), linear-gradient(180deg, transparent 0 24px, #5a3f4a 24px);
+  animation: xsbt-flinch 3s ease-in-out infinite;
+  animation-delay: 1.4s;
+}
+.xsbt-person::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: -2px;
+  width: 20px;
+  height: 12px;
+  border-radius: 10px 10px 3px 3px;
+  background: #c8323f;
+}
+@keyframes xsbt-flinch {
+  0%, 40% { transform: rotate(0); }
+  46% { transform: rotate(-14deg) translateX(-4px); }
+  56% { transform: rotate(6deg); }
+  64%, 100% { transform: rotate(0); }
+}
+
+@media (max-width: 767px) {
+  .xsb-hud {
+    top: 120px;
+    left: 12px;
+    right: 12px;
+    gap: 8px;
+    padding: 6px 6px 6px 10px;
+  }
+  .xsb-score b {
+    font-size: 19px;
+  }
+  .xsb-exit {
+    margin-left: auto;
+    padding: 0 14px;
+  }
+  .xsb-help,
+  .xsb-exit {
+    height: 40px;
+  }
+  .xsb-help {
+    width: 40px;
+  }
+  .xsb-coach {
+    font-size: 12.5px;
+    white-space: normal;
+    border-radius: 16px;
+  }
+  .xsbt-stage {
+    height: 150px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xsb-chip-ball,
+  .xsb-hud-ball,
+  .xsb-coach,
+  .xsb-coach i {
+    animation: none;
+  }
+}
