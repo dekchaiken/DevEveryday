@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getOrder, toPreview } from "@/lib/christmas/orders";
 import { retrieveCharge } from "@/lib/christmas/omise";
 import { checkPaynoiTransaction, paynoiMatches } from "@/lib/christmas/paynoi";
-import { chargeMatches, confirmPayment } from "@/lib/christmas/payments";
+import { chargeMatches, confirmPayment, mayCheckProvider } from "@/lib/christmas/payments";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +13,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   let order = await getOrder(id);
   if (!order) return NextResponse.json({ error: "ไม่พบคำสั่งนี้" }, { status: 404 });
 
-  if (order.status === "awaiting_payment" && order.mode === "gateway" && order.providerRef) {
+  const check = order.status === "awaiting_payment" && order.providerRef && (await mayCheckProvider(order.id));
+  if (check && order.mode === "gateway") {
     try {
       const charge = await retrieveCharge(order.providerRef);
       if (charge.metadata?.orderId === order.id && chargeMatches(order, charge)) {
@@ -23,7 +24,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       /* ยังตรวจไม่ได้ ลองใหม่รอบถัดไป */
     }
   }
-  if (order.status === "awaiting_payment" && order.mode === "paynoi" && order.providerRef) {
+  if (check && order.status === "awaiting_payment" && order.mode === "paynoi") {
     try {
       const check = await checkPaynoiTransaction(order.providerRef);
       if (paynoiMatches(check, order.payAmountSatang)) order = (await confirmPayment(order.id, order.providerRef)) ?? order;

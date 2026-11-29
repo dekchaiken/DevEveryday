@@ -7,6 +7,35 @@ import type { OmiseCharge } from "@/lib/christmas/omise";
 import { writeLog } from "@/lib/christmas/log";
 import { placePaidDecor } from "@/lib/christmas/decor";
 import { notifyAdmin } from "@/lib/christmas/notify";
+import { cmd, storeConfigured } from "@/lib/redis";
+
+// กันการยืนยันซ้อนกัน: webhook ของผู้ให้บริการกับหน้าเว็บที่ถามสถานะอาจมาถึงพร้อมกัน
+// ใครได้ล็อกก่อนคนนั้นยืนยัน อีกฝ่ายแค่อ่านสถานะล่าสุด (ไม่วางตุ๊กตาซ้ำ ไม่ส่งข้อความขึ้นจอซ้ำ)
+const memLocks = new Set<string>();
+async function lockOrder(orderId: string): Promise<boolean> {
+  if (!storeConfigured()) {
+    if (memLocks.has(orderId)) return false;
+    memLocks.add(orderId);
+    return true;
+  }
+  return (await cmd<string | null>("SET", `xmas:order:${orderId}:confirm`, "1", "NX", "EX", 120)) === "OK";
+}
+async function unlockOrder(orderId: string) {
+  if (!storeConfigured()) return void memLocks.delete(orderId);
+  await cmd("DEL", `xmas:order:${orderId}:confirm`);
+}
+
+// จำกัดการถามสถานะจากผู้ให้บริการ: ต่อคำสั่งไม่เกินครั้งละ 4 วินาที (หน้าเว็บถามทุก 3 วินาที และอาจเปิดหลายแท็บ)
+const memChecks = new Map<string, number>();
+export async function mayCheckProvider(orderId: string): Promise<boolean> {
+  if (!storeConfigured()) {
+    const last = memChecks.get(orderId) ?? 0;
+    if (Date.now() - last < 4000) return false;
+    memChecks.set(orderId, Date.now());
+    return true;
+  }
+  return (await cmd<string | null>("SET", `xmas:order:${orderId}:check`, "1", "NX", "PX", 4000)) === "OK";
+}
 
 // ตรวจว่าใบเรียกเก็บเงินจาก Omise ตรงกับคำสั่งซื้อจริง ทั้งสถานะ ยอด (สตางค์) และสกุลเงิน
 export function chargeMatches(order: { amount: number }, charge: OmiseCharge): boolean {
@@ -16,6 +45,19 @@ export function chargeMatches(order: { amount: number }, charge: OmiseCharge): b
 export async function confirmPayment(orderId: string, providerRef: string) {
   const before = await getOrder(orderId);
   if (!before || before.status === "paid") return before;
+  if (!(await lockOrder(orderId))) return getOrder(orderId);
+  try {
+    return await confirmLocked(orderId, providerRef);
+  } catch (err) {
+    // ยืนยันไม่สำเร็จ: ปลดล็อกให้ลองใหม่ได้ (webhook จะส่งซ้ำ หรือแอดมินกดยืนยันเอง)
+    await unlockOrder(orderId);
+    throw err;
+  } finally {
+    if (!storeConfigured()) memLocks.delete(orderId);
+  }
+}
+
+async function confirmLocked(orderId: string, providerRef: string) {
   const now = Date.now();
   const paid = await markPaid(orderId, providerRef, now);
   if (paid) await writeLog({ type: "paid", room: paid.room, actor: paid.mode, text: `ชำระแล้ว ฿${paid.amount} · ${paid.name} (${paid.kind})` });

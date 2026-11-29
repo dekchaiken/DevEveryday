@@ -60,6 +60,9 @@ export type GiantSign = { name: string; message: string; amount: number; paidAt:
 
 export type ChristmasState = {
   version: number;
+  cut?: number; // รอบการลบลูกบอล (เปลี่ยน = ต้องโหลดใหม่ทั้งหมด)
+  total?: number; // จำนวนลูกบอลทั้งหมดบนต้น
+  added?: Ornament[]; // มีเมื่อขอแบบเฉพาะส่วนที่เพิ่ม: ลูกใหม่ (ใหม่สุดก่อน) และ ornaments จะว่าง
   ornaments: Ornament[];
   events: ShowEvent[]; // เฉพาะเหตุการณ์ที่ยังไม่จบ
   giants: GiantSign[]; // ตุ๊กตายักษ์ทุกตัวในห้อง

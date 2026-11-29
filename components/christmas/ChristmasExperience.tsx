@@ -77,7 +77,7 @@ function useServerClock() {
     let cancelled = false;
     async function sync() {
       let best: { rtt: number; off: number } | null = null;
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 3; i++) {
         const t0 = Date.now();
         try {
           const res = await fetch("/api/christmas/time", { cache: "no-store" });
@@ -92,7 +92,7 @@ function useServerClock() {
       if (best && !cancelled) offset.current = best.off;
     }
     sync();
-    const id = setInterval(sync, 60000);
+    const id = setInterval(sync, 300000);
     return () => {
       cancelled = true;
       clearInterval(id);
@@ -133,6 +133,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     document.cookie = `xmas_room=${roomId}; path=/; max-age=31536000; SameSite=Lax`;
   }, [roomId]);
   const [state, setState] = useState<ChristmasState | null>(null);
+  const stateRef = useRef<ChristmasState | null>(null); // ใช้ต่อรายการลูกบอลแบบเฉพาะส่วนที่เพิ่ม
   const [loadError, setLoadError] = useState(false);
   const [webglOk, setWebglOk] = useState(true);
   const [reduced, setReduced] = useState(false);
@@ -581,11 +582,23 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     setReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
+    stateRef.current = null; // เปลี่ยนห้อง: เริ่มโหลดรายการใหม่ทั้งหมด
     async function poll() {
       try {
-        const res = await fetch(`/api/christmas/state?room=${roomId}`, { cache: "no-store" });
+        // มีรายการอยู่แล้ว: ขอเฉพาะลูกใหม่ (ถ้ามีการลบ เซิร์ฟเวอร์จะส่งทั้งหมดกลับมาเอง)
+        const prev = stateRef.current;
+        const q = prev && prev.cut !== undefined ? `&have=${prev.ornaments.length}&cut=${prev.cut}` : "";
+        const res = await fetch(`/api/christmas/state?room=${roomId}${q}`, { cache: "no-store" });
         if (!res.ok) throw new Error(String(res.status));
-        setState((await res.json()) as ChristmasState);
+        const next = (await res.json()) as ChristmasState;
+        if (next.added && prev) {
+          const seen = new Set(prev.ornaments.map((o) => o.id));
+          const fresh = next.added.filter((o) => !seen.has(o.id));
+          next.ornaments = fresh.length ? [...fresh, ...prev.ornaments] : prev.ornaments;
+        }
+        delete next.added;
+        stateRef.current = next;
+        setState(next);
         setLoadError(false);
       } catch {
         setLoadError(true);

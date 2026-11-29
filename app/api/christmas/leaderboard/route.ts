@@ -22,5 +22,5 @@ export async function GET(req: Request) {
     .map((d) => ({ id: d.id, name: d.name, slot: d.slot, createdAt: d.createdAt, likes: d.likes }))
     .sort((a, b) => b.likes - a.likes || a.createdAt - b.createdAt)
     .slice(0, 5);
-  return NextResponse.json({ wishes, snowmen, counts }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ wishes, snowmen, counts }, { headers: { "Cache-Control": "public, s-maxage=10, stale-while-revalidate=20" } });
 }

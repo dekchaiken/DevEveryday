@@ -25,6 +25,7 @@ type MemRoom = {
   ornaments: Ornament[];
   events: ShowEvent[];
   version: number;
+  cut: number;
   online: Map<string, number>;
 };
 const mem = new Map<string, MemRoom>();
@@ -32,7 +33,7 @@ const hits = new Map<string, number[]>();
 function memRoom(room: string): MemRoom {
   let r = mem.get(room);
   if (!r) {
-    r = { ornaments: [], events: [], version: 0, online: new Map() };
+    r = { ornaments: [], events: [], version: 0, cut: 0, online: new Map() };
     mem.set(room, r);
   }
   return r;
@@ -42,33 +43,51 @@ const K = {
   orn: (r: string) => `xmas:${r}:ornaments`, // LIST ของ JSON ใหม่สุดอยู่หัว
   evt: (r: string) => `xmas:${r}:events`, // ZSET score = endAt
   ver: (r: string) => `xmas:${r}:version`,
+  cut: (r: string) => `xmas:${r}:cut`, // เพิ่มเมื่อมีการลบลูกบอล (หน้าเว็บต้องโหลดรายการใหม่ทั้งหมด)
   onl: (r: string) => `xmas:${r}:online`, // ZSET score = เวลา heartbeat ล่าสุด
 };
 
 // ---------- อ่านสถานะของห้อง ----------
-export async function readState(room: string, now: number): Promise<ChristmasState> {
+// have/cut = จำนวนลูกบอลที่หน้าเว็บมีอยู่แล้ว และรอบการลบล่าสุดที่หน้าเว็บรู้
+// ถ้าไม่มีการลบตั้งแต่นั้น ส่งเฉพาะลูกที่เพิ่มใหม่ (ปกติ 0–2 ลูก) แทนทั้งต้น 999 ลูก ประหยัดแบนด์วิดท์มาก
+export async function readState(room: string, now: number, have?: number, knownCut?: number): Promise<ChristmasState> {
   if (!persistent()) {
     const m = memRoom(room);
+    const delta = have !== undefined && knownCut === m.cut && have <= m.ornaments.length;
     return {
       version: m.version,
-      ornaments: m.ornaments.slice(0, MAX_ORNAMENTS),
+      cut: m.cut,
+      total: m.ornaments.length,
+      ...(delta ? { added: m.ornaments.slice(0, m.ornaments.length - have!), ornaments: [] } : { ornaments: m.ornaments.slice(0, MAX_ORNAMENTS) }),
       events: m.events.filter((e) => e.startAt + e.duration > now),
       giants: await publicGiants(room),
       holds: await listHeldSpots(room, now),
       persistent: false,
     };
   }
-  const [ver, ornRaw, evtRaw, giants, holds] = await Promise.all([
-    cmd<string | null>("GET", K.ver(room)),
-    cmd<string[]>("LRANGE", K.orn(room), 0, MAX_ORNAMENTS - 1),
-    cmd<string[]>("ZRANGEBYSCORE", K.evt(room), now, "+inf"),
+  const [[ver, cutRaw, len, evtRaw], giants, holds] = await Promise.all([
+    pipeline<string | number | string[] | null>([
+      ["GET", K.ver(room)],
+      ["GET", K.cut(room)],
+      ["LLEN", K.orn(room)],
+      ["ZRANGEBYSCORE", K.evt(room), now, "+inf"],
+    ]),
     publicGiants(room),
     listHeldSpots(room, now),
   ]);
+  const cut = Number(cutRaw ?? 0);
+  const total = Number(len ?? 0);
+  const delta = have !== undefined && knownCut === cut && have <= total;
+  // เผื่อ 5 ลูกเผื่อมีคนแขวนเพิ่มระหว่างอ่าน หน้าเว็บตัดลูกซ้ำด้วย id
+  const want = delta ? total - have! : MAX_ORNAMENTS;
+  const ornRaw = want > 0 ? ((await cmd<string[]>("LRANGE", K.orn(room), 0, Math.min(MAX_ORNAMENTS, want + (delta ? 5 : 0)) - 1)) ?? []) : [];
+  const list = ornRaw.map((s) => JSON.parse(s) as Ornament);
   return {
     version: Number(ver ?? 0),
-    ornaments: (ornRaw ?? []).map((s) => JSON.parse(s) as Ornament),
-    events: (evtRaw ?? []).map((s) => JSON.parse(s) as ShowEvent),
+    cut,
+    total,
+    ...(delta ? { added: list, ornaments: [] } : { ornaments: list }),
+    events: ((evtRaw as string[] | null) ?? []).map((s) => JSON.parse(s) as ShowEvent),
     giants,
     holds,
     persistent: true,
@@ -157,9 +176,13 @@ export async function heartbeat(room: string, clientId: string, now: number): Pr
     m.online.set(clientId, now);
     return { count: m.online.size, full: false };
   }
-  await cmd("ZREMRANGEBYSCORE", K.onl(room), "-inf", now - ONLINE_MS);
-  const known = await cmd<string | null>("ZSCORE", K.onl(room), clientId);
-  const card = await cmd<number>("ZCARD", K.onl(room));
+  // ล้างคนที่หลุด + ถามว่าเคยอยู่ไหม + นับคน ในการเรียกครั้งเดียว (เดิม 4 รอบ)
+  const [, known, cardRaw] = await pipeline<string | number | null>([
+    ["ZREMRANGEBYSCORE", K.onl(room), "-inf", now - ONLINE_MS],
+    ["ZSCORE", K.onl(room), clientId],
+    ["ZCARD", K.onl(room)],
+  ]);
+  const card = Number(cardRaw ?? 0);
   if (known === null && card >= ROOM_CAPACITY) return { count: card, full: true };
   await cmd("ZADD", K.onl(room), now, clientId);
   return { count: known === null ? card + 1 : card, full: false };
@@ -216,9 +239,30 @@ export async function rateOk(ip: string, action: string, limit: number, now: num
     return true;
   }
   const key = `rl:xmas:${action}:${ip}:${bucket}`;
-  const n = await cmd<number>("INCR", key);
-  if (n === 1) await cmd("EXPIRE", key, 70);
-  return n <= limit;
+  // นับและตั้งอายุในการเรียกฐานข้อมูลครั้งเดียว
+  const [n] = await pipeline<number>([
+    ["INCR", key],
+    ["EXPIRE", key, 70],
+  ]);
+  return Number(n) <= limit;
+}
+
+// เพดานรายวันต่อเครือข่าย (IP) กันสคริปต์ที่สุ่มรหัสเครื่องใหม่เพื่อหลบโควตาต่อคน
+// ตั้งไว้สูงพอสำหรับเครือข่ายมือถือที่หลายคนใช้ IP เดียวกัน
+const dayHits = new Map<string, number>();
+export async function dailyOk(ip: string, action: string, limit: number, now: number): Promise<boolean> {
+  const day = new Date(now + 7 * 3600_000).toISOString().slice(0, 10); // วันตามเวลาไทย
+  const key = `rl:xmas:day:${action}:${ip}:${day}`;
+  if (!persistent()) {
+    const n = (dayHits.get(key) ?? 0) + 1;
+    dayHits.set(key, n);
+    return n <= limit;
+  }
+  const [n] = await pipeline<number>([
+    ["INCR", key],
+    ["EXPIRE", key, 26 * 3600],
+  ]);
+  return Number(n) <= limit;
 }
 
 // ---------- ผู้ดูแล: อ่านและลบข้อมูลของห้อง ----------
@@ -241,6 +285,7 @@ export async function removeOrnament(room: string, id: string): Promise<boolean>
     m.ornaments = m.ornaments.filter((o) => o.id !== id);
     if (m.ornaments.length === before) return false;
     m.version++;
+    m.cut++;
     return true;
   }
   const raw = (await cmd<string[]>("LRANGE", K.orn(room), 0, MAX_ORNAMENTS - 1)) ?? [];
@@ -249,6 +294,7 @@ export async function removeOrnament(room: string, id: string): Promise<boolean>
   await cmd("DEL", K.orn(room));
   if (keep.length) await cmd("RPUSH", K.orn(room), ...keep);
   await cmd("INCR", K.ver(room));
+  await cmd("INCR", K.cut(room));
   return true;
 }
 
@@ -277,5 +323,6 @@ export async function clearRoomStore(room: string) {
   }
   await cmd("DEL", K.orn(room), K.evt(room));
   await cmd("INCR", K.ver(room));
+  await cmd("INCR", K.cut(room));
 }
 
