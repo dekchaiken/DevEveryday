@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 import { buildTreeModel, type TreeModel, type TreeVariant } from "./treeModel";
+import { makeCanvasTexture } from "./giantSign";
 
 export type TreeGrove = {
   group: THREE.Group;
@@ -15,20 +16,73 @@ export type TreeGrove = {
   dispose: () => void;
 };
 
-// จุดยืนของต้นที่เต็มแล้ว: เรียงออกจากกลางลานไปด้านหลัง สลับซ้ายขวา
-// ค่าพวกนี้ปรับได้ถ้าไปทับของอื่นในลาน
+// จุดยืนของต้นที่เต็มแล้ว
+//
+// เลือกจากการส่องผังลานจากมุมบน: ทางเดินอุโมงค์ไฟไปหมู่บ้านการ์ดพุ่งตรงไปด้านหลัง
+// (ไปทางมุมประมาณ -120 องศา) ฝั่งซ้ายหลังต้นจึงติดทางเดินกับซุ้มไฟ วางไม่ได้
+// ที่โล่งและสวยคือส่วนโค้งด้านหลังเยื้องขวา จึงวางเป็นสองแถวโค้งไล่ออกไป
+// เหมือนสวนสนที่ค่อย ๆ งอกขึ้นข้างต้นหลัก ไม่บังต้นและไม่ขวางทางเดิน
+const RING_A = 11.5;
+const RING_B = 16.5;
+const polar = (deg: number, r: number): [number, number] => [+(Math.cos((deg * Math.PI) / 180) * r).toFixed(2), +(Math.sin((deg * Math.PI) / 180) * r).toFixed(2)];
 const SPOTS: [number, number][] = [
-  [-6.6, -7.2],
-  [6.6, -7.2],
-  [-12.4, -9.4],
-  [12.4, -9.4],
-  [-18.0, -12.2],
-  [18.0, -12.2],
+  polar(-100, RING_A),
+  polar(-70, RING_A),
+  polar(-40, RING_A),
+  polar(-10, RING_A),
+  polar(-85, RING_B),
+  polar(-55, RING_B),
 ];
 const MAX_SHOWN = SPOTS.length;
 const SCALE = 0.52;
 const BALLS = 150; // ลูกประดับต่อหนึ่งต้น (ไม่ใช่ 999 ลูกจริง แค่ให้ดูเต็ม)
 const BALL_COLORS = [0xf5c542, 0xdc2643, 0x7dd3fc, 0x86efac, 0xf9a8d4, 0xffffff, 0xc084fc, 0xfb923c];
+
+// ชื่อฟอนต์จริงของแอป (canvas ใช้ตัวแปร CSS ไม่ได้ ถ้าใส่ไปสตริงจะไม่ถูกต้องและขนาดจะเพี้ยน)
+function thaiFont() {
+  const css = typeof window !== "undefined" ? getComputedStyle(document.documentElement).getPropertyValue("--font-thai").trim() : "";
+  return `${css || '"IBM Plex Sans Thai"'}, "Noto Sans Thai", system-ui, sans-serif`;
+}
+
+// ป้าย "ต้นที่ N ครบ 999 แล้ว" วาดเป็นพื้นผิวจาก canvas ไม่ใช้ไฟล์ภาพ
+function plaqueTexture(n: number) {
+  const F = thaiFont();
+  return makeCanvasTexture(520, 184, (g, w, h) => {
+    const r = 26;
+    g.clearRect(0, 0, w, h);
+    const path = () => {
+      g.beginPath();
+      g.moveTo(r, 4);
+      g.arcTo(w - 4, 4, w - 4, h - 4, r);
+      g.arcTo(w - 4, h - 4, 4, h - 4, r);
+      g.arcTo(4, h - 4, 4, 4, r);
+      g.arcTo(4, 4, w - 4, 4, r);
+      g.closePath();
+    };
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, "rgba(22, 48, 36, 0.94)");
+    bg.addColorStop(1, "rgba(8, 26, 18, 0.94)");
+    path();
+    g.fillStyle = bg;
+    g.fill();
+    const gold = g.createLinearGradient(0, 0, w, h);
+    gold.addColorStop(0, "#ffe9ae");
+    gold.addColorStop(0.5, "#c9962f");
+    gold.addColorStop(1, "#ffe9ae");
+    g.lineWidth = 5;
+    g.strokeStyle = gold;
+    path();
+    g.stroke();
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = "#ffe9ae";
+    g.font = `700 62px ${F}`;
+    g.fillText(`ต้นที่ ${n}`, w / 2, 62);
+    g.fillStyle = "rgba(247, 242, 230, 0.9)";
+    g.font = `500 40px ${F}`;
+    g.fillText("ครบ 999 แล้ว", w / 2, 128);
+  });
+}
 
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -41,7 +95,7 @@ function rng(seed: number) {
 export function createTreeGrove(opts: { variant: TreeVariant; glowTex: THREE.Texture; small: boolean }): TreeGrove {
   const group = new THREE.Group();
   group.name = "grove";
-  const built: { model: TreeModel; balls: THREE.InstancedMesh; holder: THREE.Group }[] = [];
+  const built: { model: TreeModel; balls: THREE.InstancedMesh; holder: THREE.Group; plaque: THREE.Mesh }[] = [];
   let shown = 0;
 
   // ลูกประดับใช้รูปทรงกับวัสดุชุดเดียวกันทุกต้น จึงเสียคำสั่งวาดต้นละหนึ่งครั้งเท่านั้น
@@ -79,7 +133,16 @@ export function createTreeGrove(opts: { variant: TreeVariant; glowTex: THREE.Tex
     holder.add(balls);
 
     group.add(holder);
-    built.push({ model, balls, holder });
+
+    // ป้ายทองหน้าต้น บอกว่าต้นนี้ครบแล้ว หันเข้าหากลางลานเสมอ
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.92), new THREE.MeshBasicMaterial({ map: plaqueTexture(index + 1), transparent: true, depthWrite: false }));
+    const toCenter = Math.atan2(-x, -z);
+    plaque.position.set(x + Math.sin(toCenter) * 1.5, 1.45, z + Math.cos(toCenter) * 1.5);
+    plaque.rotation.y = toCenter;
+    plaque.renderOrder = 2;
+    group.add(plaque);
+
+    built.push({ model, balls, holder, plaque });
   }
 
   // สร้างเท่าที่ต้องใช้ ไม่สร้างล่วงหน้าทั้งหมด
@@ -87,7 +150,10 @@ export function createTreeGrove(opts: { variant: TreeVariant; glowTex: THREE.Tex
     const want = Math.max(0, Math.min(MAX_SHOWN, n));
     while (built.length < want) buildOne(built.length);
     shown = want;
-    built.forEach((b, i) => (b.holder.visible = i < shown));
+    built.forEach((b, i) => {
+      b.holder.visible = i < shown;
+      b.plaque.visible = i < shown;
+    });
   }
 
   function update(t: number, reduced: boolean) {
@@ -95,7 +161,13 @@ export function createTreeGrove(opts: { variant: TreeVariant; glowTex: THREE.Tex
   }
 
   function dispose() {
-    for (const b of built) b.model.dispose();
+    for (const b of built) {
+      b.model.dispose();
+      b.plaque.geometry.dispose();
+      const pm = b.plaque.material as THREE.MeshBasicMaterial;
+      pm.map?.dispose();
+      pm.dispose();
+    }
     ballGeo.dispose();
     ballMat.dispose();
     group.clear();
