@@ -1193,7 +1193,10 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
           camera.position.y += Math.sin(Math.PI * e) * camAnim.arc;
           controls.target.y += Math.sin(Math.PI * e) * camAnim.arc * 0.55;
         }
-        if (k >= 1) camAnim = null;
+        if (k >= 1) {
+          if (camAnim.minAfter !== undefined) controls.minDistance = camAnim.minAfter;
+          camAnim = null;
+        }
       }
       const stepDt = Math.min(0.05, (now - lastFrameAt) / 1000);
       skater.update(stepDt, t, camera, controls.target, skating && !camAnim);
@@ -1373,8 +1376,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       if (spot === null) {
         callbacks.current.onAwayChange?.(false);
         if (savedView) {
-          animateCam(savedView.pos, savedView.tgt, 1000);
-          controls.minDistance = savedView.min;
+          animateCam(savedView.pos, savedView.tgt, 1000, 0, savedView.min);
           savedView = null;
         }
         return;
@@ -1626,8 +1628,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
           marker.userData.base = 1;
         }
         if (savedView && !zoneAway) {
-          animateCam(savedView.pos, savedView.tgt, 900);
-          controls.minDistance = savedView.min;
+          animateCam(savedView.pos, savedView.tgt, 900, 0, savedView.min);
           savedView = null;
         }
       }
@@ -1643,7 +1644,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const HAT_COLOR: Record<string, number> = { top: 0x1f2937, beanie: 0x3b82f6, santa: 0xdc2643, crown: 0xf5c542, pom: 0xf8fafc, holly: 0x16a34a, beret: 0xdc2643, earmuff: 0x1f2937 };
 
     // มุมมองบุคคลที่หนึ่ง: เลื่อนกล้องไปใกล้ลูกบอลที่เลือก และกลับมาที่เดิมเมื่อปิด
-    type CamAnim = { fromPos: THREE.Vector3; toPos: THREE.Vector3; fromTgt: THREE.Vector3; toTgt: THREE.Vector3; start: number; dur: number; arc?: number };
+    type CamAnim = { fromPos: THREE.Vector3; toPos: THREE.Vector3; fromTgt: THREE.Vector3; toTgt: THREE.Vector3; start: number; dur: number; arc?: number; minAfter?: number };
     let camAnim: CamAnim | null = null;
     let savedView: { pos: THREE.Vector3; tgt: THREE.Vector3; min: number } | null = null;
     // ---------- เดินกล้องตามจุดสำคัญ (ตำแหน่ง + จุดที่มอง) ----------
@@ -1652,10 +1653,16 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     type PathAnim = { pc: THREE.CatmullRomCurve3; vc: THREE.CatmullRomCurve3; times: number[]; start: number; dur: number; end: Key; endMin: number; done?: () => void };
     let walkAnim: PathAnim | null = null;
     // arc = บินโค้งขึ้นสูงกลางทาง (ระยะไกล ๆ จะได้ไม่ลอดผ่านกำแพงหรือแนวเขาจนภาพกระตุก)
-    function animateCam(toPos: THREE.Vector3, toTgt: THREE.Vector3, dur = 900, arc = 0) {
+    // minAfter: ระยะใกล้สุดที่จะคืนค่า "หลังบินถึงที่หมายแล้ว"
+    //
+    // ถ้าคืนค่าทันทีตั้งแต่เริ่มบิน OrbitControls จะดีดกล้องออกไปให้ไกลพอทันทีในเฟรมแรก
+    // (เพราะตอนนั้นกล้องยังอยู่ชิดลูกบอล ใกล้กว่าระยะใกล้สุดเดิมมาก) เลยเห็นเป็นอาการสะบัด
+    // จึงเปิดให้เข้าใกล้ได้ระหว่างบิน แล้วค่อยคืนค่าเดิมตอนถึง
+    function animateCam(toPos: THREE.Vector3, toTgt: THREE.Vector3, dur = 900, arc = 0, minAfter?: number) {
       walkAnim = null;
       walkRef.v = false;
-      camAnim = { fromPos: camera.position.clone(), toPos, fromTgt: controls.target.clone(), toTgt, start: performance.now(), dur, arc };
+      if (minAfter !== undefined) controls.minDistance = Math.min(controls.minDistance, 0.2);
+      camAnim = { fromPos: camera.position.clone(), toPos, fromTgt: controls.target.clone(), toTgt, start: performance.now(), dur, arc, minAfter };
     }
     // มุมกล้องในหมู่บ้าน: จอแนวตั้งกว้างกว่า เห็นกำแพงได้มากขึ้น
     let ZONE_FOV = 50;
@@ -1783,8 +1790,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         camera.updateProjectionMatrix();
         if (savedView) {
           const far = camera.position.distanceTo(savedView.pos) > 30;
-          animateCam(savedView.pos, savedView.tgt, far ? 2400 : 1100, far ? 24 : 0);
-          controls.minDistance = savedView.min;
+          animateCam(savedView.pos, savedView.tgt, far ? 2400 : 1100, far ? 24 : 0, savedView.min);
           savedView = null;
         }
         return;
@@ -2095,8 +2101,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       if (!inZone(camera.position.x, camera.position.z, 0.5) || reducedNow) {
         camera.fov = baseFov();
         camera.updateProjectionMatrix();
-        controls.minDistance = back.min;
-        animateCam(back.pos, back.tgt, reducedNow ? 1 : 1000);
+        animateCam(back.pos, back.tgt, reducedNow ? 1 : 1000, 0, back.min);
         return;
       }
       // เดินกลับตามทางเดิม: ไปแนวประตู ออกประตู ผ่านอุโมงค์ (มองไปทางต้นไม้) อ้อมลานกลับไปยังมุมเดิม
@@ -2204,8 +2209,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       }
       if (!d) {
         if (savedView) {
-          animateCam(savedView.pos, savedView.tgt);
-          controls.minDistance = savedView.min;
+          animateCam(savedView.pos, savedView.tgt, 900, 0, savedView.min);
           savedView = null;
         }
         return;
@@ -2233,8 +2237,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     function focusOrnament(id: string | null) {
       if (!id) {
         if (savedView) {
-          animateCam(savedView.pos, savedView.tgt);
-          controls.minDistance = savedView.min;
+          animateCam(savedView.pos, savedView.tgt, 900, 0, savedView.min);
           savedView = null;
         }
         return;
