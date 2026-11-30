@@ -43,7 +43,7 @@ import { parseSkyStyle } from "@/lib/christmas/skyStyle";
 import { ProfileCard, SocialLinks } from "./ProfileCard";
 import { loadProfile, saveProfile, type Profile } from "./profile";
 import type { Decor } from "@/lib/christmas/decor";
-import type { CardRecord, CardSpec, PropKind } from "@/lib/christmas/cardSpec";
+import type { CardListItem, CardRecord, CardSpec, PropKind } from "@/lib/christmas/cardSpec";
 import { CardStudio } from "./CardStudio";
 import { CardReveal, WishZone } from "./WishZone";
 import { GuideSpotlight } from "./GuideSpotlight";
@@ -203,13 +203,14 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
  // เลือกระหว่างการ์ดกับการแขวนลูกบอล
   const [zoneOpen, setZoneOpen] = useState(false); // โซนคำอวยพร
   const [away, setAway] = useState(false); // กล้องอยู่นอกมุมเดิม (ไปดูตุ๊กตาหรือโซน)
-  const [zoneReveal, setZoneReveal] = useState<CardRecord | null>(null); // การ์ดที่แตะบนรั้วในฉาก
+  const [zoneReveal, setZoneReveal] = useState<CardRecord | null>(null); // การ์ดที่แตะบนรั้วในฉาก (ขอตัวเต็มตอนกดเปิด)
+  const [cardOpening, setCardOpening] = useState(false);
   const [zoneList, setZoneList] = useState(false); // รายการการ์ดทั้งหมดในโซน
   const [tipX, setTipX] = useState<number | null>(null); // ตำแหน่งแนวนอนของป้ายให้ตรงปุ่มโซนคำอวยพร
-  const [cards, setCards] = useState<CardRecord[]>([]);
+  const [cards, setCards] = useState<CardListItem[]>([]); // กำแพงโซน: ข้อมูลซองเท่านั้น
   const [cardsLoading, setCardsLoading] = useState(false);
   // รายการในโซนแบบแบ่งหน้า (รองรับการ์ดจำนวนมาก) และจำนวนการ์ดทั้งหมดของห้อง
-  const [zoneAll, setZoneAll] = useState<CardRecord[]>([]);
+  const [zoneAll, setZoneAll] = useState<CardListItem[]>([]); // หน้ารายการ: ข้อมูลซองเท่านั้น
   const [zonePage, setZonePage] = useState(0);
   const [zoneTotal, setZoneTotal] = useState(0);
   const [doorGo, setDoorGo] = useState(false); // กำลังออกเดินทางไปเลือกห้องใหม่
@@ -679,6 +680,29 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   // ของที่เพิ่งทำเสร็จ: ชวนแชร์ทันทีตอนที่ยังภูมิใจอยู่ ไม่ต้องให้ไปหาปุ่มแชร์เอง
   const [justMade, setJustMade] = useState<ShareSubject | null>(null);
 
+  // ความเคลื่อนไหวสด ๆ ในห้อง: บอกเบา ๆ ว่ามีคนมาแขวนเพิ่ม
+  // รวมหลายคนในช่วงสั้น ๆ ให้เป็นบรรทัดเดียว ไม่ให้เด้งรัว ๆ จนรำคาญ
+  const [activity, setActivity] = useState<{ id: number; n: number; who: string; at: number }[]>([]);
+  const mineJustHung = useRef(new Set<string>()); // ลูกที่เราเพิ่งแขวนเอง ไม่ต้องบอกตัวเอง
+  const pushActivity = useCallback((n: number, who: string) => {
+    const now = Date.now();
+    setActivity((list) => {
+      const last = list[list.length - 1];
+      // ภายใน 7 วินาที รวมกับบรรทัดเดิมแทนที่จะขึ้นใหม่
+      if (last && now - last.at < 7000) {
+        const merged = { ...last, n: last.n + n, who: last.n + n > 1 ? "" : who, at: now };
+        return [...list.slice(0, -1), merged];
+      }
+      return [...list, { id: now, n, who, at: now }].slice(-2);
+    });
+  }, []);
+  // บรรทัดที่เก่ากว่า 6 วินาทีหายไปเอง
+  useEffect(() => {
+    if (!activity.length) return;
+    const t = setTimeout(() => setActivity((l) => l.filter((a) => Date.now() - a.at < 6000)), 1200);
+    return () => clearTimeout(t);
+  }, [activity]);
+
   // ป้ายชวนแชร์หายเองใน 14 วินาที ถ้ายังไม่กด
   useEffect(() => {
     if (!justMade) return;
@@ -771,6 +795,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     }
   }, []);
   const played = useRef(new Set<string>());
+  const pushActivityRef = useRef<(n: number, who: string) => void>(() => {});
 
   // ---------- โหลดสถานะกลางเป็นระยะ ----------
   useEffect(() => {
@@ -792,6 +817,9 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           const seen = new Set(prev.ornaments.map((o) => o.id));
           const fresh = next.added.filter((o) => !seen.has(o.id));
           next.ornaments = fresh.length ? [...fresh, ...prev.ornaments] : prev.ornaments;
+          // ลูกของคนอื่นเท่านั้น (ของเราเองมีป้ายชวนแชร์ขึ้นให้อยู่แล้ว)
+          const others = fresh.filter((o) => !mineJustHung.current.has(o.id));
+          if (others.length) pushActivityRef.current(others.length, others[0].name);
         }
         delete next.added;
         stateRef.current = next;
@@ -1080,6 +1108,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       if (!res.ok || !data.ornament) throw new Error(data.error ?? "แขวนไม่สำเร็จ");
       setLocal((l) => [data.ornament!, ...l].slice(0, 20));
       rememberMyOrnament(data.ornament.id);
+      mineJustHung.current.add(data.ornament.id);
       setMyOrns(myOrnamentIds());
       const leftNow = typeof data.left === "number" ? data.left : null;
       notify("ok", leftNow === null ? "แขวนคำอวยพรของคุณบนต้นแล้ว" : leftNow > 0 ? `แขวนแล้ว · แขวนได้อีก ${leftNow} ลูกในห้องนี้` : "แขวนแล้ว · ครบสิทธิ์ในห้องนี้แล้ว ขอบคุณนะ");
@@ -1137,11 +1166,11 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     try {
       // หมู่บ้านแขวนได้มากกว่า 1,000 ใบ แต่ API ส่งได้หน้าละ 300 ใบ จึงโหลดต่อกันจนครบที่แขวนได้
       const PAGE = 300;
-      const all: CardRecord[] = [];
+      const all: CardListItem[] = [];
       let total = 0;
       for (let page = 1; page <= Math.ceil(ZONE_CAPACITY / PAGE); page++) {
-        const res = await fetch(`/api/christmas/card?room=${roomId}&size=${PAGE}&page=${page}`, { cache: "no-store" });
-        const data = (await res.json()) as { cards?: CardRecord[]; total?: number };
+        const res = await fetch(`/api/christmas/card?room=${roomId}&size=${PAGE}&page=${page}&light=wall`, { cache: "no-store" });
+        const data = (await res.json()) as { cards?: CardListItem[]; total?: number };
         if (typeof data.total === "number") total = data.total;
         all.push(...(data.cards ?? []));
         if (!data.cards || data.cards.length < PAGE || all.length >= Math.min(total, ZONE_CAPACITY)) break;
@@ -1158,13 +1187,40 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     refreshCards();
   }, [refreshCards]);
 
+  // ขอการ์ดเต็มใบจากเซิร์ฟเวอร์ (รายการที่โหลดไว้มีแค่ข้อมูลซอง)
+  const fetchCard = useCallback(
+    async (id: string): Promise<CardRecord | null> => {
+      try {
+        const res = await fetch(`/api/christmas/card?room=${roomId}&id=${encodeURIComponent(id)}`, { cache: "no-store" });
+        const data = (await res.json()) as { card?: CardRecord; error?: string };
+        if (data.card) return data.card;
+        notifyRef.current("err", data.error ?? "เปิดการ์ดใบนี้ไม่ได้ ลองใหม่อีกครั้ง");
+      } catch {
+        notifyRef.current("err", "เปิดการ์ดไม่สำเร็จ ลองใหม่อีกครั้ง");
+      }
+      return null;
+    },
+    [roomId],
+  );
+
+  // กดซองบนกำแพงในฉาก: ขอตัวเต็มแล้วเปิดอ่าน
+  const openCard = useCallback(
+    async (id: string) => {
+      setCardOpening(true);
+      const c = await fetchCard(id);
+      setCardOpening(false);
+      if (c) setZoneReveal(c);
+    },
+    [fetchCard],
+  );
+
   // รายการทั้งหมดในโซน: โหลดทีละ 60 ใบ ตามที่ผู้ใช้กดขอเพิ่ม
   const loadZone = useCallback(
     async (page: number) => {
       setZoneBusy(true);
       try {
-        const res = await fetch(`/api/christmas/card?room=${roomId}&size=60&page=${page}`, { cache: "no-store" });
-        const data = (await res.json()) as { cards?: CardRecord[]; total?: number };
+        const res = await fetch(`/api/christmas/card?room=${roomId}&size=60&page=${page}&light=list`, { cache: "no-store" });
+        const data = (await res.json()) as { cards?: CardListItem[]; total?: number };
         if (data.cards) {
           const incoming = data.cards;
           setZoneAll((prev) => (page === 1 ? incoming : [...prev, ...incoming.filter((c) => !prev.some((p) => p.id === c.id))]));
@@ -1216,6 +1272,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   }, []);
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
+  pushActivityRef.current = pushActivity;
 
   return (
     <div
@@ -1260,10 +1317,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           decor={decor}
           markerSlot={markerSlot}
           zoneCards={cards}
-          onZoneCardClick={(id) => {
-            const c = cards.find((x) => x.id === id);
-            if (c) setZoneReveal(c);
-          }}
+          onZoneCardClick={(id) => openCard(id)}
           onAwayChange={setAway}
           onZoneStop={(index, total) => setZoneStop({ index, total })}
           pickMode={pickMode ? "doll" : giantPick ? "giant" : false}
@@ -1341,6 +1395,17 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       ) : (
         <div className="xmas-fallback" role="note">
           เบราว์เซอร์นี้แสดงภาพ 3 มิติไม่ได้ แต่ยังดูคำอวยพรได้ทางด้านขวา
+        </div>
+      )}
+
+      {activity.length > 0 && !zoneOpen && !pickMode && !focus && giantPick === null && (
+        <div className="xact" aria-live="polite">
+          {activity.map((a) => (
+            <span key={a.id} className="xact-row">
+              <i className="xact-dot" aria-hidden />
+              {a.n > 1 ? `มีคนแขวนคำอวยพรเพิ่ม ${a.n} ลูก` : `${a.who} เพิ่งแขวนคำอวยพร`}
+            </span>
+          ))}
         </div>
       )}
 
@@ -2359,10 +2424,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                 style={{ left: p.x, top: p.y }}
                 aria-label={mine ? "การ์ดของคุณ" : "ซองคำอวยพร"}
                 title={mine ? "การ์ดของคุณ" : "ดูคำอวยพร"}
-                onClick={() => {
-                  const c = cards.find((x) => x.id === p.id);
-                  if (c) setZoneReveal(c);
-                }}
+                onClick={() => openCard(p.id)}
               >
                 {mine && <span className="xz-pin-label">การ์ดของคุณ</span>}
               </button>
@@ -2381,6 +2443,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           onLoadMore={() => loadZone(zonePage + 1)}
           onLike={(id) => likeCard(id)}
           onShareCard={(card) => setShareOf({ kind: "card", card })}
+          onOpenCard={fetchCard}
           onClose={() => setZoneList(false)}
         />
       )}
@@ -2391,6 +2454,13 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           </button>
         </div>
       )}
+      {cardOpening && !zoneReveal && (
+        <div className="xz-opening" role="status">
+          <span className="xz-opening-dot" aria-hidden />
+          กำลังเปิดการ์ด…
+        </div>
+      )}
+
       {zoneReveal && (
         <CardReveal
           key={zoneReveal.id}

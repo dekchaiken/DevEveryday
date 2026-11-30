@@ -1,6 +1,6 @@
 // การ์ดอวยพรที่ผู้ใช้ส่งไปโซนคำอวยพรของแต่ละห้อง เก็บเป็น HASH ต่อห้อง (ช่อง = id)
 import { cmd, storeConfigured, txn } from "@/lib/redis";
-import { CARDS_PER_PERSON, type CardRecord, type CardSpec } from "@/lib/christmas/cardSpec";
+import { CARDS_PER_PERSON, type CardListItem, type CardRecord, type CardSpec } from "@/lib/christmas/cardSpec";
 import type { Social } from "@/lib/christmas/social";
 
 // owner คือ clientId ของผู้ส่ง ใช้นับโควตา และจะไม่ถูกส่งออกไปหน้าเว็บ
@@ -87,6 +87,25 @@ export function toPublic(c: StoredCard, likes: number): CardRecord {
   const { owner: _owner, ...rest } = c;
   void _owner;
   return { ...rest, likes };
+}
+
+// รายการสำหรับกำแพงโซนและหน้ารายการ: ส่งเฉพาะข้อมูลซอง ไม่ส่งของตกแต่งกับข้อความในการ์ด
+// การ์ดเต็มใบหนัก ~1.5 กิโลไบต์ ส่ง 300 ใบคือเกือบครึ่งเมกะไบต์ทั้งที่ยังไม่มีใครเปิดอ่าน
+// ตัวเต็มค่อยขอทีละใบตอนกดเปิดจริง (GET /api/christmas/card?id=...)
+// กำแพงในฉาก 3 มิติไม่ได้วาดสติ๊กเกอร์บนซอง จึงตัด envProps ออกได้อีก
+export function toPublicLight(c: StoredCard, likes: number, withEnvProps = true): CardListItem {
+  return {
+    id: c.id,
+    room: c.room,
+    createdAt: c.createdAt,
+    likes,
+    name: c.name,
+    envelope: c.envelope,
+    ...(c.envColor ? { envColor: c.envColor } : {}),
+    ...(c.envPattern ? { envPattern: c.envPattern } : {}),
+    ...(c.envInk ? { envInk: c.envInk } : {}),
+    ...(withEnvProps && c.envProps && c.envProps.length ? { envProps: c.envProps } : {}),
+  };
 }
 
 export function cardsLeft(cards: StoredCard[], clientId: string, limit = CARDS_PER_PERSON): number {

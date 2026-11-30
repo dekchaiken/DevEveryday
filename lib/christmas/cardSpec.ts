@@ -83,6 +83,21 @@ export type CardSpec = {
 // การ์ดที่บันทึกแล้วในห้อง พร้อมจำนวนถูกใจ
 export type CardRecord = CardSpec & { id: string; room: string; createdAt: number; likes: number; social?: Social };
 
+// ข้อมูลเท่าที่กำแพงโซนและหน้ารายการต้องใช้: เห็นแค่ซองกับชื่อ ยังไม่ต้องรู้ว่าในการ์ดมีอะไร
+// ขอการ์ดเต็มใบตอนกดเปิดอ่านจริงเท่านั้น
+export type CardListItem = {
+  id: string;
+  room: string;
+  createdAt: number;
+  likes: number;
+  name: string;
+  envelope: Envelope;
+  envColor?: string;
+  envPattern?: EnvPattern;
+  envInk?: string;
+  envProps?: CardProp[];
+};
+
 export const MAX_PROPS = 18;
 export const MAX_ENV_PROPS = 8;
 export const MAX_TEXTS = 4;
