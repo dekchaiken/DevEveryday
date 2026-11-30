@@ -38,6 +38,7 @@ import { consumeJourney, markInternalNav, markJourney } from "./skipIntro";
 import { JourneyVeil } from "./JourneyVeil";
 import { FeedPanel, Ticker, useFeed, weaveTicker } from "./FeedPanel";
 import { ShareCardModal, type ShareSubject } from "./ShareCard";
+import { Celebrate } from "./Celebrate";
 import { SkyOverlay, type SkyShow } from "./SkyOverlay";
 import { parseSkyStyle } from "@/lib/christmas/skyStyle";
 import { ProfileCard, SocialLinks } from "./ProfileCard";
@@ -1026,7 +1027,8 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     }
     // เห็นพลุและออร่าพุ่งรอบต้นก่อน แล้วข้อความจากแอดมินค่อยขึ้นตามมา
     treeRef.current?.celebrate();
-    window.setTimeout(() => setCelebrateOpen(true), 3200);
+    // เปิดฉากฉลองเกือบทันที ตัวคอมโพเนนต์จัดจังหวะเอง (แถบดำ เลขนับขึ้น แล้วค่อยมีแผง)
+    window.setTimeout(() => setCelebrateOpen(true), 500);
     fetch("/api/christmas/config")
       .then((r) => r.json())
       .then((c: { celebrateMessage?: string }) => setCelebrateMsg(c.celebrateMessage ?? ""))
@@ -1954,25 +1956,13 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       )}
       {/* ฉลองต้นครบ 999 คำอวยพร */}
       {celebrateOpen && (
-        <div className="xmas-celebrate" role="dialog" aria-modal="true" aria-labelledby="xmas-celebrate-title" onClick={() => setCelebrateOpen(false)}>
-          <div className="xmas-celebrate-confetti" aria-hidden>
-            {Array.from({ length: 36 }, (_, i) => (
-              <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 9) * 0.35}s`, background: ["#f2d98c", "#dc2643", "#7dd3fc", "#86efac", "#f9a8d4", "#ffffff"][i % 6] }} />
-            ))}
-          </div>
-          <div className="xmas-celebrate-card" onClick={(e) => e.stopPropagation()}>
-            <p className="xmas-celebrate-kicker">ต้นคริสต์มาส{room.name}</p>
-            <h2 id="xmas-celebrate-title">ครบ 999 คำอวยพรแล้ว!</h2>
-            <p className="xmas-celebrate-sub">ทุกคนช่วยกันแขวนจนต้นเต็ม 100% ขอบคุณที่มาร่วมส่งความสุขด้วยกัน</p>
-            <blockquote className="xmas-celebrate-msg">
-              <p>{celebrateMsg || "ขอบคุณทุกคำอวยพร ขอให้ทุกคนมีความสุขมาก ๆ ในเทศกาลนี้"}</p>
-              <cite>— ADMIN</cite>
-            </blockquote>
-            <button type="button" className="xmas-celebrate-btn" onClick={() => setCelebrateOpen(false)} autoFocus>
-              ฉลองด้วยกัน
-            </button>
-          </div>
-        </div>
+        <Celebrate
+          roomName={room.name}
+          total={TREE_CAPACITY}
+          message={celebrateMsg}
+          onClose={() => setCelebrateOpen(false)}
+          onInvite={() => setInviteOpen(true)}
+        />
       )}
 
       {/* แถบข้อความวิ่งด้านบน */}
