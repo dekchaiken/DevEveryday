@@ -1564,6 +1564,18 @@ function Settings({ dash, reload, toast }: { dash: Dash; reload: () => void; toa
               <option value="paynoi">paynoi ตรวจการโอนเข้า KBank อัตโนมัติ</option>
             </select>
           </label>
+          {/* บอกตรงนี้เลยว่าโหมดที่เลือกต้องตั้งตัวแปรอะไรบ้าง ถ้าไม่ตั้งจะรับเงินไม่ได้ */}
+          <p className="adm-hint">
+            โหมดนี้ต้องตั้งค่าใน Vercel ให้ครบก่อนถึงจะรับเงินได้:{" "}
+            <b>
+              {form.payMode === "paynoi"
+                ? "PAYNOI_API_KEY และ PAYNOI_ACCOUNT"
+                : form.payMode === "gateway"
+                  ? "OMISE_SECRET_KEY"
+                  : "XMAS_PROMPTPAY_ID (เบอร์พร้อมเพย์ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก)"}
+            </b>{" "}
+            ถ้ายังไม่ตั้ง หน้าเว็บจะขึ้นว่าปิดรับการสนับสนุนชั่วคราว
+          </p>
           <label>
             <span>ราคาปุ่มเลือกเร็ว (คั่นด้วยจุลภาค)</span>
             <input value={presets} onChange={(e) => setPresets(e.target.value)} />

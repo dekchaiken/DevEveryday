@@ -75,7 +75,10 @@ export default function SupportModal({
 
   const chosen = amount ?? (custom ? Number(custom) : null);
   const locked = order !== null && order.status !== "paid";
-  const disabled = cfg !== null && !cfg.enabled;
+  // ปิดรับเมื่อแอดมินปิดเอง หรือเมื่อยังตั้งค่าช่องทางชำระเงินไม่ครบ
+  // (ไม่งั้นคนจะกรอกจนจบแล้วเจอ error ตอนกดจ่าย ซึ่งไม่มีใครรู้ว่าต้องทำยังไงต่อ)
+  const payOff = cfg !== null && cfg.payReady === false;
+  const disabled = cfg !== null && (!cfg.enabled || payOff);
   const [nudge, setNudge] = useState(0); // นับครั้งที่กดถัดไปโดยยังไม่เลือก ใช้เล่นแอนิเมชันเตือน
 
   // ปิดด้วย Esc ได้เฉพาะตอนที่ไม่ได้รอชำระ
@@ -143,7 +146,7 @@ export default function SupportModal({
         </ul>
 
         {cfgError && <p className="xsup-msg is-err">{cfgError}</p>}
-        {disabled && <p className="xsup-msg is-err">ตอนนี้ปิดรับการสนับสนุนชั่วคราว</p>}
+        {disabled && <p className="xsup-msg is-err">ตอนนี้ปิดรับการสนับสนุนชั่วคราว ขอบคุณที่อยากช่วยนะครับ</p>}
 
         {order && (
           <div className="xsup-pay">
