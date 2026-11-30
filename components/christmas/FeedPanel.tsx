@@ -187,15 +187,60 @@ export function FeedPanel({
   );
 }
 
-// แถบข้อความวิ่งด้านบน: คำอวยพรล่าสุดและข้อความ Exclusive
-export function Ticker({ items }: { items: { key: string; text: string; exclusive?: boolean }[] }) {
-  if (items.length === 0) return null;
-  const row = items.map((it) => (
-    <span key={it.key} className={`xmas-tick-item ${it.exclusive ? "is-exclusive" : ""}`}>
-      {it.exclusive && <Icon name="star" size={14} />}
-      {it.text}
+// แถบข้อความวิ่งด้านบน: คำอวยพรทั่วไปเป็นข้อความธรรมดา ส่วนที่ชำระเงินจะเป็นป้ายเด่น
+export type TickTier = "wish" | "support" | "exclusive";
+export type TickItem = { key: string; name?: string; text: string; tier?: TickTier };
+
+const TIER_LABEL: Record<Exclude<TickTier, "wish">, string> = {
+  exclusive: "EXCLUSIVE",
+  support: "ผู้สนับสนุน",
+};
+
+function TickOne({ it }: { it: TickItem }) {
+  const tier = it.tier ?? "wish";
+  if (tier === "wish") {
+    return (
+      <span className="xmas-tick-item">
+        {it.name ? (
+          <>
+            <b>{it.name}</b>
+            {it.text}
+          </>
+        ) : (
+          it.text
+        )}
+      </span>
+    );
+  }
+  return (
+    <span className={`xmas-tick-item is-paid is-${tier}`}>
+      <span className="xmas-tick-badge">
+        <Icon name={tier === "exclusive" ? "crown" : "gift"} size={13} />
+        <span>{TIER_LABEL[tier]}</span>
+      </span>
+      {it.name && <b>{it.name}</b>}
+      <span className="xmas-tick-msg">{it.text}</span>
     </span>
-  ));
+  );
+}
+
+// สลับให้ป้ายที่ชำระเงินแทรกอยู่ทุก ๆ สองคำอวยพร ไม่กองอยู่หัวแถวจนหายไปทั้งรอบ
+export function weaveTicker(paid: TickItem[], plain: TickItem[]): TickItem[] {
+  if (paid.length === 0) return plain;
+  if (plain.length === 0) return paid;
+  const out: TickItem[] = [];
+  let pi = 0;
+  for (let i = 0; i < plain.length; i++) {
+    out.push(plain[i]);
+    if (pi < paid.length && (i + 1) % 2 === 0) out.push(paid[pi++]);
+  }
+  while (pi < paid.length) out.push(paid[pi++]);
+  return out;
+}
+
+export function Ticker({ items }: { items: TickItem[] }) {
+  if (items.length === 0) return null;
+  const row = items.map((it) => <TickOne key={it.key} it={it} />);
   return (
     <div className="xmas-ticker" role="marquee" aria-label="คำอวยพรล่าสุด">
       <div className="xmas-ticker-track">

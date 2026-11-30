@@ -8780,3 +8780,131 @@ body:has(.xmas-focus) .xmas-inbox-btn {
 /* หน้าต่างภารกิจที่เปิดอยู่ต้องอยู่เหนือปุ่มซูม (จอ 360px ปุ่มซูมทับปุ่ม "แขวนคำอวยพร") */
 .xmas-mission {
   z-index: 7;}
+
+/* ==========================================================================
+   แถบข้อความวิ่ง: แยกระดับให้ชัด
+   คำอวยพรทั่วไป = ข้อความเปล่า ๆ อ่านสบาย
+   ผู้สนับสนุน / Exclusive = ป้ายมีกรอบ มีตรา ดูพรีเมียมกว่า
+   ========================================================================== */
+.xmas-ticker {
+  height: 42px;}
+.xmas-ticker-group {
+  gap: 30px;
+  padding-right: 30px;}
+
+/* ระดับธรรมดา: ไม่มีกรอบ ไม่มีไอคอน เหลือจุดคั่นเล็ก ๆ กับชื่อผู้เขียน */
+.xmas-tick-item {
+  gap: 6px;
+  font-size: 15.5px;
+  color: rgba(239, 231, 208, 0.82);}
+.xmas-tick-item > b {
+  font-weight: 600;
+  font-style: normal;
+  color: rgba(232, 209, 154, 0.92);}
+.xmas-tick-item > b::after {
+  content: ": ";
+  color: rgba(239, 231, 208, 0.55);
+  font-weight: 400;}
+
+/* ระดับที่ชำระเงิน: แคปซูลมีกรอบ ตัวหนังสือตั้งตรง ไม่เอียงเหมือนคำอวยพรทั่วไป */
+.xmas-tick-item.is-paid {
+  position: relative;
+  overflow: hidden;
+  gap: 8px;
+  padding: 4px 14px 4px 5px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 14.5px;
+  line-height: 1.25;
+  border: 1px solid transparent;}
+.xmas-tick-item.is-paid::before {
+  display: none;}
+.xmas-tick-item.is-paid > b {
+  font-weight: 700;
+  letter-spacing: 0.01em;}
+.xmas-tick-item.is-paid > b::after {
+  content: none;}
+.xmas-tick-msg {
+  color: rgba(255, 252, 244, 0.86);
+  max-width: 46ch;
+  overflow: hidden;
+  text-overflow: ellipsis;}
+
+/* ตราบอกระดับ */
+.xmas-tick-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 3px 9px 3px 7px;
+  border-radius: 999px;
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;}
+.xmas-tick-badge .xicon {
+  flex: none;}
+
+/* Exclusive: ทองเต็มใบ มีแสงกวาดผ่านเป็นจังหวะ */
+.xmas-tick-item.is-exclusive {
+  color: #fff8e6;
+  border-color: rgba(232, 209, 154, 0.72);
+  background:
+    linear-gradient(100deg, rgba(184, 144, 74, 0.42), rgba(232, 209, 154, 0.2) 45%, rgba(184, 144, 74, 0.4));
+  box-shadow:
+    0 0 0 1px rgba(255, 244, 214, 0.14) inset,
+    0 6px 18px -8px rgba(232, 209, 154, 0.55);}
+.xmas-tick-item.is-exclusive > b {
+  color: #fff3d0;
+  text-shadow: 0 1px 6px rgba(184, 144, 74, 0.7);}
+.xmas-tick-item.is-exclusive .xmas-tick-badge {
+  color: #40270a;
+  background: linear-gradient(180deg, #ffe9ae, #d9a74c);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset;}
+.xmas-tick-item.is-exclusive::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 38%, rgba(255, 249, 230, 0.42) 50%, transparent 62%);
+  transform: translateX(-120%);
+  animation: xmas-tick-shine 4.8s ease-in-out infinite;}
+@keyframes xmas-tick-shine {
+  0%, 62% { transform: translateX(-120%);}
+  100% { transform: translateX(120%);}}
+
+/* ผู้สนับสนุน: โทนแดงเบอร์รีนุ่มกว่า เด่นแต่ไม่แย่งที่ Exclusive */
+.xmas-tick-item.is-support {
+  color: #ffeef1;
+  border-color: rgba(192, 53, 76, 0.6);
+  background: linear-gradient(100deg, rgba(155, 28, 49, 0.46), rgba(192, 53, 76, 0.26));
+  box-shadow: 0 6px 16px -10px rgba(192, 53, 76, 0.7);}
+.xmas-tick-item.is-support > b {
+  color: #ffd9df;}
+.xmas-tick-item.is-support .xmas-tick-badge {
+  color: #fff0f2;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 0 0 1px rgba(255, 214, 221, 0.4) inset;}
+.xmas-tick-item.is-support .xicon {
+  color: #ffd9df;}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-tick-item.is-exclusive::after {
+    animation: none;
+    opacity: 0;}}
+
+@media (max-width: 759px) {
+  .xmas-ticker {
+    height: 36px;}
+  .xmas-tick-item {
+    font-size: 13.5px;}
+  .xmas-tick-item.is-paid {
+    font-size: 12.5px;
+    padding: 3px 11px 3px 4px;}
+  .xmas-tick-badge {
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+    padding: 2px 7px 2px 5px;}
+  .xmas-tick-msg {
+    max-width: 28ch;}}
