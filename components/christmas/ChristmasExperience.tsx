@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import type { ChristmasState, Ornament, OrnamentColor, OrnamentShape, ShowEvent } from "@/lib/christmas/types";
-import { ORNAMENT_COLORS, ORNAMENT_FINISHES, ORNAMENT_SHAPES, TREE_CAPACITY, type OrnamentFinish } from "@/lib/christmas/types";
+import { MAX_TREES, ORNAMENT_COLORS, ORNAMENT_FINISHES, ORNAMENT_SHAPES, TREE_CAPACITY, treesOf, type OrnamentFinish } from "@/lib/christmas/types";
 import { COLOR_INFO, colorLabel, FINISH_LABEL, isHex, ornamentHex, SHAPE_LABEL } from "@/lib/christmas/ornamentStyle";
 import type { HuntHint, Preview, ScenePlay, TreeSceneHandle } from "./TreeScene";
 import { DEFAULT_ACTIVITIES, type ActivityConfig } from "@/lib/christmas/activities";
@@ -83,9 +83,18 @@ function nextDelay(base: number, fails: number): number | null {
   const idle = Date.now() - lastInputAt > 120000;
   return Math.min(60000, (idle ? base * 4 : base) * Math.pow(2, Math.min(fails, 4)));
 }
+// ตัวเลขบนกระดาน: เต็มไปกี่ต้นแล้วและต้นที่กำลังแขวนมีกี่ลูก
+function rowLabel(grandTotal: number): string {
+  const { rounds, hung } = treesOf(grandTotal);
+  return rounds > 0 ? `${rounds} ต้น + ${hung.toLocaleString("th-TH")}` : hung.toLocaleString("th-TH");
+}
+
 // ข้อความบอกว่าห่างคู่แข่งเท่าไร เลือกประโยคที่กระตุ้นที่สุดในสถานการณ์นั้น
 function raceLine(r: Race): string {
-  if (r.champion) return "ต้นเต็มแล้ว เป็นแชมป์ของประเทศ";
+  if (r.champion) {
+    const t = treesOf(r.hung).rounds;
+    return t > 1 ? `แชมป์ของประเทศ · เต็มแล้ว ${t} ต้น` : "เข้าเส้นชัยแล้ว เป็นแชมป์ของประเทศ";
+  }
   if (r.ahead) {
     const gap = Math.max(1, r.ahead.hung - r.hung);
     return `อีก ${gap.toLocaleString("th-TH")} ลูกแซง${r.ahead.name}`;
@@ -98,7 +107,7 @@ function raceLine(r: Race): string {
 }
 
 const RACE_POLL_MS = 60000; // อันดับจังหวัดเปลี่ยนช้ากว่าสถานะห้อง ดึงนาทีละครั้งพอ
-type RaceRow = { id: string; name: string; hung: number };
+type RaceRow = { id: string; name: string; hung: number }; // hung = ยอดรวมทุกต้นของจังหวัดนั้น
 type Race = {
   rank: number;
   total: number;
@@ -995,8 +1004,10 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   }, [state, local]);
 
   // ---------- จำนวนคำอวยพรบนต้น (0–999) ออร่าบนต้นไต่ขึ้นตามเปอร์เซ็นต์นี้ ----------
-  const hung = Math.min(ornaments.length, TREE_CAPACITY);
+  const hung = Math.min(ornaments.length, TREE_CAPACITY); // ลูกบนต้นที่กำลังแขวน
   const hungPct = Math.floor((hung / TREE_CAPACITY) * 100);
+  const rounds = state?.rounds ?? 0; // ต้นที่แขวนเต็มไปแล้วในห้องนี้
+  const grand = state?.grand ?? hung; // ยอดรวมทุกต้น
   // ลูกบอลของเราในห้องนี้ (ใหม่สุดก่อน) และลำดับที่ของแต่ละลูกบนต้น (ลูกแรกที่แขวน = 1)
   const myInRoom = useMemo(() => ornaments.filter((o) => myOrns.has(o.id)), [ornaments, myOrns]);
   const orderOf = useMemo(() => {
@@ -1014,12 +1025,14 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     setMissionOpen(false);
     setFocus(target);
   }
-  const treeFull = hung >= TREE_CAPACITY; // ต้นเต็ม: แขวนเพิ่มไม่ได้แล้ว
+  // ต้นเต็มก็ปลูกต้นใหม่แล้วแขวนต่อ จะตันก็ต่อเมื่อครบเพดานทั้งห้องจริง ๆ
+  const treeFull = rounds >= MAX_TREES;
   missionBusy.current = guideOn || !giftDone || !profile || studioOpen || chooseOpen || sheetOpen || zoneOpen || inviteOpen || decorOpen || exclusiveOpen || supportOpen || profileEdit || feedOpen || rankOpen || !!focus || !!shareOf || !!sharedCard || pickMode || giantPick !== null || doorGo || celebrateOpen;
   // ต้นครบ 999 คำอวยพร: ฉลองทั้งห้อง (แต่ละเครื่องเห็นครั้งเดียว) พร้อมข้อความจากแอดมิน
   useEffect(() => {
-    if (hung < TREE_CAPACITY || !giftDone || !sceneReady) return;
-    const key = `xmas-celebrated-${roomId}`;
+    // ฉลองทุกครั้งที่มีต้นเต็มเพิ่มหนึ่งต้น (เครื่องเดียวเห็นครั้งเดียวต่อหนึ่งต้น)
+    if (rounds < 1 || !giftDone || !sceneReady) return;
+    const key = `xmas-celebrated-${roomId}-r${rounds}`;
     try {
       if (localStorage.getItem(key) === "1") return;
       localStorage.setItem(key, "1");
@@ -1034,7 +1047,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       .then((r) => r.json())
       .then((c: { celebrateMessage?: string }) => setCelebrateMsg(c.celebrateMessage ?? ""))
       .catch(() => {});
-  }, [hung, giftDone, sceneReady, roomId]);
+  }, [rounds, giftDone, sceneReady, roomId]);
 
 
   // ---------- ฟอร์มแขวนลูกบอล ----------
@@ -1320,6 +1333,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           decor={decor}
           markerSlot={markerSlot}
           zoneCards={cards}
+          rounds={rounds}
           onZoneCardClick={(id) => openCard(id)}
           onAwayChange={setAway}
           onZoneStop={(index, total) => setZoneStop({ index, total })}
@@ -1752,13 +1766,19 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             aria-label={`ภารกิจ แขวนแล้ว ${hung} จาก ${TREE_CAPACITY} ลูก แตะเพื่อดูรายละเอียด`}
             onClick={() => setMissionOpen((v) => !v)}
           >
-            <span className="xmas-tree-count-label">{hung >= TREE_CAPACITY ? "ต้นเต็มแล้ว" : "แขวนแล้ว"}</span>
+            <span className="xmas-tree-count-label">{rounds > 0 ? `ต้นที่ ${rounds + 1}` : "แขวนแล้ว"}</span>
             <b>{hung.toLocaleString("th-TH")}</b>
             <span className="xmas-tree-count-max">/ {TREE_CAPACITY}</span>
             <span className="xmas-tree-count-bar" aria-hidden>
               <i style={{ width: `${Math.max(hungPct, hung > 0 ? 1 : 0)}%` }} />
             </span>
             <span className="xmas-tree-count-pct">{hung > 0 && hungPct === 0 ? "<1%" : `${hungPct}%`}</span>
+            {rounds > 0 && (
+              <span className="xmas-tree-done" aria-label={`แขวนเต็มไปแล้ว ${rounds} ต้น`}>
+                <Icon name="tree" size={13} />
+                {rounds} ต้น
+              </span>
+            )}
             <span className="xmas-mission-tag" aria-hidden>ภารกิจ</span>
           </button>
           {!missionOpen && race && race.rank > 0 && (
@@ -1866,19 +1886,19 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                       <li>
                         <i>#{race.rank - 1}</i>
                         <b>{race.ahead.name}</b>
-                        <em>{race.ahead.hung.toLocaleString("th-TH")}</em>
+                        <em>{rowLabel(race.ahead.hung)}</em>
                       </li>
                     )}
                     <li className="is-me">
                       <i>#{race.rank}</i>
                       <b>{room.name}</b>
-                      <em>{race.hung.toLocaleString("th-TH")}</em>
+                      <em>{rowLabel(race.hung)}</em>
                     </li>
                     {race.behind && (
                       <li>
                         <i>#{race.rank + 1}</i>
                         <b>{race.behind.name}</b>
-                        <em>{race.behind.hung.toLocaleString("th-TH")}</em>
+                        <em>{rowLabel(race.behind.hung)}</em>
                       </li>
                     )}
                   </ul>
@@ -1900,10 +1920,12 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                   </a>
                 </div>
               )}
-              <b className="xmas-mission-title">{hung >= TREE_CAPACITY ? `ต้น${room.name}เต็มแล้ว 🎉` : `ช่วยกันแขวนให้ครบ ${TREE_CAPACITY} ลูก`}</b>
+              <b className="xmas-mission-title">
+                {rounds > 0 ? `${room.name}เต็มไปแล้ว ${rounds} ต้น` : `ช่วยกันแขวนให้ครบ ${TREE_CAPACITY} ลูก`}
+              </b>
               <p>
-                {hung >= TREE_CAPACITY
-                  ? "ขอบคุณทุกคน ต้นนี้ส่องแสงออร่าทองแล้ว ชวนเพื่อนมาชมพลุฉลองได้เลย"
+                {rounds > 0
+                  ? `รวมแล้ว ${grand.toLocaleString("th-TH")} คำอวยพร · อีก ${(TREE_CAPACITY - hung).toLocaleString("th-TH")} ลูกต้นที่ ${rounds + 1} จะเต็มอีกต้น`
                   : `อีก ${(TREE_CAPACITY - hung).toLocaleString("th-TH")} ลูก ต้นจะเต็มและทั้งห้องได้ชมพลุฉลองกับออร่าทองพร้อมกัน ยิ่งชวนเพื่อนมาช่วยยิ่งเต็มไว`}
               </p>
               <div className="xmas-mission-steps">
@@ -2277,14 +2299,14 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                 <b>
                   แขวนคำอวยพร
                   {treeFull ? (
-                    <em className="xq-badge is-done">ต้นเต็มแล้ว</em>
+                    <em className="xq-badge is-done">เต็มทุกต้นแล้ว</em>
                   ) : (
                     ornLeft !== null && <em className={`xq-badge ${ornDone ? "is-done" : ""}`}>{ornDone ? "ครบแล้ว" : `เหลือ ${ornLeft}/${ornLimit} ลูก`}</em>
                   )}
                 </b>
                 <small>
                   {treeFull
-                    ? `ต้น${room.name}ครบ ${TREE_CAPACITY} ลูกแล้ว แขวนเพิ่มไม่ได้ แต่ยังทำการ์ดอวยพรส่งเข้าโซนได้ไม่จำกัดจำนวนคน`
+                    ? `${room.name}แขวนครบทุกต้นแล้ว แต่ยังทำการ์ดอวยพรส่งเข้าโซนได้ไม่จำกัดจำนวนคน`
                     : `แขวนลูกบอลบนต้นคริสต์มาส เลือกสี รูปทรง และเขียนคำอวยพรสั้น ๆ แขวนได้ ${ornLimit} ลูกต่อห้อง`}
                 </small>
               </span>

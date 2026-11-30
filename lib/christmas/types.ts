@@ -13,7 +13,15 @@ export const ORNAMENT_SHAPES = ["ball", "star", "bell", "gift", "heart", "snowfl
 export const ORNAMENT_FINISHES = ["gloss", "matte", "glitter"] as const;
 export type OrnamentFinish = (typeof ORNAMENT_FINISHES)[number];
 // จำนวนคำอวยพรที่ต้นคริสต์มาสหนึ่งต้นรับได้ (ครบแล้ว = 100% และฉลองทั้งห้อง)
-export const TREE_CAPACITY = 999;
+export const TREE_CAPACITY = 999; // หนึ่งต้นจุได้เท่านี้
+// ต้นเต็มแล้วไม่ตัน: ห้องจะปลูกต้นใหม่ข้าง ๆ แล้วแขวนต่อ
+export const MAX_TREES = 20; // เพดานกันพลาดของทั้งห้อง (เกือบสองหมื่นลูกต่อจังหวัด)
+
+// แยกยอดรวมเป็น "เต็มไปแล้วกี่ต้น" กับ "ต้นที่กำลังแขวนมีกี่ลูก"
+export function treesOf(grand: number) {
+  const rounds = Math.floor(grand / TREE_CAPACITY);
+  return { rounds, hung: grand - rounds * TREE_CAPACITY };
+}
 // ลูกบอลคำอวยพรต่อคนต่อห้อง (นับที่เซิร์ฟเวอร์)
 export const ORNAMENTS_PER_PERSON = 3;
 export type OrnamentShape = (typeof ORNAMENT_SHAPES)[number];
@@ -61,7 +69,9 @@ export type GiantSign = { name: string; message: string; amount: number; paidAt:
 export type ChristmasState = {
   version: number;
   cut?: number; // รอบการลบลูกบอล (เปลี่ยน = ต้องโหลดใหม่ทั้งหมด)
-  total?: number; // จำนวนลูกบอลทั้งหมดบนต้น
+  total?: number; // จำนวนลูกบอลบนต้นที่กำลังแขวนอยู่ (0..TREE_CAPACITY)
+  rounds?: number; // จำนวนต้นที่แขวนเต็มไปแล้วในห้องนี้
+  grand?: number; // ยอดรวมทุกต้นตั้งแต่เริ่ม
   added?: Ornament[]; // มีเมื่อขอแบบเฉพาะส่วนที่เพิ่ม: ลูกใหม่ (ใหม่สุดก่อน) และ ornaments จะว่าง
   ornaments: Ornament[];
   events: ShowEvent[]; // เฉพาะเหตุการณ์ที่ยังไม่จบ

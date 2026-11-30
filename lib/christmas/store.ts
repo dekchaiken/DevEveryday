@@ -1,7 +1,7 @@
 // เก็บสถานะต้นคริสต์มาสแยกตามห้อง ใช้ฐานข้อมูลกลาง (Supabase หรือ Upstash ดู lib/redis.ts) ถ้าตั้งค่าไว้
 // ถ้ายังไม่ได้ตั้งค่า จะใช้หน่วยความจำของเซิร์ฟเวอร์ (ใช้ได้เฉพาะตอนพัฒนาในเครื่อง)
 import { cmd, pipeline, storeConfigured } from "@/lib/redis";
-import { TREE_CAPACITY, type ChristmasState, type Ornament, type ShowEvent } from "@/lib/christmas/types";
+import { MAX_TREES, TREE_CAPACITY, treesOf, type ChristmasState, type Ornament, type ShowEvent } from "@/lib/christmas/types";
 import { ROOM_CAPACITY, ROOMS } from "@/lib/christmas/rooms";
 import { listGiants, listHeldSpots } from "@/lib/christmas/orders";
 
@@ -10,8 +10,14 @@ async function publicGiants(room: string) {
   return (await listGiants(room)).map(({ orderId: _orderId, ...g }) => g);
 }
 
-// ต้นหนึ่งต้นแขวนได้ไม่เกินความจุ (ครบแล้วปิดรับ ไม่ลบลูกเก่าทิ้ง)
+// ความจุของต้นหนึ่งต้น
 const MAX_ORNAMENTS = TREE_CAPACITY;
+// พอต้นหนึ่งเต็ม จะปลูกต้นใหม่ข้าง ๆ แล้วแขวนต่อ ไม่ได้ตันที่ 999
+// รายการลูกบอลเก็บยาวต่อเนื่องไปเรื่อย ๆ (ใหม่สุดอยู่หัวรายการ) แล้วคำนวณเอาว่า
+//   ต้นที่เต็มแล้ว = ยอดรวม ÷ 999 (ปัดลง) · ลูกบนต้นที่กำลังแขวน = ยอดรวม เศษ 999
+// จึงไม่ต้องย้ายข้อมูลไปไหน และไม่มีคำอวยพรของใครหายไป
+const HARD_CAP = MAX_ORNAMENTS * MAX_TREES;
+
 const SHOW_MEMORY_MS = 10 * 60 * 1000; // เก็บเหตุการณ์ที่จบแล้วไว้สักพักก่อนลบ
 const GAP_MS = 1500; // เว้นช่วงระหว่างพลุ/ข้อความ
 // เวลานำหน้าก่อนเริ่มเล่น ต้องมากกว่าความล่าช้าของการโพลสถานะ (ประมาณ 3–4 วินาที)
@@ -67,12 +73,15 @@ const K = {
 export async function readState(room: string, now: number, have?: number, knownCut?: number): Promise<ChristmasState> {
   if (!persistent()) {
     const m = memRoom(room);
-    const delta = have !== undefined && knownCut === m.cut && have <= m.ornaments.length;
+    const { rounds, hung } = treesOf(m.ornaments.length);
+    const delta = have !== undefined && knownCut === m.cut && have <= hung;
     return {
       version: m.version,
       cut: m.cut,
-      total: m.ornaments.length,
-      ...(delta ? { added: m.ornaments.slice(0, m.ornaments.length - have!), ornaments: [] } : { ornaments: m.ornaments.slice(0, MAX_ORNAMENTS) }),
+      total: hung,
+      rounds,
+      grand: m.ornaments.length,
+      ...(delta ? { added: m.ornaments.slice(0, hung - have!), ornaments: [] } : { ornaments: m.ornaments.slice(0, hung) }),
       events: m.events.filter((e) => e.startAt + e.duration > now),
       giants: await publicGiants(room),
       holds: await listHeldSpots(room, now),
@@ -92,16 +101,20 @@ export async function readState(room: string, now: number, have?: number, knownC
     memo(`ho:${room}`, 8000, () => listHeldSpots(room, now)),
   ]);
   const cut = Number(cutRaw ?? 0);
-  const total = Number(len ?? 0);
+  const grand = Number(len ?? 0);
+  // ส่งเฉพาะลูกบนต้นที่กำลังแขวน ต้นที่เต็มแล้วไม่ต้องส่งรายตัว (ฉากวาดเป็นต้นเต็มอยู่แล้ว)
+  const { rounds, hung: total } = treesOf(grand);
   const delta = have !== undefined && knownCut === cut && have <= total;
   // เผื่อ 5 ลูกเผื่อมีคนแขวนเพิ่มระหว่างอ่าน หน้าเว็บตัดลูกซ้ำด้วย id
-  const want = delta ? total - have! : MAX_ORNAMENTS;
-  const ornRaw = want > 0 ? ((await cmd<string[]>("LRANGE", K.orn(room), 0, Math.min(MAX_ORNAMENTS, want + (delta ? 5 : 0)) - 1)) ?? []) : [];
+  const want = delta ? total - have! : total;
+  const ornRaw = want > 0 ? ((await cmd<string[]>("LRANGE", K.orn(room), 0, Math.min(total, want + (delta ? 5 : 0)) - 1)) ?? []) : [];
   const list = ornRaw.map((s) => JSON.parse(s) as Ornament);
   return {
     version: Number(ver ?? 0),
     cut,
     total,
+    rounds,
+    grand,
     ...(delta ? { added: list, ornaments: [] } : { ornaments: list }),
     events: ((evtRaw as string[] | null) ?? []).map((s) => JSON.parse(s) as ShowEvent),
     giants,
@@ -116,21 +129,28 @@ export async function readState(room: string, now: number, have?: number, knownC
 export async function addOrnament(room: string, o: Ornament): Promise<boolean> {
   if (!persistent()) {
     const m = memRoom(room);
-    if (m.ornaments.length >= MAX_ORNAMENTS) return false;
+    if (m.ornaments.length >= HARD_CAP) return false;
     m.ornaments.unshift(o);
     m.version++;
-    if (m.ornaments.length === MAX_ORNAMENTS) await recordChampion(room, o.createdAt);
+    if (m.ornaments.length % MAX_ORNAMENTS === 0) {
+      m.cut++; // ต้นเต็มพอดี: ให้ทุกเครื่องโหลดรายการใหม่ จะได้เริ่มนับต้นถัดไปตรงกัน
+      if (m.ornaments.length === MAX_ORNAMENTS) await recordChampion(room, o.createdAt);
+    }
     return true;
   }
   const json = JSON.stringify(o);
-  const len = await cmd<number>("LPUSH", K.orn(room), json);
-  if (Number(len) > MAX_ORNAMENTS) {
+  const len = Number(await cmd<number>("LPUSH", K.orn(room), json));
+  if (len > HARD_CAP) {
     await cmd("LREM", K.orn(room), 1, json);
     return false;
   }
   await cmd("INCR", K.ver(room));
-  // ลูกที่ 999 พอดี: บันทึกเวลาที่จังหวัดนี้แขวนครบ (ใช้จัดอันดับแชมป์บนหน้าเลือกจังหวัด)
-  if (Number(len) === MAX_ORNAMENTS) await recordChampion(room, o.createdAt);
+  if (len % MAX_ORNAMENTS === 0) {
+    // ต้นเต็มพอดี: ขึ้นรอบใหม่ บวก cut เพื่อให้ทุกเครื่องโหลดรายการใหม่พร้อมกัน
+    await cmd("INCR", K.cut(room));
+    // ลูกที่ 999 ของต้นแรกเท่านั้นที่นับเป็นเวลาเข้าเส้นชัย (ใช้จัดอันดับแชมป์)
+    if (len === MAX_ORNAMENTS) await recordChampion(room, o.createdAt);
+  }
   return true;
 }
 
@@ -239,7 +259,8 @@ export async function roomTotals(): Promise<Record<string, { ornaments: number; 
     cmds.push(["HLEN", `xmas:${r.id}:giants`]);
   }
   const res = await pipeline<number>(cmds);
-  ROOMS.forEach((r, i) => (out[r.id] = { ornaments: Math.min(MAX_ORNAMENTS, Number(res[i * 2]) || 0), giants: Number(res[i * 2 + 1]) || 0 }));
+  // ส่งยอดรวมทุกต้น ไม่ตัดที่ 999 เพราะกระดานต้องรู้ว่าจังหวัดนั้นเต็มไปแล้วกี่ต้น
+  ROOMS.forEach((r, i) => (out[r.id] = { ornaments: Number(res[i * 2]) || 0, giants: Number(res[i * 2 + 1]) || 0 }));
   return out;
 }
 
