@@ -468,7 +468,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         __cam: camera,
         __scene: scene,
         __renderer: renderer,
-        // ตอนพัฒนา: บังคับระดับรูปทรงลูกบอลเพื่อถ่ายภาพเทียบ (null = กลับไปตัดสินตามระยะกล้องเอง)
+        // ตอนพัฒนา: บังคับระดับรูปทรงลูกบอลเพื่อถ่ายภาพเทียบ (ปกติใช้แบบหยาบตลอด)
         __ornDetail: (low: boolean | null) => {
           forceDetail = low;
           if (low !== null) ornLayer.setDetail(low);
