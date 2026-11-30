@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   }
   if (!(await addOrnament(room.id, ornament))) {
     await releaseOrnamentSlot(room.id, clientId);
-    return NextResponse.json({ error: "ต้นคริสต์มาสห้องนี้แขวนครบ 999 คำอวยพรแล้ว ขอบคุณทุกคนมาก ๆ" }, { status: 409 });
+    return NextResponse.json({ error: "ห้องนี้แขวนครบทุกต้นแล้ว ขอบคุณทุกคนมาก ๆ" }, { status: 409 });
   }
   await writeLog({ type: "ornament", room: room.id, actor: maskIp(ip), text: `${ornament.name} · ${ornament.shape}/${ornament.color}: ${ornament.wish || "-"}` });
   return NextResponse.json({ ok: true, ornament, left: await ornamentsLeft(room.id, clientId, limit), limit });

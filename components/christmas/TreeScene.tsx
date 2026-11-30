@@ -15,6 +15,7 @@ import { ORNAMENT_HEX, ornamentPosition, pointToHeightAngle, surfaceNormal, TREE
 import { buildTreeModel, type TreeVariant } from "./treeModel";
 import { createOrnamentLayer } from "./ornamentLayer";
 import { createTreeAura } from "./treeAura";
+import { createTreeGrove } from "./treeGrove";
 import { buildPlaza } from "./plazaScenery";
 import { drawGiantBoard, type BoardStyle } from "./skyArt";
 import { DEFAULT_GIANT_LOOK, parseGiantLook, type GiantLook } from "@/lib/christmas/giant";
@@ -67,6 +68,7 @@ export type TreeSceneHandle = {
   dropGift: (g: GiftRecord) => void; // ของขวัญใหม่ตกลงใต้ต้น พร้อมกล้องหันไปดู
   highlightDecor: (slot: number) => void;
   focusOrnament: (id: string | null) => void;
+  setRounds: (n: number) => void;
   focusDecor: (d: Decor | null) => void;
   focusGiant: (spot: number | null) => void; // กล้องบินไปหาบ้านหิมะ Exclusive และกลับมุมเดิมเมื่อส่ง null
   project: (x: number, y: number, z: number) => { x: number; y: number; visible: boolean }; // พิกัดจอของจุดในโลก (ใช้วางคำอธิบายข้างโมเดล)
@@ -99,6 +101,7 @@ type Props = {
   markerSlot: number | null; // ช่องที่กำลังเลือกบนพื้น
   onGroundPick: (slot: number | null) => void; // โหมดเลือกบนฉาก: ช่องตรงจุดที่แตะ (null = ตรงนั้นวางไม่ได้)
   zoneCards?: CardListItem[]; // การ์ดที่แขวนบนรั้วโซนคำอวยพร (ใช้แค่ข้อมูลซอง)
+  rounds?: number; // จำนวนต้นที่แขวนเต็มไปแล้วในห้องนี้
   onZoneCardClick?: (id: string) => void;
   onAwayChange?: (away: boolean) => void; // บอกพาเรนต์ว่ากล้องอยู่นอกมุมเดิมหรือไม่
   onZoneStop?: (index: number, total: number) => void; // กำแพงที่กำลังชมในหมู่บ้าน
@@ -202,7 +205,7 @@ function mergeStaticMeshes(root: THREE.Group, keep: Set<THREE.Object3D>) {
 const TREE_VARIANT: TreeVariant = "classic";
 
 // ฉากต้นคริสต์มาสด้วย Three.js: ใบไม้แบบจุดระยิบ ไฟประดับ ลูกบอลโลหะ หิมะ และพลุ
-export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
+export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
   const snowingRef = useRef(snowing);
   snowingRef.current = snowing;
   const mountRef = useRef<HTMLDivElement>(null);
@@ -221,6 +224,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     highlightDecor: (slot: number) => void;
     setGiants: (list: GiantSpec[]) => void;
     setZoneCards: (list: CardListItem[]) => void;
+    setRounds: (n: number) => void; // จำนวนต้นที่แขวนเต็มไปแล้ว
     setDecor: (list: Decor[]) => void;
     setMarker: (slot: number | null) => void;
     setPickMode: (mode: false | "doll" | "giant", taken: number[], giant?: { taken: number[]; held: number[]; spot: number | null } | null) => void;
@@ -230,8 +234,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   // ค่าล่าสุดของข้อมูลห้อง: ฉากสร้างแบบแบ่งช่วง ข้อมูลที่มาระหว่างนั้นจะถูกใส่ให้ครบตอนฉากพร้อม
-  const latest = useRef({ crowd, decor, giants, ornaments, preview, reducedMotion, markerSlot, pickMode, giantPickState, zoneCards, hunt, play, gifts });
-  latest.current = { crowd, decor, giants, ornaments, preview, reducedMotion, markerSlot, pickMode, giantPickState, zoneCards, hunt, play, gifts };
+  const latest = useRef({ crowd, decor, giants, ornaments, preview, reducedMotion, markerSlot, pickMode, giantPickState, zoneCards, rounds, hunt, play, gifts });
+  latest.current = { crowd, decor, giants, ornaments, preview, reducedMotion, markerSlot, pickMode, giantPickState, zoneCards, rounds, hunt, play, gifts };
 
   // สร้างฉากครั้งเดียวเมื่อ mount
   useEffect(() => {
@@ -397,6 +401,9 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const tree = buildTreeModel({ variant: TREE_VARIANT, small: isSmall, glowTex, starLight: false });
     tree.group.name ||= "tree";
     scene.add(tree.group);
+    // ต้นที่แขวนเต็มไปแล้วยืนเรียงอยู่ด้านหลัง (สร้างเมื่อมีจริงเท่านั้น)
+    const grove = createTreeGrove({ variant: TREE_VARIANT, glowTex, small: isSmall });
+    scene.add(grove.group);
     if (await stage()) return abort();
     const hitCone = tree.hitMesh;
     // ลานหินลายทองรอบต้น รั้วไม้เท้าลูกกวาดกับโคมไฟ และอุโมงค์ซุ้มไฟตามทางไปโซนคำอวยพร
@@ -1250,6 +1257,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       const frameDt = Math.min(0.05, (now - lastFrameAt) / 1000);
       lastFrameAt = now;
       tree.update(t, reduced);
+      grove.update(t, reduced);
       plaza.update(t, reduced);
       ornLayer.update(now, t, reduced, forceDetail === null ? camera.position.distanceTo(controls.target) : 0);
       aura.update(frameDt, t, reduced);
@@ -2434,6 +2442,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       setGiants: api_setGiants,
       setPickMode,
       setZoneCards: api_setZoneCards,
+      setRounds: (n: number) => grove.setRounds(n),
       setOrnaments: (list) => {
         // โหลดครั้งแรกไม่ต้องเล่นแอนิเมชัน ที่เหลือให้ลูกบอลใหม่ค่อย ๆ หล่นลงมาจากกิ่ง
         ornLayer.set(list, loadedOnce);
@@ -2502,6 +2511,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     };
     readyRef.current({
       launchFirework: (color: string) => api.current?.firework(color),
+      setRounds: (n: number) => api.current?.setRounds(n),
       celebrate: () => celebrateTree(),
       highlightDecor: (slot: number) => highlightDecor(slot),
       focusOrnament: (id: string | null) => focusOrnament(id),
@@ -2622,6 +2632,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       a.setGiants(L.giants);
       a.setOrnaments(L.ornaments);
       a.setZoneCards(L.zoneCards);
+      a.setRounds(L.rounds);
       a.setMarker(L.markerSlot);
       a.setPreview(L.preview);
       a.setReduced(L.reducedMotion);
@@ -2697,6 +2708,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       plaza.dispose();
       ornLayer.dispose();
       aura.dispose();
+      grove.dispose();
       window.clearTimeout(navTimer);
       people.dispose();
       gifts.dispose();
@@ -2764,6 +2776,11 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     api.current?.setZoneCards(zoneCards);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoneKey]);
+
+  // ซิงก์จำนวนต้นที่แขวนเต็มไปแล้ว
+  useEffect(() => {
+    api.current?.setRounds(rounds);
+  }, [rounds]);
 
   // ซิงก์ตุ๊กตาหิมะยักษ์เมื่อมีการสนับสนุนใหม่
   const giantKey = JSON.stringify(giants);

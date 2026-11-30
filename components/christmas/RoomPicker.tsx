@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ROOM_CAPACITY, ROOM_REGIONS, ROOMS, type RoomTheme } from "@/lib/christmas/rooms";
+import { treesOf } from "@/lib/christmas/types";
 import { RoomSkyline } from "./RoomSkyline";
 import { consumeJourney, markInternalNav, markJourney, type Journey } from "./skipIntro";
 import { JourneyVeil } from "./JourneyVeil";
@@ -72,17 +73,20 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
   const online = (id: string) => counts?.[id] ?? 0;
   const popular = ROOMS.filter((r) => r.popular).sort((a, b) => (a.popular ?? 0) - (b.popular ?? 0));
   const quietest = counts ? popular.filter((r) => online(r.id) < ROOM_CAPACITY).sort((a, b) => online(a.id) - online(b.id))[0]?.id : undefined;
-  const hung = (id: string) => Math.min(goal, hungMap[id] ?? 0);
-  // อันดับการแข่ง: แชมป์ (ครบก่อน) อยู่บนสุดตามเวลาที่ครบ ที่เหลือเรียงตามจำนวนลูกบอล
+  // ยอดรวมทุกต้นของจังหวัดนั้น แยกเป็น "เต็มไปกี่ต้น" กับ "ต้นที่กำลังแขวนมีกี่ลูก"
+  const grandOf = (id: string) => hungMap[id] ?? 0;
+  const hung = (id: string) => treesOf(grandOf(id)).hung;
+  const treesDone = (id: string) => treesOf(grandOf(id)).rounds;
+  // อันดับการแข่ง: แชมป์ (ครบก่อน) อยู่บนสุดตามเวลาที่ครบ ที่เหลือเรียงตามยอดรวม
   const champAt = new Map(champs.map((c) => [c.room, c.at]));
   const ranked = [...ROOMS].sort((a, b) => {
     const ca = champAt.get(a.id);
     const cb = champAt.get(b.id);
     if (ca !== undefined || cb !== undefined) return (ca ?? Infinity) - (cb ?? Infinity);
-    return hung(b.id) - hung(a.id) || online(b.id) - online(a.id) || a.name.localeCompare(b.name, "th");
+    return grandOf(b.id) - grandOf(a.id) || online(b.id) - online(a.id) || a.name.localeCompare(b.name, "th");
   });
   const rankOf = new Map(ranked.map((r, i) => [r.id, i + 1]));
-  const totalHung = ROOMS.reduce((n, r) => n + hung(r.id), 0);
+  const totalHung = ROOMS.reduce((n, r) => n + grandOf(r.id), 0);
   const totalOnline = ROOMS.reduce((n, r) => n + online(r.id), 0);
   const podium = champs
     .slice(0, 3)
@@ -195,6 +199,8 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
                       </span>
                       <span className="xp-top-num">
                         <b>{h.toLocaleString("th-TH")}</b>
+                  {treesDone(r.id) > 0 && <i className="xp-trees">{treesDone(r.id)} ต้น</i>}
+                        {treesDone(r.id) > 0 && <i className="xp-trees">{treesDone(r.id)} ต้น</i>}
                         <small>/{goal}</small>
                       </span>
                     </a>
@@ -240,7 +246,8 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
                   <div className="xp-meter">
                     <div className="xp-meter-top">
                       <span>
-                        ต้นนี้ <b>{h.toLocaleString("th-TH")}</b>/{goal}
+                        {treesDone(r.id) > 0 ? `ต้นที่ ${treesDone(r.id) + 1}` : "ต้นนี้"} <b>{h.toLocaleString("th-TH")}</b>/{goal}
+                        {treesDone(r.id) > 0 && <i className="xp-trees">เต็มแล้ว {treesDone(r.id)} ต้น</i>}
                       </span>
                       <span>อันดับ {rankOf.get(r.id)}</span>
                     </div>
@@ -334,6 +341,7 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
                 </span>
                 <span className="xp-row-side">
                   <b>{h.toLocaleString("th-TH")}</b>
+                  {treesDone(r.id) > 0 && <i className="xp-trees">{treesDone(r.id)} ต้น</i>}
                   <span className={n > 0 ? "is-live" : ""}>{full ? "เต็ม" : `${n} คน`}</span>
                 </span>
               </a>

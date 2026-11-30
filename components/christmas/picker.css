@@ -881,3 +881,18 @@
   .xp-row { grid-template-columns: 46px minmax(0, 1fr) auto; }
   .xp-row-art { height: 38px; }
 }
+
+/* ป้ายบอกว่าจังหวัดนี้แขวนเต็มไปแล้วกี่ต้น (ต้นเต็มแล้วปลูกต้นใหม่ต่อได้เรื่อย ๆ) */
+.xp-trees {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 197, 66, 0.55);
+  background: rgba(245, 197, 66, 0.16);
+  color: #ffe9ae;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;}
