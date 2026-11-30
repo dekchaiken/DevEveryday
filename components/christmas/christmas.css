@@ -9182,7 +9182,7 @@ body:has(.xmas-focus) .xmas-inbox-btn {
 .xsup {
   position: relative;
   isolation: isolate;
-  width: min(100%, 560px);
+  width: min(100%, 740px);
   max-height: calc(100dvh - 32px);
   overflow: auto;
   padding: 26px 24px 22px;
@@ -9295,13 +9295,14 @@ body:has(.xmas-focus) .xmas-inbox-btn {
 .xsup-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;}
+  align-items: start; /* ไม่ยืดการ์ดซ้ายให้สูงเท่าขวา จะได้ไม่มีช่องว่างโล่ง ๆ ข้างล่าง */
+  gap: 14px;}
 .xsup-card {
   display: grid;
   gap: 11px;
   align-content: start;
   min-width: 0;
-  padding: 16px;
+  padding: 18px;
   border-radius: 20px;
   border: 1px solid rgba(232, 209, 154, 0.22);
   background: rgba(255, 255, 255, 0.045);}
@@ -9333,8 +9334,8 @@ body:has(.xmas-focus) .xmas-inbox-btn {
 
 .xsup-prices {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
-  gap: 8px;}
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 9px;}
 .xsup-prices button {
   display: grid;
   gap: 1px;
@@ -9467,7 +9468,7 @@ body:has(.xmas-focus) .xmas-inbox-btn {
   max-width: 100%;
   font-family: var(--sans);}
 .xsup-preview .xmas-tick-msg {
-  max-width: 20ch;}
+  max-width: 24ch;}
 
 .xsup-foot {
   grid-column: 1 / -1;

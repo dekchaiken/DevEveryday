@@ -8,7 +8,8 @@ import { Icon } from "./Icon";
 // ค่าการตั้งค่าที่หน้าเว็บใช้ (ราคาและสถานะการเปิดรับ)
 export type DonateCfg = {
   enabled: boolean;
-  payMode: "manual" | "gateway";
+  payReady?: boolean; // ช่องทางชำระเงินตั้งค่าครบหรือยัง (ไม่ครบ = รับเงินไม่ได้)
+  payMode: "manual" | "gateway" | "paynoi";
   presetPrices: number[];
   customMin: number;
   customMax: number;
