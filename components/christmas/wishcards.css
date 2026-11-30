@@ -2317,3 +2317,36 @@
   color: #3f2d0c;}
 .xz-done.is-share:hover {
   filter: brightness(1.05);}
+
+/* ป้ายรอสั้น ๆ ตอนขอการ์ดเต็มใบจากเซิร์ฟเวอร์
+   (รายการโหลดมาแค่ข้อมูลซอง ตัวเต็มขอทีละใบตอนกดเปิด) */
+.xz-opening {
+  position: fixed;
+  left: 50%;
+  bottom: 24%;
+  z-index: 60;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 209, 154, 0.4);
+  background: rgba(16, 30, 22, 0.86);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #fbf3dc;
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;}
+.xz-opening-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(245, 197, 66, 0.35);
+  border-top-color: #f5c542;
+  animation: xz-opening-spin 0.7s linear infinite;}
+@keyframes xz-opening-spin {
+  to { transform: rotate(360deg);}}
+@media (prefers-reduced-motion: reduce) {
+  .xz-opening-dot { animation-duration: 2s;}}

@@ -10,7 +10,7 @@ import { SLOT_COUNT, type Decor } from "@/lib/christmas/decor";
 // ตำแหน่งวาดบนฉากใช้ชุด DISPLAY (ช่องที่ถูกปิดหลังผังเปลี่ยนย้ายไปแสดงที่ช่องเปิดใกล้สุด)
 import { distToPath, GIANT_DISPLAY as GIANT_POSITIONS, GIANT_MODEL_SCALE, inZone, SLOT_DISPLAY_POSITIONS as SLOT_POSITIONS, SLOT_POSITIONS as SLOT_REAL, GIANT_POSITIONS as GIANT_REAL, slotAtWorld, ZONE, ZONE_CAPACITY, ZONE_GATE, ZONE_GATE_ANGLE, ZONE_STOPS, ZONE_WALKWAYS } from "@/lib/christmas/slots";
 import { CELL, LAND_R } from "@/lib/christmas/grid";
-import type { CardRecord } from "@/lib/christmas/cardSpec";
+import type { CardListItem, CardRecord } from "@/lib/christmas/cardSpec";
 import { ORNAMENT_HEX, ornamentPosition, pointToHeightAngle, surfaceNormal, TREE_TOP_Y } from "./geometry";
 import { buildTreeModel, type TreeVariant } from "./treeModel";
 import { createOrnamentLayer } from "./ornamentLayer";
@@ -98,7 +98,7 @@ type Props = {
   onGiantClick?: (g: GiantSpec) => void; // แตะบ้านหิมะ Exclusive เพื่อดูป้ายและลิงก์
   markerSlot: number | null; // ช่องที่กำลังเลือกบนพื้น
   onGroundPick: (slot: number | null) => void; // โหมดเลือกบนฉาก: ช่องตรงจุดที่แตะ (null = ตรงนั้นวางไม่ได้)
-  zoneCards?: CardRecord[]; // การ์ดที่แขวนบนรั้วโซนคำอวยพร
+  zoneCards?: CardListItem[]; // การ์ดที่แขวนบนรั้วโซนคำอวยพร (ใช้แค่ข้อมูลซอง)
   onZoneCardClick?: (id: string) => void;
   onAwayChange?: (away: boolean) => void; // บอกพาเรนต์ว่ากล้องอยู่นอกมุมเดิมหรือไม่
   onZoneStop?: (index: number, total: number) => void; // กำแพงที่กำลังชมในหมู่บ้าน
@@ -220,7 +220,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     setCrowd: (count: number, seed: string) => void;
     highlightDecor: (slot: number) => void;
     setGiants: (list: GiantSpec[]) => void;
-    setZoneCards: (list: CardRecord[]) => void;
+    setZoneCards: (list: CardListItem[]) => void;
     setDecor: (list: Decor[]) => void;
     setMarker: (slot: number | null) => void;
     setPickMode: (mode: false | "doll" | "giant", taken: number[], giant?: { taken: number[]; held: number[]; spot: number | null } | null) => void;
@@ -1236,7 +1236,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       lastFrameAt = now;
       tree.update(t, reduced);
       plaza.update(t, reduced);
-      ornLayer.update(now, t, reduced);
+      ornLayer.update(now, t, reduced, camera.position.distanceTo(controls.target));
       aura.update(frameDt, t, reduced);
       people.update(frameDt, t, reduced);
       gifts.update(t, frameDt);
@@ -1461,7 +1461,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     mergeStaticMeshes(village.staticRoot, new Set<THREE.Object3D>());
     const zx = ZONE.x;
     const zz = ZONE.z;
-    function api_setZoneCards(list: CardRecord[]) {
+    function api_setZoneCards(list: CardListItem[]) {
       village.setCards(list.slice(0, ZONE_CAPACITY).map((c) => ({ id: c.id, envelope: c.envelope, name: c.name, color: c.envColor, pattern: c.envPattern, ink: c.envInk })));
     }
     const sceneryUpdaters: ((t: number, reduced: boolean) => void)[] = [];

@@ -34,7 +34,7 @@ export type OrnamentLayer = {
   group: THREE.Group;
   set: (list: Ornament[], animateNew: boolean) => void;
   add: (o: Ornament, animate: boolean) => void; // แขวนเพิ่มทันที (ก่อนสถานะจากเซิร์ฟเวอร์มาถึง)
-  update: (now: number, t: number, reduced: boolean) => void;
+  update: (now: number, t: number, reduced: boolean, camDist?: number) => void;
   pick: (raycaster: THREE.Raycaster) => Ornament | null;
   worldPosition: (id: string) => THREE.Vector3 | null;
   get: (id: string) => Ornament | undefined;
@@ -197,6 +197,12 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
     crystal: crystalGeometry,
   };
   const geos: THREE.BufferGeometry[] = SHAPES.map((sh) => GEO[sh]());
+  // ชุดรูปทรงแบบหยาบ ใช้ตอนกล้องอยู่ไกลหรือลูกบอลเยอะ
+  // ลูกบอลกลมเป็นรูปทรงที่คนใช้มากที่สุดและกินสามเหลี่ยมมากที่สุด จึงลดเฉพาะอันนี้
+  // รูปทรงอื่นเป็นแผ่นรีดหรือชิ้นเล็ก ลดแล้วได้ไม่คุ้มกับความเสี่ยงที่รูปจะเพี้ยน
+  const ballLow = new THREE.SphereGeometry(TOP.ball, 10, 7);
+  const geosLow: THREE.BufferGeometry[] = SHAPES.map((sh, i) => (sh === "ball" ? ballLow : geos[i]));
+  let lowDetail = false;
   // ผิว 3 แบบ สีมาจาก instanceColor: เงาเคลือบแก้ว / ด้านกำมะหยี่ / กากเพชร
   const glitterTex = glitterNormalMap();
   const finishMats: THREE.Material[] = [
@@ -234,6 +240,19 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
     m.frustumCulled = false;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     group.add(m);
+  }
+
+  // สลับระหว่างรูปทรงละเอียดกับหยาบ และซ่อนฝากับลวดตอนอยู่ไกล
+  // ฝาและลวดเป็นชิ้นจิ๋ว พอกล้องถอยออกมาก็มองไม่เห็นอยู่แล้ว แต่รวมกัน 999 ลูกคือหลายหมื่นสามเหลี่ยม
+  function setDetail(low: boolean) {
+    if (low === lowDetail) return;
+    lowDetail = low;
+    const src = low ? geosLow : geos;
+    SHAPES.forEach((_, si) => {
+      for (let fi = 0; fi < NF; fi++) bodies[si * NF + fi].geometry = src[si];
+    });
+    caps.visible = !low;
+    wires.visible = !low;
   }
 
   const items = new Map<string, Item>();
@@ -374,7 +393,10 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
     for (const m of [...bodies, caps, wires, ribA, ribB]) m.instanceMatrix.needsUpdate = true;
   }
 
-  function update(now: number, t: number, reduced: boolean) {
+  function update(now: number, t: number, reduced: boolean, camDist = 0) {
+    // ระยะนี้ลูกบอลเล็กกว่า 20 พิกเซลบนจอมือถือ ลดเหลี่ยมแล้วแทบไม่ต่าง
+    // เผื่อช่วงกันสลับไปมา: เข้าโหมดหยาบที่ 18 ออกที่ 15
+    if (camDist > 0) setDetail(lowDetail ? camDist > 15 : camDist > 18);
     if (!order.length) return;
     let animating = false;
     for (const it of order) {
@@ -414,6 +436,7 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
   }
 
   function dispose() {
+    ballLow.dispose();
     geos.forEach((g) => g.dispose());
     [capGeo, wireGeo, ribbonGeo, ribbonGeo2].forEach((g) => g.dispose());
     [...finishMats, capMat, wireMat, ribMat].forEach((m) => m.dispose());

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { CardRecord } from "@/lib/christmas/cardSpec";
+import type { CardListItem, CardRecord } from "@/lib/christmas/cardSpec";
 import { CardView } from "./CardView";
 import { EnvelopeArt } from "./CardProps";
 import { Icon } from "./Icon";
@@ -138,8 +138,9 @@ export function WishZone({
   onLoadMore,
   onClose,
   onShareCard,
+  onOpenCard,
 }: {
-  cards: CardRecord[];
+  cards: CardListItem[];
   total: number;
   hasMore: boolean;
   liked: Set<string>;
@@ -149,9 +150,26 @@ export function WishZone({
   onLoadMore: () => void;
   onClose: () => void;
   onShareCard?: (card: CardRecord) => void;
+  onOpenCard: (id: string) => Promise<CardRecord | null>; // ขอการ์ดเต็มใบตอนกดเปิด
 }) {
+  // รายการมีแค่ข้อมูลซอง ตัวเต็มขอทีละใบตอนกดเปิด จึงมีช่วงรอสั้น ๆ
   const [openId, setOpenId] = useState<string | null>(null);
-  const open = cards.find((c) => c.id === openId) ?? null;
+  const [open, setOpen] = useState<CardRecord | null>(null);
+  useEffect(() => {
+    if (!openId) {
+      setOpen(null);
+      return;
+    }
+    let alive = true;
+    onOpenCard(openId).then((c) => {
+      if (!alive) return;
+      if (c) setOpen(c);
+      else setOpenId(null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [openId, onOpenCard]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -223,6 +241,12 @@ export function WishZone({
         )}
       </div>
 
+      {openId && !open && (
+        <div className="xz-opening" role="status">
+          <span className="xz-opening-dot" aria-hidden />
+          กำลังเปิดการ์ด…
+        </div>
+      )}
       {open && (
         <CardReveal
           key={open.id}

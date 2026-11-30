@@ -5,7 +5,7 @@ import { dailyOk, rateOk } from "@/lib/christmas/store";
 import { getConfig } from "@/lib/christmas/config";
 import { hasBlocked } from "@/lib/christmas/validate";
 import { parseCard } from "@/lib/christmas/cardSpec";
-import { addCard, findCard, pageCards, releaseCardSlot, reserveCardSlot, toPublic, usedCardSlots } from "@/lib/christmas/cards";
+import { addCard, findCard, pageCards, releaseCardSlot, reserveCardSlot, toPublic, toPublicLight, usedCardSlots } from "@/lib/christmas/cards";
 import { likesFor } from "@/lib/christmas/likes";
 import { maskIp, writeLog } from "@/lib/christmas/log";
 import { sanitizeSocial } from "@/lib/christmas/social";
@@ -33,9 +33,13 @@ export async function GET(req: Request) {
   const [{ items, total }, used, cfgGet] = await Promise.all([pageCards(room.id, page, size), clientId ? usedCardSlots(room.id, clientId) : Promise.resolve(0), getConfig()]);
   const limit = cfgGet.activities.cardQuota;
   const likes = await likesFor(room.id, items.map((c) => c.id));
+  // ?light=list ส่งเฉพาะข้อมูลซอง (หน้ารายการใช้แค่นี้)
+  // ?light=wall ตัดสติ๊กเกอร์บนซองออกอีก เพราะกำแพงในฉาก 3 มิติไม่ได้วาดมัน
+  const light = url.searchParams.get("light");
+  const lightOn = light === "list" || light === "wall" || light === "1";
   return NextResponse.json(
     {
-      cards: items.map((c) => toPublic(c, likes[c.id] ?? 0)),
+      cards: items.map((c) => (lightOn ? toPublicLight(c, likes[c.id] ?? 0, light !== "wall") : toPublic(c, likes[c.id] ?? 0))),
       total,
       page,
       size,
