@@ -5,6 +5,10 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   outputFileTracingRoot: path.resolve("."),
+  // ไฟล์ฟอนต์ของรูปพรีวิวถูกอ่านตอนรัน ไม่ได้ถูก import จึงต้องสั่งให้รวมไปด้วยเอง
+  outputFileTracingIncludes: {
+    "/api/og": ["./app/api/og/fonts/**"],
+  },
   async headers() {
     const security = [
       { key: "X-Content-Type-Options", value: "nosniff" },

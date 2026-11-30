@@ -17,7 +17,16 @@ const jetbrains = JetBrains_Mono({
   display: "swap",
 });
 
+// ที่อยู่หลักของเว็บ ใช้ทำลิงก์เต็มของรูปพรีวิวตอนแชร์
+// ตั้ง NEXT_PUBLIC_SITE_URL เป็นโดเมนจริงได้ ถ้าไม่ตั้งจะใช้โดเมนที่ Vercel ให้มา
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "") ||
+  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "") ||
+  "http://localhost:3000";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "DevEveryday · รับทำเว็บไซต์และแอปพลิเคชัน",
   description: "ทีมพัฒนาที่รับทำ Landing Page, เว็บองค์กร, Web App, E-commerce และระบบ API",
 };
