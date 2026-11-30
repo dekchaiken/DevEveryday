@@ -2350,3 +2350,19 @@
   to { transform: rotate(360deg);}}
 @media (prefers-reduced-motion: reduce) {
   .xz-opening-dot { animation-duration: 2s;}}
+
+/* ตัวเลือกที่ใช้ไม่ได้แล้ว (เช่น ต้นเต็ม) ยังอ่านออกแต่กดไม่ได้ */
+.xc-choose-opt.is-off {
+  opacity: 0.55;
+  cursor: not-allowed;}
+.xc-choose-opt.is-off:hover {
+  transform: none;}
+.xc-choose-other {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #e8d19a;
+  text-decoration: none;}
+.xc-choose-other:hover {
+  text-decoration: underline;}

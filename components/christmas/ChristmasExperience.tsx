@@ -1014,6 +1014,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     setMissionOpen(false);
     setFocus(target);
   }
+  const treeFull = hung >= TREE_CAPACITY; // ต้นเต็ม: แขวนเพิ่มไม่ได้แล้ว
   missionBusy.current = guideOn || !giftDone || !profile || studioOpen || chooseOpen || sheetOpen || zoneOpen || inviteOpen || decorOpen || exclusiveOpen || supportOpen || profileEdit || feedOpen || rankOpen || !!focus || !!shareOf || !!sharedCard || pickMode || giantPick !== null || doorGo || celebrateOpen;
   // ต้นครบ 999 คำอวยพร: ฉลองทั้งห้อง (แต่ละเครื่องเห็นครั้งเดียว) พร้อมข้อความจากแอดมิน
   useEffect(() => {
@@ -2256,10 +2257,13 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                 <small>ออกแบบการ์ด ตกแต่งซอง เขียนข้อความได้หลายกล่อง แล้วส่งไปโซนคำอวยพร ส่งได้ {cardLimit} ใบต่อห้อง</small>
               </span>
             </button>
+            {/* ต้นเต็มแล้วแขวนไม่ได้อีก บอกตั้งแต่ตรงนี้ ไม่ใช่ให้กรอกจนเสร็จแล้วค่อยเด้งว่าเต็ม */}
             <button
               type="button"
-              className="xc-choose-opt"
+              className={`xc-choose-opt ${treeFull ? "is-off" : ""}`}
+              disabled={treeFull}
               onClick={() => {
+                if (treeFull) return;
                 setChooseOpen(false);
                 setSheetOpen(true);
                 setFeedOpen(false);
@@ -2272,11 +2276,36 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               <span>
                 <b>
                   แขวนคำอวยพร
-                  {ornLeft !== null && <em className={`xq-badge ${ornDone ? "is-done" : ""}`}>{ornDone ? "ครบแล้ว" : `เหลือ ${ornLeft}/${ornLimit} ลูก`}</em>}
+                  {treeFull ? (
+                    <em className="xq-badge is-done">ต้นเต็มแล้ว</em>
+                  ) : (
+                    ornLeft !== null && <em className={`xq-badge ${ornDone ? "is-done" : ""}`}>{ornDone ? "ครบแล้ว" : `เหลือ ${ornLeft}/${ornLimit} ลูก`}</em>
+                  )}
                 </b>
-                <small>แขวนลูกบอลบนต้นคริสต์มาส เลือกสี รูปทรง และเขียนคำอวยพรสั้น ๆ แขวนได้ {ornLimit} ลูกต่อห้อง</small>
+                <small>
+                  {treeFull
+                    ? `ต้น${room.name}ครบ ${TREE_CAPACITY} ลูกแล้ว แขวนเพิ่มไม่ได้ แต่ยังทำการ์ดอวยพรส่งเข้าโซนได้ไม่จำกัดจำนวนคน`
+                    : `แขวนลูกบอลบนต้นคริสต์มาส เลือกสี รูปทรง และเขียนคำอวยพรสั้น ๆ แขวนได้ ${ornLimit} ลูกต่อห้อง`}
+                </small>
               </span>
             </button>
+            {treeFull && (
+              <a
+                className="xc-choose-other"
+                href="/Christmas?pick=1"
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (doorGo) return;
+                  setChooseOpen(false);
+                  markInternalNav();
+                  markJourney({ from: room.name });
+                  treeRef.current?.depart();
+                  setDoorGo(true);
+                }}
+              >
+                หรือไปช่วยจังหวัดอื่นที่ต้นยังไม่เต็ม <span aria-hidden>→</span>
+              </a>
+            )}
           </div>
         </div>
       )}

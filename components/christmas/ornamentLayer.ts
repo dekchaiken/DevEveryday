@@ -203,7 +203,10 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
   // รูปทรงอื่นเป็นแผ่นรีดหรือชิ้นเล็ก ลดแล้วได้ไม่คุ้มกับความเสี่ยงที่รูปจะเพี้ยน
   const ballLow = new THREE.SphereGeometry(TOP.ball, 10, 7);
   const geosLow: THREE.BufferGeometry[] = SHAPES.map((sh, i) => (sh === "ball" ? ballLow : geos[i]));
+  // ใช้รูปทรงหยาบตลอด: ลูกบอลกว้างไม่กี่สิบพิกเซลบนจอ ตาแยกไม่ออกอยู่แล้ว
+  // แต่ลดสามเหลี่ยมลงราวครึ่งหนึ่งตอนต้นเต็ม จึงลื่นกว่าชัดเจน
   let lowDetail = false;
+  let farMode = false; // ไกลจนฝากับลวดแขวนมองไม่เห็น
   // ผิว 3 แบบ สีมาจาก instanceColor: เงาเคลือบแก้ว / ด้านกำมะหยี่ / กากเพชร
   const glitterTex = glitterNormalMap();
   const finishMats: THREE.Material[] = [
@@ -252,9 +255,15 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
     SHAPES.forEach((_, si) => {
       for (let fi = 0; fi < NF; fi++) bodies[si * NF + fi].geometry = src[si];
     });
-    caps.visible = !low;
-    wires.visible = !low;
   }
+  // ฝาทองกับลวดแขวนเป็นชิ้นจิ๋ว พอกล้องถอยออกก็มองไม่เห็น แต่รวม 999 ลูกคือหลายหมื่นสามเหลี่ยม
+  function setFar(far: boolean) {
+    if (far === farMode) return;
+    farMode = far;
+    caps.visible = !far;
+    wires.visible = !far;
+  }
+  setDetail(true);
 
   const items = new Map<string, Item>();
   const order: Item[] = []; // ลำดับเดียวกับ caps/wires
@@ -395,9 +404,8 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
   }
 
   function update(now: number, t: number, reduced: boolean, camDist = 0) {
-    // ระยะนี้ลูกบอลเล็กกว่า 20 พิกเซลบนจอมือถือ ลดเหลี่ยมแล้วแทบไม่ต่าง
-    // เผื่อช่วงกันสลับไปมา: เข้าโหมดหยาบที่ 18 ออกที่ 15
-    if (camDist > 0) setDetail(lowDetail ? camDist > 15 : camDist > 18);
+    // เผื่อช่วงกันสลับไปมา: ซ่อนฝากับลวดที่ระยะ 18 กลับมาแสดงที่ 15
+    if (camDist > 0) setFar(farMode ? camDist > 15 : camDist > 18);
     if (!order.length) return;
     let animating = false;
     for (const it of order) {
