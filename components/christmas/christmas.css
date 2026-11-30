@@ -9588,10 +9588,15 @@ body:has(.xmas-focus) .xmas-inbox-btn {
   align-items: flex-start;
   gap: 7px;
   max-width: min(470px, calc(100vw - 48px));}
-/* แถบนับลูกบอลกับป๊อปอัปต่าง ๆ กินเต็มความกว้าง ไม่ไปเบียดกับชิป */
+/* แถบนับลูกบอลอยู่แถวบนสุดเสมอ แต่กว้างเท่าเนื้อหาจริง ไม่ยืดเต็มกรอบ
+   ใช้ตัวคั่นที่สูงศูนย์บังคับขึ้นบรรทัดใหม่แทนการยืดความกว้าง */
 .xmas-mission > .xmas-tree-count {
+  order: -2;}
+.xmas-mission::after {
+  content: "";
   order: -1;
-  flex: 0 0 100%;}
+  flex: 0 0 100%;
+  height: 0;}
 .xmas-mission > .xhunt-pop,
 .xmas-mission > .xmas-mission-pop,
 .xmas-mission > .xpl-pop {
@@ -9676,3 +9681,237 @@ body:has(.xmas-focus) .xmas-inbox-btn {
 @media (orientation: landscape) and (max-height: 500px) {
   .xact {
     display: none;}}
+
+/* ==========================================================================
+   ฉากฉลองต้นครบ 999 คำอวยพร
+   ของเดิมเป็นกล่องกระดาษทึบกลางจอ บังพลุกับออร่าที่กำลังยิงอยู่
+   รอบนี้เปิดกลางจอให้เห็นต้น มีแถบดำบนล่างแบบจอหนัง เลขทองนับขึ้น
+   แล้วแผงรายละเอียดค่อยเลื่อนขึ้นมาทีหลัง
+   ========================================================================== */
+.xcel {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  pointer-events: none;
+  font-family: var(--sans);}
+.xcel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(70% 55% at 50% 42%, rgba(245, 197, 66, 0.1), rgba(4, 12, 9, 0.5) 72%);
+  opacity: 0;
+  transition: opacity 0.9s ease;}
+.xcel.is-p1::before,
+.xcel.is-p2::before {
+  opacity: 1;}
+
+/* แถบดำบนล่าง: เลื่อนเข้ามาตอนเริ่ม ทำให้รู้สึกเป็นฉากพิเศษ */
+.xcel-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 13vh;
+  background: linear-gradient(180deg, #050f0b, rgba(5, 15, 11, 0.86));
+  transition: transform 0.85s cubic-bezier(0.2, 0.9, 0.25, 1);}
+.xcel-bar.is-top {
+  top: 0;
+  transform: translateY(-100%);}
+.xcel-bar.is-bottom {
+  bottom: 0;
+  background: linear-gradient(0deg, #050f0b, rgba(5, 15, 11, 0.86));
+  transform: translateY(100%);}
+.xcel.is-p1 .xcel-bar,
+.xcel.is-p2 .xcel-bar {
+  transform: translateY(0);}
+
+/* ริ้วฟอยล์ทองร่วงลงมา หมุนไปด้วยระหว่างตก */
+.xcel-foil {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;}
+.xcel-foil i {
+  position: absolute;
+  top: -8vh;
+  width: 7px;
+  height: 18px;
+  border-radius: 2px;
+  opacity: 0;
+  animation-name: xcel-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;}
+@keyframes xcel-fall {
+  0% { opacity: 0; transform: translateY(0) rotate(0deg) scaleX(1);}
+  8% { opacity: 1;}
+  50% { transform: translateY(55vh) rotate(380deg) scaleX(0.2);}
+  92% { opacity: 1;}
+  100% { opacity: 0; transform: translateY(112vh) rotate(760deg) scaleX(1);}}
+
+/* เนื้อหากลางจอ: ตัวเลขทองกับหัวข้อ */
+.xcel-stage {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  transform: translate(-50%, -50%);
+  width: min(620px, calc(100vw - 32px));
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.8s ease 0.1s, transform 0.8s cubic-bezier(0.2, 0.9, 0.25, 1) 0.1s;}
+.xcel.is-p1 .xcel-stage,
+.xcel.is-p2 .xcel-stage {
+  opacity: 1;}
+.xcel.is-p0 .xcel-stage {
+  transform: translate(-50%, calc(-50% + 18px));}
+.xcel-kicker {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(232, 209, 154, 0.85);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);}
+.xcel-numwrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  line-height: 1;}
+/* แสงพุ่งเป็นวงหลังตัวเลข เต้นช้า ๆ */
+.xcel-ray {
+  position: absolute;
+  width: 420px;
+  height: 420px;
+  max-width: 90vw;
+  max-height: 90vw;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 233, 174, 0.42) 0%, rgba(245, 197, 66, 0.16) 38%, rgba(245, 197, 66, 0) 68%);
+  animation: xcel-pulse 3.4s ease-in-out infinite;}
+@keyframes xcel-pulse {
+  0%, 100% { transform: scale(0.94); opacity: 0.85;}
+  50% { transform: scale(1.06); opacity: 1;}}
+.xcel-num {
+  position: relative;
+  line-height: 0.92;
+  font-family: var(--serif);
+  font-size: clamp(76px, 17vw, 168px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  background: linear-gradient(180deg, #fffdf2 6%, #ffe9ae 32%, #c9962f 58%, #8a5a12 72%, #ffe9ae 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 26px rgba(245, 197, 66, 0.55)) drop-shadow(0 2px 0 rgba(90, 50, 0, 0.35));}
+.xcel-title {
+  margin: 12px 0 8px;
+  font-family: var(--serif);
+  font-size: clamp(26px, 6vw, 46px);
+  font-weight: 700;
+  color: #fff6de;
+  text-shadow: 0 3px 20px rgba(0, 0, 0, 0.85);}
+.xcel-sub {
+  margin: 0;
+  font-size: clamp(13px, 2.6vw, 16px);
+  color: rgba(247, 242, 230, 0.8);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);}
+
+/* แผงรายละเอียดเลื่อนขึ้นมาจากด้านล่างในจังหวะที่สอง */
+.xcel-panel {
+  position: absolute;
+  left: 50%;
+  bottom: calc(13vh + 18px);
+  z-index: 2;
+  width: min(520px, calc(100vw - 28px));
+  padding: 18px 20px 16px;
+  border-radius: 24px;
+  border: 1px solid rgba(232, 209, 154, 0.45);
+  background: linear-gradient(180deg, rgba(17, 38, 30, 0.95), rgba(7, 22, 15, 0.95));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 30px 70px -28px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 244, 214, 0.08) inset;
+  color: #f7f2e6;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translate(-50%, 28px);
+  transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.2, 0.9, 0.25, 1);}
+.xcel.is-p2 .xcel-panel {
+  opacity: 1;
+  transform: translate(-50%, 0);}
+.xcel-msg {
+  margin: 0 0 14px;
+  padding: 0 0 0 14px;
+  border-left: 3px solid rgba(232, 209, 154, 0.55);
+  text-align: left;}
+.xcel-msg p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;}
+.xcel-msg cite {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-style: normal;
+  color: rgba(232, 209, 154, 0.8);}
+.xcel-acts {
+  display: flex;
+  gap: 9px;}
+.xcel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: 1;
+  min-height: 46px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 209, 154, 0.45);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f7f2e6;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.12s ease, background 0.2s ease;}
+.xcel-btn:hover {
+  background: rgba(255, 255, 255, 0.12);}
+.xcel-btn:active {
+  transform: scale(0.98);}
+.xcel-btn.is-gold {
+  border-color: transparent;
+  background: linear-gradient(180deg, #ffe9ae, #d9a74c);
+  color: #3a2508;
+  box-shadow: 0 16px 32px -18px rgba(245, 197, 66, 0.9);}
+.xcel-btn.is-gold:hover {
+  filter: brightness(1.05);
+  background: linear-gradient(180deg, #ffe9ae, #d9a74c);}
+
+/* ระหว่างฉลอง ซ่อนปุ่มกิจกรรมกับแถบข้อความวิ่ง ให้เหลือแต่ฉาก */
+body:has(.xcel) .xmas-mission,
+body:has(.xcel) .xmas-ticker,
+body:has(.xcel) .xact {
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  pointer-events: none;}
+
+@media (max-width: 759px) {
+  .xcel-bar {
+    height: 10vh;}
+  .xcel-stage {
+    top: 32%;}
+  .xcel-panel {
+    bottom: calc(10vh + 14px);
+    padding: 15px 16px 14px;
+    border-radius: 22px;}
+  .xcel-msg p {
+    font-size: 13px;}
+  .xcel-btn {
+    min-height: 42px;
+    font-size: 13px;}}
+
+@media (prefers-reduced-motion: reduce) {
+  .xcel-foil {
+    display: none;}
+  .xcel-ray {
+    animation: none;}
+  .xcel-bar,
+  .xcel-stage,
+  .xcel-panel {
+    transition: none;}}

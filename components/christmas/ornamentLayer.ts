@@ -39,6 +39,7 @@ export type OrnamentLayer = {
   worldPosition: (id: string) => THREE.Vector3 | null;
   get: (id: string) => Ornament | undefined;
   count: () => number;
+  setDetail: (low: boolean) => void; // ใช้ตอนพัฒนาเพื่อเทียบรูปทรงสองระดับ
   dispose: () => void;
 };
 
@@ -451,5 +452,5 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
     writeAll(performance.now(), 0, true);
   }
 
-  return { group, set, add: addOne, update, pick, worldPosition, get: (id) => items.get(id)?.o, count: () => order.length, dispose };
+  return { group, set, add: addOne, update, pick, worldPosition, get: (id) => items.get(id)?.o, count: () => order.length, setDetail, dispose };
 }

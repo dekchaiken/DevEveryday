@@ -405,6 +405,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     scene.add(plaza.group);
 
     // ---------- ลูกบอลคำอวยพร: ห้อยจากกิ่งจริง รองรับได้ถึง 999 ลูก (ornamentLayer.ts) ----------
+    let forceDetail: boolean | null = null; // ตอนพัฒนาเท่านั้น
     const ornLayer = createOrnamentLayer({
       capacity: TREE_CAPACITY,
       // ลูกบอลหล่นลงถึงจุดแขวน: มีประกายสีเดียวกับลูกบอลแตกออกเบา ๆ
@@ -461,7 +462,18 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const gifts = buildGiftHunt({ glowTex });
     gifts.group.name ||= "gifts";
     scene.add(gifts.group);
-    if (process.env.NODE_ENV !== "production") Object.assign(window as object, { __gifts: gifts, __cam: camera, __scene: scene, __renderer: renderer });
+    if (process.env.NODE_ENV !== "production")
+      Object.assign(window as object, {
+        __gifts: gifts,
+        __cam: camera,
+        __scene: scene,
+        __renderer: renderer,
+        // ตอนพัฒนา: บังคับระดับรูปทรงลูกบอลเพื่อถ่ายภาพเทียบ (null = กลับไปตัดสินตามระยะกล้องเอง)
+        __ornDetail: (low: boolean | null) => {
+          forceDetail = low;
+          if (low !== null) ornLayer.setDetail(low);
+        },
+      });
     let huntSeed = "";
     let huntFound: number[] = [];
     let huntCount = 5;
@@ -1236,7 +1248,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       lastFrameAt = now;
       tree.update(t, reduced);
       plaza.update(t, reduced);
-      ornLayer.update(now, t, reduced, camera.position.distanceTo(controls.target));
+      ornLayer.update(now, t, reduced, forceDetail === null ? camera.position.distanceTo(controls.target) : 0);
       aura.update(frameDt, t, reduced);
       people.update(frameDt, t, reduced);
       gifts.update(t, frameDt);
