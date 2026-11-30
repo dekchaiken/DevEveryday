@@ -402,7 +402,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     tree.group.name ||= "tree";
     scene.add(tree.group);
     // ต้นที่แขวนเต็มไปแล้วยืนเรียงอยู่ด้านหลัง (สร้างเมื่อมีจริงเท่านั้น)
-    const grove = createTreeGrove({ variant: TREE_VARIANT, glowTex, small: isSmall });
+    const grove = createTreeGrove();
     scene.add(grove.group);
     if (await stage()) return abort();
     const hitCone = tree.hitMesh;
@@ -1257,7 +1257,6 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       const frameDt = Math.min(0.05, (now - lastFrameAt) / 1000);
       lastFrameAt = now;
       tree.update(t, reduced);
-      grove.update(t, reduced);
       plaza.update(t, reduced);
       ornLayer.update(now, t, reduced, forceDetail === null ? camera.position.distanceTo(controls.target) : 0);
       aura.update(frameDt, t, reduced);
