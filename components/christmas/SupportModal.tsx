@@ -7,9 +7,47 @@ import type { Social } from "@/lib/christmas/social";
 import { Icon } from "./Icon";
 import { PaymentPanel, useDonateConfig } from "./PaymentPanel";
 
-// หน้าต่างสนับสนุนทีมงานอย่างเดียว: ซ้ายเลือกจำนวนเงิน ขวากรอกชื่อและข้อความ
+// หน้าต่างสนับสนุนทีมงาน: ธีมคืนคริสต์มาสแบบเดียวกับหน้าเลือกจังหวัด
+// ขั้นที่ 1 เลือกจำนวน ขั้นที่ 2 ฝากชื่อและข้อความ (บนมือถือแสดงทีละขั้น)
 const NOTE_CHIPS = ["ขอบคุณทีมงานทุกคน", "สู้ ๆ นะ ทีม DevEveryday", "ขอให้ปีใหม่มีแต่รอยยิ้ม"];
 const DEFAULT_NOTE = "ค่ากาแฟให้ทีมงานทุกคน";
+
+// คำบรรยายใต้จำนวนเงิน ให้เห็นภาพว่ายอดนี้เท่ากับอะไร
+function amountLabel(n: number) {
+  if (n <= 39) return "ขนมหนึ่งชิ้น";
+  if (n <= 69) return "กาแฟหนึ่งแก้ว";
+  if (n <= 129) return "กาแฟทั้งทีม";
+  if (n <= 299) return "ข้าวกลางวันทีมงาน";
+  if (n <= 599) return "ค่าเซิร์ฟเวอร์หนึ่งสัปดาห์";
+  return "ดูแลเว็บทั้งเดือน";
+}
+
+// โคมไฟทองในหัวหน้าต่าง วาดเป็น SVG ล้วน ไม่มีไฟล์ภาพภายนอก
+function Lantern() {
+  return (
+    <svg viewBox="0 0 64 80" className="xsup-lantern" aria-hidden>
+      <defs>
+        <radialGradient id="xsup-glow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#ffe9ae" stopOpacity="0.9" />
+          <stop offset="55%" stopColor="#f5c542" stopOpacity="0.3" />
+          <stop offset="100%" stopColor="#f5c542" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="xsup-brass" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#ffe9ae" />
+          <stop offset="50%" stopColor="#c9962f" />
+          <stop offset="100%" stopColor="#8a5a12" />
+        </linearGradient>
+      </defs>
+      <circle cx="32" cy="42" r="30" fill="url(#xsup-glow)" />
+      <path d="M32 4v7" stroke="url(#xsup-brass)" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M22 11h20l-3 5H25z" fill="url(#xsup-brass)" />
+      <rect x="20" y="16" width="24" height="38" rx="4" fill="rgba(255,233,174,0.2)" stroke="url(#xsup-brass)" strokeWidth="2.2" />
+      <path d="M32 27c4 5 6 8 6 11a6 6 0 1 1-12 0c0-3 2-6 6-11z" fill="#ffe9ae" />
+      <path d="M18 54h28l-3 6H21z" fill="url(#xsup-brass)" />
+      <rect x="24" y="60" width="16" height="4" rx="2" fill="url(#xsup-brass)" />
+    </svg>
+  );
+}
 
 export default function SupportModal({
   roomId,
@@ -73,37 +111,53 @@ export default function SupportModal({
   }
 
   return (
-    <div className="xmas-modal-back" role="presentation" onClick={locked ? undefined : onClose}>
-      <div className={`xmas-modal xmas-support ${disabled ? "is-empty" : ""}`} role="dialog" aria-modal="true" aria-label="สนับสนุนทีมงาน" onClick={(e) => e.stopPropagation()}>
+    <div className="xmas-modal-back xsup-back" role="presentation" onClick={locked ? undefined : onClose}>
+      <div className={`xsup ${disabled ? "is-empty" : ""}`} role="dialog" aria-modal="true" aria-label="สนับสนุนทีมงาน" onClick={(e) => e.stopPropagation()}>
+        <span className="xsup-sky" aria-hidden />
         {!locked && (
-          <button className="xmas-x" onClick={onClose} aria-label="ปิด">
+          <button className="xsup-x" onClick={onClose} aria-label="ปิด">
             <Icon name="close" size={18} />
           </button>
         )}
 
-        <header className="xmas-sup-head">
-          <span className="xmas-sup-badge" aria-hidden>
-            <Icon name="gift" size={22} />
-          </span>
-          <div>
-            <p className="xmas-kicker">สนับสนุนทีม DevEveryday</p>
-            <h2>เลี้ยงกาแฟทีมงาน</h2>
-          </div>
+        <header className="xsup-head">
+          <Lantern />
+          <p className="xsup-kicker">สนับสนุนทีม DevEveryday</p>
+          <h2>จุดโคมให้ทีมงาน</h2>
+          <p className="xsup-lead">เว็บนี้ไม่มีโฆษณาและเปิดให้ทุกจังหวัดเล่นฟรี ยอดสนับสนุนของคุณคือค่าเซิร์ฟเวอร์และแรงใจให้เราทำต่อ</p>
         </header>
-        <p className="xmas-sup-lead">ยอดสนับสนุนช่วยให้เราพัฒนาและดูแลกิจกรรมนี้ต่อ ชื่อของคุณจะแสดงในรายการผู้สนับสนุน</p>
 
-        {cfgError && <p className="xmas-msg err">{cfgError}</p>}
-        {disabled && <p className="xmas-msg err">ตอนนี้ปิดรับการสนับสนุนชั่วคราว</p>}
+        <ul className="xsup-perks">
+          <li>
+            <Icon name="sparkle" size={15} />
+            ชื่อคุณวิ่งบนแถบประกาศในห้อง
+          </li>
+          <li>
+            <Icon name="heart" size={15} />
+            ขึ้นรายการผู้สนับสนุนให้ทุกคนเห็น
+          </li>
+          <li>
+            <Icon name="tree" size={15} />
+            ช่วยให้กิจกรรมนี้เปิดต่อไปได้
+          </li>
+        </ul>
 
-        {order && <PaymentPanel order={order} onUpdate={setOrder} onClose={() => onPaid(name.trim())} />}
+        {cfgError && <p className="xsup-msg is-err">{cfgError}</p>}
+        {disabled && <p className="xsup-msg is-err">ตอนนี้ปิดรับการสนับสนุนชั่วคราว</p>}
+
+        {order && (
+          <div className="xsup-pay">
+            <PaymentPanel order={order} onUpdate={setOrder} onClose={() => onPaid(name.trim())} />
+          </div>
+        )}
 
         {!order && cfg && !disabled && (
-          <form className="xmas-sup-grid" onSubmit={submit}>
-            <section key={`n${nudge}`} className={`xmas-sup-card ${nudge ? "is-alert" : ""}`} data-step="0" data-on={step === 0}>
+          <form className="xsup-grid" onSubmit={submit}>
+            <section key={`n${nudge}`} className={`xsup-card ${nudge ? "is-alert" : ""}`} data-step="0" data-on={step === 0}>
               <h3>
-                <span className="xmas-sup-num">1</span> เลือกจำนวน
+                <span className="xsup-num">1</span> เลือกจำนวน
               </h3>
-              <div className="xmas-sup-prices">
+              <div className="xsup-prices">
                 {cfg.presetPrices.map((p) => (
                   <button
                     type="button"
@@ -117,11 +171,12 @@ export default function SupportModal({
                       setNudge(0);
                     }}
                   >
-                    ฿{p}
+                    <b>฿{p}</b>
+                    <small>{amountLabel(p)}</small>
                   </button>
                 ))}
               </div>
-              <label className="xmas-sup-custom">
+              <label className="xsup-custom">
                 <span>หรือกรอกจำนวนเอง</span>
                 <div>
                   <b>฿</b>
@@ -138,40 +193,52 @@ export default function SupportModal({
               </label>
             </section>
 
-            <section className="xmas-sup-card" data-step="1" data-on={step === 1}>
+            <section className="xsup-card" data-step="1" data-on={step === 1}>
               <h3>
-                <span className="xmas-sup-num">2</span> ฝากชื่อและข้อความ
+                <span className="xsup-num">2</span> ฝากชื่อและข้อความ
               </h3>
-              <label className="xmas-sup-field">
+              <label className="xsup-field">
                 <span>ชื่อที่จะแสดง</span>
                 <input value={name} maxLength={20} onChange={(e) => setName(e.target.value)} placeholder="เช่น ฟ้า" />
               </label>
-              <label className="xmas-sup-field">
+              <label className="xsup-field">
                 <span>
                   ข้อความ <em>{note.length}/80</em>
                 </span>
                 <textarea value={note} maxLength={80} rows={3} onChange={(e) => setNote(e.target.value)} />
               </label>
-              <div className="xmas-sup-chips">
+              <div className="xsup-chips">
                 {NOTE_CHIPS.map((t) => (
                   <button type="button" key={t} onClick={() => setNote(t)}>
                     {t}
                   </button>
                 ))}
               </div>
+              {/* ตัวอย่างป้ายที่จะวิ่งบนแถบประกาศ ให้เห็นก่อนจ่ายว่าจะได้อะไร */}
+              <div className="xsup-preview">
+                <span className="xsup-preview-cap">ป้ายของคุณจะขึ้นแบบนี้</span>
+                <span className="xmas-tick-item is-paid is-support">
+                  <span className="xmas-tick-badge">
+                    <Icon name="gift" size={13} />
+                    <span>ผู้สนับสนุน</span>
+                  </span>
+                  <b>{name.trim() || "ชื่อของคุณ"}</b>
+                  <span className="xmas-tick-msg">{note.trim() || DEFAULT_NOTE}</span>
+                </span>
+              </div>
             </section>
 
-            <div className="xmas-sup-foot">
-              {error && <p className="xmas-msg err">{error}</p>}
-              <nav className="xmas-wiz-nav" aria-label="ขั้นตอน">
-                <button type="button" className="xmas-wiz-back" onClick={() => setStep(0)} disabled={step === 0}>
+            <div className="xsup-foot">
+              {error && <p className="xsup-msg is-err">{error}</p>}
+              <nav className="xsup-nav" aria-label="ขั้นตอน">
+                <button type="button" className="xsup-back" onClick={() => setStep(0)} disabled={step === 0}>
                   ย้อนกลับ
                 </button>
-                <span className="xmas-wiz-count">ขั้นที่ {step + 1} จาก 2</span>
+                <span className="xsup-count">ขั้นที่ {step + 1} จาก 2</span>
                 {step === 0 ? (
                   <button
                     type="button"
-                    className={`xmas-wiz-next ${chosen ? "" : "is-wait"}`}
+                    className={`xsup-next ${chosen ? "" : "is-wait"}`}
                     onClick={() => {
                       // ยังไม่เลือกจำนวน: บอกให้รู้ว่าต้องทำอะไรก่อน (ไม่ใช่กดแล้วเงียบ)
                       if (!chosen) {
@@ -186,10 +253,10 @@ export default function SupportModal({
                     ถัดไป
                   </button>
                 ) : (
-                  <span className="xmas-wiz-spacer" />
+                  <span className="xsup-spacer" />
                 )}
               </nav>
-              <button className="xmas-submit xmas-wiz-final" data-step="1" data-on={step === 1} disabled={busy || !chosen}>
+              <button className="xsup-submit" data-step="1" data-on={step === 1} disabled={busy || !chosen}>
                 {busy ? "กำลังสร้างรายการ…" : chosen ? `ชำระ ฿${chosen}` : "เลือกจำนวนก่อน"}
               </button>
             </div>
