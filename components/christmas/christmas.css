@@ -9173,3 +9173,406 @@ body:has(.xmas-focus) .xmas-inbox-btn {
     min-height: 32px;
     padding: 0 11px;
     font-size: 12px;}}
+
+/* ==========================================================================
+   หน้าต่างสนับสนุนทีมงานโฉมใหม่
+   ธีมคืนคริสต์มาสแบบเดียวกับหน้าเลือกจังหวัด กระจกเข้ม ขอบทอง โคมไฟเรืองแสง
+   บอกชัดว่าจ่ายแล้วได้อะไร และมีตัวอย่างป้ายให้เห็นก่อนจ่าย
+   ========================================================================== */
+.xsup {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 560px);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 26px 24px 22px;
+  border-radius: 28px;
+  color: #f7f2e6;
+  background:
+    radial-gradient(120% 80% at 50% -10%, rgba(245, 197, 66, 0.16), transparent 60%),
+    linear-gradient(180deg, #11261e, #07160f);
+  border: 1px solid rgba(232, 209, 154, 0.35);
+  box-shadow: 0 44px 90px -34px rgba(0, 0, 0, 0.85);
+  animation: xmas-pop 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.1) both;}
+/* ดาวพร่างบนพื้นหลัง วาดด้วย gradient ไม่ใช้ไฟล์ภาพ */
+.xsup-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.5;
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.75) 0 1px, transparent 1.6px) 0 0 / 46px 46px,
+    radial-gradient(circle, rgba(253, 230, 138, 0.6) 0 1px, transparent 1.4px) 23px 17px / 64px 64px;}
+.xsup-x {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(232, 209, 154, 0.3);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e8d19a;
+  cursor: pointer;
+  transition: background 0.2s ease;}
+.xsup-x:hover {
+  background: rgba(255, 255, 255, 0.14);}
+
+.xsup-head {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 2px;
+  padding: 0 34px;}
+.xsup-lantern {
+  width: 76px;
+  height: 95px;
+  margin-bottom: 2px;
+  filter: drop-shadow(0 0 18px rgba(245, 197, 66, 0.45));
+  animation: xsup-sway 5.5s ease-in-out infinite;}
+@keyframes xsup-sway {
+  0%, 100% { transform: rotate(-2.5deg);}
+  50% { transform: rotate(2.5deg);}}
+@media (prefers-reduced-motion: reduce) {
+  .xsup-lantern { animation: none;}}
+.xsup-kicker {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(232, 209, 154, 0.8);}
+.xsup h2 {
+  margin: 2px 0 6px;
+  font-family: var(--serif);
+  font-size: 28px;
+  line-height: 1.15;
+  color: #fff6de;}
+.xsup-lead {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: rgba(247, 242, 230, 0.76);}
+
+.xsup-perks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 16px 0 18px;
+  padding: 0;
+  list-style: none;}
+.xsup-perks li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 209, 154, 0.26);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 12px;
+  color: rgba(247, 242, 230, 0.88);}
+.xsup-perks .xicon {
+  color: #f5c542;}
+
+.xsup-msg {
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  text-align: center;}
+.xsup-msg.is-err {
+  background: rgba(192, 53, 76, 0.2);
+  border: 1px solid rgba(192, 53, 76, 0.45);
+  color: #ffd9df;}
+
+.xsup-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;}
+.xsup-card {
+  display: grid;
+  gap: 11px;
+  align-content: start;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid rgba(232, 209, 154, 0.22);
+  background: rgba(255, 255, 255, 0.045);}
+.xsup-card.is-alert {
+  animation: xsup-shake 0.42s ease;}
+@keyframes xsup-shake {
+  0%, 100% { transform: translateX(0);}
+  25% { transform: translateX(-5px);}
+  75% { transform: translateX(5px);}}
+.xsup-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #fff6de;}
+.xsup-num {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffe9ae, #d9a74c);
+  color: #3f2d0c;
+  font-size: 12px;
+  font-weight: 800;}
+
+.xsup-prices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;}
+.xsup-prices button {
+  display: grid;
+  gap: 1px;
+  place-items: center;
+  min-height: 62px;
+  padding: 6px 4px;
+  border-radius: 14px;
+  border: 1px solid rgba(232, 209, 154, 0.28);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f7f2e6;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.12s ease;}
+.xsup-prices button b {
+  font-family: var(--serif);
+  font-size: 21px;
+  font-weight: 700;
+  color: #ffe9ae;}
+.xsup-prices button small {
+  font-size: 10.5px;
+  line-height: 1.25;
+  text-align: center;
+  color: rgba(247, 242, 230, 0.6);}
+.xsup-prices button:hover {
+  border-color: rgba(232, 209, 154, 0.6);}
+.xsup-prices button:active {
+  transform: scale(0.97);}
+.xsup-prices button.is-on {
+  border-color: rgba(245, 197, 66, 0.9);
+  background: linear-gradient(180deg, rgba(245, 197, 66, 0.24), rgba(245, 197, 66, 0.08));
+  box-shadow: 0 0 0 1px rgba(255, 244, 214, 0.18) inset;}
+.xsup-prices button.is-on small {
+  color: rgba(255, 243, 208, 0.85);}
+
+.xsup-custom {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  color: rgba(247, 242, 230, 0.7);}
+.xsup-custom > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 209, 154, 0.28);
+  background: rgba(0, 0, 0, 0.22);}
+.xsup-custom b {
+  color: #e8d19a;
+  font-family: var(--serif);
+  font-size: 17px;}
+.xsup-custom input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  border: 0;
+  background: none;
+  color: #f7f2e6;
+  font: inherit;
+  font-size: 15px;}
+.xsup-custom input:focus {
+  outline: none;}
+.xsup-custom > div:focus-within {
+  border-color: rgba(245, 197, 66, 0.8);}
+
+.xsup-field {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  color: rgba(247, 242, 230, 0.7);}
+.xsup-field > span {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;}
+.xsup-field > span em {
+  font-style: normal;
+  font-size: 11px;
+  opacity: 0.6;}
+.xsup-field input,
+.xsup-field textarea {
+  min-height: 42px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 209, 154, 0.28);
+  background: rgba(0, 0, 0, 0.22);
+  color: #f7f2e6;
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;}
+.xsup-field input::placeholder,
+.xsup-field textarea::placeholder,
+.xsup-custom input::placeholder {
+  color: rgba(247, 242, 230, 0.35);}
+.xsup-field input:focus,
+.xsup-field textarea:focus {
+  outline: none;
+  border-color: rgba(245, 197, 66, 0.8);}
+
+.xsup-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;}
+.xsup-chips button {
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 209, 154, 0.26);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(247, 242, 230, 0.85);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;}
+.xsup-chips button:hover {
+  border-color: rgba(232, 209, 154, 0.6);
+  color: #fff6de;}
+
+/* ตัวอย่างป้ายผู้สนับสนุน: ใช้สไตล์เดียวกับแถบประกาศจริง */
+.xsup-preview {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px dashed rgba(232, 209, 154, 0.3);
+  background: rgba(0, 0, 0, 0.26);
+  overflow: hidden;}
+.xsup-preview-cap {
+  font-size: 11px;
+  color: rgba(247, 242, 230, 0.55);}
+.xsup-preview .xmas-tick-item {
+  max-width: 100%;
+  font-family: var(--sans);}
+.xsup-preview .xmas-tick-msg {
+  max-width: 20ch;}
+
+.xsup-foot {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 10px;
+  margin-top: 2px;}
+.xsup-submit {
+  min-height: 50px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe9ae, #d9a74c);
+  color: #3a2508;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 16px 32px -18px rgba(245, 197, 66, 0.9);
+  transition: filter 0.15s ease, transform 0.12s ease;}
+.xsup-submit:hover:not(:disabled) {
+  filter: brightness(1.05);}
+.xsup-submit:active:not(:disabled) {
+  transform: scale(0.98);}
+.xsup-submit:disabled {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(247, 242, 230, 0.45);
+  box-shadow: none;
+  cursor: not-allowed;}
+
+/* แผงชำระเงินเดิมเป็นโทนสว่าง จึงวางบนกระดาษขาวให้อ่านง่ายเหมือนเดิม */
+.xsup-pay {
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--paper);
+  color: var(--ink);}
+
+/* ปุ่มเดินขั้นตอน: ใช้เฉพาะบนมือถือ */
+.xsup-nav {
+  display: none;}
+
+@media (max-width: 759px) {
+  .xsup {
+    width: 100%;
+    padding: 20px 16px 16px;
+    border-radius: 24px;}
+  .xsup-head {
+    padding: 0 30px;}
+  .xsup-lantern {
+    width: 58px;
+    height: 72px;}
+  .xsup h2 {
+    font-size: 23px;}
+  .xsup-lead {
+    display: none;}
+  .xsup-perks {
+    margin: 12px 0 14px;
+    gap: 5px;}
+  .xsup-perks li {
+    padding: 5px 10px;
+    font-size: 11px;}
+  .xsup-grid {
+    grid-template-columns: 1fr;}
+  .xsup [data-step]:not([data-on="true"]) {
+    display: none !important;}
+  .xsup-nav {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 8px;}
+  .xsup-back,
+  .xsup-next {
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(232, 209, 154, 0.4);
+    background: rgba(255, 255, 255, 0.06);
+    color: #f7f2e6;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;}
+  .xsup-back:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;}
+  .xsup-next {
+    background: linear-gradient(180deg, #ffe9ae, #d9a74c);
+    border-color: transparent;
+    color: #3a2508;}
+  .xsup-next.is-wait {
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(247, 242, 230, 0.6);}
+  .xsup-count {
+    text-align: center;
+    font-size: 11.5px;
+    color: rgba(247, 242, 230, 0.55);}
+  .xsup-spacer {
+    width: 72px;}
+  .xsup-card {
+    padding: 13px;
+    gap: 9px;}
+  .xsup-prices {
+    grid-template-columns: repeat(3, 1fr);}
+  .xsup-prices button {
+    min-height: 56px;}
+  .xsup-prices button b {
+    font-size: 18px;}
+  .xsup-prices button small {
+    font-size: 9.5px;}}
