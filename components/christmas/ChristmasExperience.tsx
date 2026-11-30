@@ -37,7 +37,7 @@ import { useDecor } from "./useDecor";
 import { consumeJourney, markInternalNav, markJourney } from "./skipIntro";
 import { JourneyVeil } from "./JourneyVeil";
 import { FeedPanel, Ticker, useFeed, weaveTicker } from "./FeedPanel";
-import { ShareCardModal } from "./ShareCard";
+import { ShareCardModal, type ShareSubject } from "./ShareCard";
 import { SkyOverlay, type SkyShow } from "./SkyOverlay";
 import { parseSkyStyle } from "@/lib/christmas/skyStyle";
 import { ProfileCard, SocialLinks } from "./ProfileCard";
@@ -675,7 +675,17 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     return () => cancelAnimationFrame(raf);
   }, [zoneOpen, cards, mineIds]);
   const [exclusiveDraft, setExclusiveDraft] = useState<DecorDraft | null>(null); // ตุ๊กตา Exclusive ที่รอชำระเงิน
-  const [shareOf, setShareOf] = useState<Ornament | null>(null); // การ์ดคำอวยพรที่กำลังแชร์
+  const [shareOf, setShareOf] = useState<ShareSubject | null>(null); // สิ่งที่กำลังแชร์ (ลูกบอล การ์ด หรือตุ๊กตาหิมะ)
+  // ของที่เพิ่งทำเสร็จ: ชวนแชร์ทันทีตอนที่ยังภูมิใจอยู่ ไม่ต้องให้ไปหาปุ่มแชร์เอง
+  const [justMade, setJustMade] = useState<ShareSubject | null>(null);
+
+  // ป้ายชวนแชร์หายเองใน 14 วินาที ถ้ายังไม่กด
+  useEffect(() => {
+    if (!justMade) return;
+    const t = setTimeout(() => setJustMade(null), 14000);
+    return () => clearTimeout(t);
+  }, [justMade]);
+
   // คู่มือการใช้งาน: เปิดอัตโนมัติครั้งแรกหลังของขวัญเปิดและตั้งชื่อแล้ว เปิดซ้ำได้จากปุ่ม "?"
   const [guideOn, setGuideOn] = useState(false);
   const [giftDone, setGiftDone] = useState(false);
@@ -1073,6 +1083,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       setMyOrns(myOrnamentIds());
       const leftNow = typeof data.left === "number" ? data.left : null;
       notify("ok", leftNow === null ? "แขวนคำอวยพรของคุณบนต้นแล้ว" : leftNow > 0 ? `แขวนแล้ว · แขวนได้อีก ${leftNow} ลูกในห้องนี้` : "แขวนแล้ว · ครบสิทธิ์ในห้องนี้แล้ว ขอบคุณนะ");
+      setJustMade({ kind: "ornament", ornament: data.ornament });
       setPick(null);
       setForm((f) => ({ ...f, wish: "" }));
       setMessage({ kind: "ok", text: "แขวนลูกบอลของคุณแล้ว" });
@@ -1333,15 +1344,34 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
         </div>
       )}
 
+      {justMade && !shareOf && (
+        <div className="xjm" role="status">
+          <span className="xjm-spark" aria-hidden>
+            <Icon name="sparkle" size={18} />
+          </span>
+          <span className="xjm-text">
+            <b>{justMade.kind === "ornament" ? "แขวนลูกบอลแล้ว" : justMade.kind === "card" ? "ส่งการ์ดแล้ว" : "วางตุ๊กตาหิมะแล้ว"}</b>
+            <em>อวดเพื่อนด้วยรูปสวย ๆ เลยไหม</em>
+          </span>
+          <button type="button" className="xjm-go" onClick={() => { setShareOf(justMade); setJustMade(null); }}>
+            <Icon name="share" size={16} />
+            แชร์เลย
+          </button>
+          <button type="button" className="xjm-x" aria-label="ปิด" onClick={() => setJustMade(null)}>
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
+
       {shareOf && (
         <ShareCardModal
-          ornament={shareOf}
+          subject={shareOf}
           roomName={room.name}
           stats={{
             region: room.region,
             hung,
             capacity: TREE_CAPACITY,
-            order: orderOf.get(shareOf.id) ?? null,
+            order: shareOf.kind === "ornament" ? (orderOf.get(shareOf.ornament.id) ?? null) : null,
             days: xmasDays,
             roomUrl: typeof window !== "undefined" ? `${window.location.origin}/Christmas?room=${roomId}` : "",
           }}
@@ -2019,6 +2049,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             refreshDecor();
             treeRef.current?.locate({ kind: "decor", slot: d.slot });
             notify("ok", `วางตุ๊กตาหิมะของ ${d.name} รอบต้นแล้ว`);
+            setJustMade({ kind: "snowman", decor: d });
           }}
         />
       )}
@@ -2053,6 +2084,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             setDecorFocus((f) => (f && f.id === id ? { ...f, likes } : f));
             refreshDecor();
           }}
+          onShareImage={() => setShareOf({ kind: "snowman", decor: decorFocus })}
         />
       )}
 
@@ -2120,7 +2152,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               <span>{(board.counts[focus.id] ?? 0) + (likedWishes.has(focus.id) && !board.counts[focus.id] ? 1 : 0)}</span>
             </button>
             {focusMine && (
-              <button type="button" className="xmas-focus-share" onClick={() => setShareOf(focus)}>
+              <button type="button" className="xmas-focus-share" onClick={() => setShareOf({ kind: "ornament", ornament: focus })}>
                 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
                   <path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
@@ -2201,6 +2233,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           room={roomId}
           liked={likedWishes.has(sharedCard.id)}
           onLike={() => likeCard(sharedCard.id)}
+          onShareImage={() => setShareOf({ kind: "card", card: sharedCard })}
           onClose={() => {
             setSharedCard(null);
             try {
@@ -2235,6 +2268,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             rememberMyCard(card.id);
             setMineIds(myCardIds());
             notify("ok", "การ์ดของคุณถูกส่งไปโซนคำอวยพรแล้ว");
+            setJustMade({ kind: "card", card });
             refreshCards();
           }}
         />
@@ -2346,6 +2380,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           room={roomId}
           onLoadMore={() => loadZone(zonePage + 1)}
           onLike={(id) => likeCard(id)}
+          onShareCard={(card) => setShareOf({ kind: "card", card })}
           onClose={() => setZoneList(false)}
         />
       )}

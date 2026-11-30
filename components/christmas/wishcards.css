@@ -2309,3 +2309,11 @@
     left: 12px;}
   .xmas-mission > .xmas-tree-count {
     font-size: 12px;}}
+
+/* ปุ่มแชร์การ์ดเป็นรูป: เด่นกว่าปุ่มคัดลอกลิงก์ เพราะเป็นสิ่งที่อยากให้คนกดมากที่สุด */
+.xz-done.is-share {
+  border-color: rgba(232, 209, 154, 0.9);
+  background: linear-gradient(180deg, #ffe9ae, #e0bd73);
+  color: #3f2d0c;}
+.xz-done.is-share:hover {
+  filter: brightness(1.05);}

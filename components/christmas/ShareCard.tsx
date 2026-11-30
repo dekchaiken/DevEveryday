@@ -2,6 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Ornament, OrnamentFinish, OrnamentShape } from "@/lib/christmas/types";
+import type { CardRecord } from "@/lib/christmas/cardSpec";
+import type { Decor } from "@/lib/christmas/decor";
+import { CARD_RATIO, drawCardFace } from "./cardCanvas";
+import { requestSnowmanImage } from "./snowmanRender";
+import { withDefaults } from "@/lib/christmas/snowman";
 import { colorLabel, FINISH_LABEL, ornamentHex, SHAPE_LABEL } from "@/lib/christmas/ornamentStyle";
 import { socialLinks } from "@/lib/christmas/social";
 import { Icon } from "./Icon";
@@ -615,8 +620,84 @@ function fontStacks() {
   return { thai: `${thai}, "Noto Sans Thai", sans-serif`, mono: `${mono}, ${thai}, ui-monospace, monospace` };
 }
 
+// ---------- สิ่งที่จะแชร์ ----------
+// แชร์ได้สามอย่าง: ลูกบอลบนต้น การ์ดอวยพร และตุ๊กตาหิมะ
+// ทั้งสามใช้โครงการ์ดเดียวกัน ต่างกันแค่รูปหลักกับเนื้อหาในแผง
+export type ShareSubject =
+  | { kind: "ornament"; ornament: Ornament }
+  | { kind: "card"; card: CardRecord }
+  | { kind: "snowman"; decor: Decor };
+
+type Panel = {
+  kicker: string;
+  name: string;
+  links: string;
+  quote: string | null; // ไม่มี = ไม่ต้องเว้นที่ให้คำอวยพร (เช่นการ์ดที่มีข้อความอยู่ในรูปแล้ว)
+  meta: string;
+};
+
+const dateTH = (t: number) => new Date(t).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" });
+
+function subjectName(s: ShareSubject) {
+  return s.kind === "ornament" ? s.ornament.name : s.kind === "card" ? s.card.name : s.decor.name;
+}
+function subjectSocial(s: ShareSubject) {
+  return s.kind === "ornament" ? s.ornament.social : s.kind === "card" ? s.card.social : s.decor.social;
+}
+
+function panelOf(s: ShareSubject, stats: ShareStats): Panel {
+  const links = socialLinks(subjectSocial(s))
+    .map((l) => l.label)
+    .join("  ·  ");
+  if (s.kind === "ornament") {
+    const o = s.ornament;
+    return {
+      kicker: "คำอวยพรจาก",
+      name: o.name,
+      links,
+      quote: o.wish?.trim() || "ขอให้มีความสุขในวันคริสต์มาส",
+      meta: `${SHAPE_LABEL[o.shape]} · ${colorLabel(o)}${o.finish && o.finish !== "gloss" ? ` · ${FINISH_LABEL[o.finish]}` : ""}  ·  แขวนเมื่อ ${dateTH(o.createdAt)}`,
+    };
+  }
+  if (s.kind === "card") {
+    const c = s.card;
+    return {
+      kicker: "การ์ดอวยพรจาก",
+      name: c.name,
+      links,
+      quote: null,
+      meta: `${c.likes > 0 ? `ถูกใจ ${c.likes.toLocaleString("th-TH")}  ·  ` : ""}ส่งเข้าโซนคำอวยพรเมื่อ ${dateTH(c.createdAt)}`,
+    };
+  }
+  const d = s.decor;
+  return {
+    kicker: "ตุ๊กตาหิมะของ",
+    name: d.name,
+    links,
+    quote: null,
+    meta: `ช่องที่ ${d.slot + 1}${d.likes > 0 ? `  ·  ถูกใจ ${d.likes.toLocaleString("th-TH")}` : ""}  ·  วางเมื่อ ${dateTH(d.createdAt)}`,
+  };
+}
+
+// รูปตุ๊กตาหิมะ: เรนเดอร์ 3 มิติแยกแล้วส่งกลับมาเป็น URL
+function snowmanImage(d: Decor, size: number): Promise<HTMLImageElement | null> {
+  const parts = withDefaults(d) as unknown as Record<string, string>;
+  return new Promise((res) => {
+    const done = (url: string) => {
+      const img = new Image();
+      img.onload = () => res(img);
+      img.onerror = () => res(null);
+      img.src = url;
+    };
+    const hit = requestSnowmanImage(parts, "full", size, done);
+    if (hit) done(hit);
+    // ถ้าวาดไม่เสร็จใน 6 วินาที ปล่อยผ่านไปโดยไม่มีรูป ดีกว่าค้าง
+    setTimeout(() => res(null), 6000);
+  });
+}
+
 // ---------- วาดการ์ด ----------
-export async function drawShareCard(o: Ornament, roomName: string, stats: ShareStats, themeId: ShareThemeId, format: ShareFormat): Promise<HTMLCanvasElement> {
+export async function drawShareCard(subject: ShareSubject, roomName: string, stats: ShareStats, themeId: ShareThemeId, format: ShareFormat): Promise<HTMLCanvasElement> {
   const F = fontStacks();
   try {
     await Promise.all([document.fonts.load(`600 60px ${F.thai}`), document.fonts.load(`400 40px ${F.thai}`), document.fonts.load(`700 30px ${F.mono}`)]);
@@ -635,6 +716,7 @@ export async function drawShareCard(o: Ornament, roomName: string, stats: ShareS
   x.textBaseline = "alphabetic";
   t.bg(x, W, H);
   const cx = W / 2;
+  const P = panelOf(subject, stats);
 
   // ---- หัวการ์ด: ปี ชื่อจังหวัด ภูมิภาค
   let y = story ? 150 : 112;
@@ -644,7 +726,7 @@ export async function drawShareCard(o: Ornament, roomName: string, stats: ShareS
   y += story ? 78 : 62;
   x.fillStyle = t.sub;
   x.font = `400 ${story ? 40 : 34}px ${F.thai}`;
-  x.fillText("ต้นคริสต์มาส", cx, y);
+  x.fillText(subject.kind === "ornament" ? "ต้นคริสต์มาส" : subject.kind === "card" ? "โซนคำอวยพร" : "ลานตุ๊กตาหิมะ", cx, y);
   y += story ? 104 : 84;
   x.fillStyle = t.ink;
   fitFont(x, roomName, 600, story ? 112 : 92, F.thai, W - 200, 60);
@@ -653,29 +735,62 @@ export async function drawShareCard(o: Ornament, roomName: string, stats: ShareS
   x.fillStyle = t.sub;
   x.font = `400 ${story ? 32 : 28}px ${F.thai}`;
   const dayText = stats.days === null || stats.days < 0 ? null : stats.days > 0 ? `อีก ${stats.days} วันถึงคริสต์มาส` : "สุขสันต์วันคริสต์มาส";
-  const head = [stats.region, stats.order ? `ลูกที่ ${stats.order.toLocaleString("th-TH")} ของต้นนี้` : null, story ? null : dayText].filter(Boolean).join("  ·  ");
+  const head = [stats.region, subject.kind === "ornament" && stats.order ? `ลูกที่ ${stats.order.toLocaleString("th-TH")} ของต้นนี้` : null, story ? null : dayText]
+    .filter(Boolean)
+    .join("  ·  ");
   fitFont(x, head, 400, story ? 32 : 28, F.thai, W - 160, 20);
   x.fillText(head, cx, y);
 
-  // ---- ลูกบอลที่แขวน
-  // คำอวยพรยาว: ย่อลูกบอลลงให้คำอวยพรมีที่แสดงครบ
-  const wishLen = [...(o.wish?.trim() ?? "")].length;
-  const compact = wishLen > (story ? 110 : 70);
-  const r = story ? (compact ? 78 : 118) : compact ? 56 : 78;
-  const ornY = y + (story ? (compact ? 186 : 262) : compact ? 132 : 172);
-  drawOrnament(x, o.shape, ornamentHex(o), o.finish ?? "gloss", cx, ornY, r, y + (story ? 64 : 48), t.string);
+  // ---- รูปหลัก: ลูกบอล การ์ด หรือตุ๊กตาหิมะ
+  // การ์ดกับตุ๊กตาใช้พื้นที่ที่เหลือจริง ๆ จึงต้องกันที่ให้แผง แถบสถานะ และท้ายการ์ดก่อน
+  // ไม่งั้นรูปใหญ่จะดันทุกอย่างลงไปทับกัน
+  const padE = story ? 64 : 46;
+  const nameSizeE = story ? 54 : 44;
+  const estPanelH = padE + 34 + 20 + nameSizeE + (P.links ? 46 : 0) + 10 + 30 + 36 + padE - 10;
+  const reserve = (story ? 70 : 46) + estPanelH + (story ? 212 : 150) + (story ? 150 : 124) + 30;
+  let heroBottom = y;
+  if (subject.kind === "ornament") {
+    const o = subject.ornament;
+    // คำอวยพรยาว: ย่อลูกบอลลงให้คำอวยพรมีที่แสดงครบ
+    const wishLen = [...(o.wish?.trim() ?? "")].length;
+    const compact = wishLen > (story ? 110 : 70);
+    const r = story ? (compact ? 78 : 118) : compact ? 56 : 78;
+    const ornY = y + (story ? (compact ? 186 : 262) : compact ? 132 : 172);
+    drawOrnament(x, o.shape, ornamentHex(o), o.finish ?? "gloss", cx, ornY, r, y + (story ? 64 : 48), t.string);
+    heroBottom = ornY + r + (story ? (compact ? 80 : 110) : compact ? 50 : 66) - (story ? 70 : 46);
+  } else if (subject.kind === "card") {
+    // การ์ดอวยพรเป็นพระเอกของรูป จึงวาดให้ใหญ่ที่สุดเท่าที่พื้นที่เหลือ
+    const topGap = story ? 86 : 56;
+    const cardW = Math.max(240, Math.min(W - (story ? 230 : 300), (H - y - topGap - reserve) * CARD_RATIO));
+    const cardH = cardW / CARD_RATIO;
+    const cardX = cx - cardW / 2;
+    const cardY = y + topGap;
+    x.save();
+    x.shadowColor = "rgba(0,0,0,0.42)";
+    x.shadowBlur = 60;
+    x.shadowOffsetY = 24;
+    roundRect(x, cardX, cardY, cardW, cardH, 16 * (cardW / 320));
+    x.fillStyle = "#000";
+    x.fill();
+    x.restore();
+    await drawCardFace(x, subject.card, cardX, cardY, cardW, cardH);
+    heroBottom = cardY + cardH;
+  } else {
+    const topGap = story ? 60 : 36;
+    const box = Math.max(240, Math.min(story ? 620 : 460, H - y - topGap - reserve + (story ? 48 : 30)));
+    const img = await snowmanImage(subject.decor, 640);
+    if (img) x.drawImage(img, cx - box / 2, y + topGap, box, box);
+    heroBottom = y + topGap + box * 0.92;
+  }
 
-  // ---- แผงคำอวยพร: วัดก่อนเพื่อให้สูงพอดีเนื้อหา
+  // ---- แผงรายละเอียด: วัดก่อนเพื่อให้สูงพอดีเนื้อหา
   const panelW = W - (story ? 160 : 150);
   const panelX = (W - panelW) / 2;
-  const panelY = ornY + r + (story ? (compact ? 80 : 110) : compact ? 50 : 66);
-  const wish = o.wish?.trim() || "ขอให้มีความสุขในวันคริสต์มาส";
-  const links = socialLinks(o.social)
-    .map((l) => l.label)
-    .join("  ·  ");
+  const panelY = heroBottom + (story ? 70 : 46);
   const pad = story ? 64 : 46;
   const nameSize = story ? 54 : 44;
-  const fixedH = pad + 34 + 20 + nameSize + (links ? 46 : 0) + 44 + 30 + 36 + pad - 10;
+  const hasQuote = P.quote !== null;
+  const fixedH = pad + 34 + 20 + nameSize + (P.links ? 46 : 0) + (hasQuote ? 44 : 10) + 30 + 36 + pad - 10;
   // พื้นที่ที่เหลือให้คำอวยพร: เว้นที่ให้แถบสถานะต้นและท้ายการ์ดเสมอ ไม่ให้ทับกัน
   const footH = story ? 150 : 124;
   const statsNeed = story ? 250 : 120;
@@ -683,7 +798,7 @@ export async function drawShareCard(o: Ornament, roomName: string, stats: ShareS
   // ใส่เครื่องหมายคำพูดติดคำแรกและคำสุดท้าย (ไม่ให้ ” ตกไปอยู่บรรทัดใหม่คนเดียว)
   const quoted = (size: number, maxLines: number) => {
     x.font = `500 ${size}px ${F.thai}`;
-    const ls = balancedLines(x, wish, panelW - 150, Math.max(1, maxLines));
+    const ls = balancedLines(x, P.quote ?? "", panelW - 150, Math.max(1, maxLines));
     ls[0] = `“${ls[0]}`;
     ls[ls.length - 1] = `${ls[ls.length - 1]}”`;
     return ls;
@@ -692,16 +807,18 @@ export async function drawShareCard(o: Ornament, roomName: string, stats: ShareS
   const sizes = story ? [58, 50, 44, 40] : [46, 40, 36, 32];
   let wishSize = sizes[0];
   let lines: string[] = [];
-  for (const size of sizes) {
-    const lh = Math.round(size * 1.42);
-    const fit = Math.min(story ? 8 : 4, Math.floor((avail - fixedH) / lh));
-    const ls = quoted(size, fit);
-    wishSize = size;
-    lines = ls;
-    if (!ls[ls.length - 1].includes("…")) {
-      // คำอวยพรสั้นใช้ตัวใหญ่สุด ยาวปานกลาง (4 บรรทัดขึ้นไป) ลดลงหนึ่งขั้นให้อ่านสบาย
-      if (size === sizes[0] && ls.length >= (story ? 4 : 3) && sizes.length > 1) continue;
-      break;
+  if (hasQuote) {
+    for (const size of sizes) {
+      const lh = Math.round(size * 1.42);
+      const fit = Math.min(story ? 8 : 4, Math.floor((avail - fixedH) / lh));
+      const ls = quoted(size, fit);
+      wishSize = size;
+      lines = ls;
+      if (!ls[ls.length - 1].includes("…")) {
+        // คำอวยพรสั้นใช้ตัวใหญ่สุด ยาวปานกลาง (4 บรรทัดขึ้นไป) ลดลงหนึ่งขั้นให้อ่านสบาย
+        if (size === sizes[0] && ls.length >= (story ? 4 : 3) && sizes.length > 1) continue;
+        break;
+      }
     }
   }
   const lineH = Math.round(wishSize * 1.42);
@@ -727,19 +844,20 @@ export async function drawShareCard(o: Ornament, roomName: string, stats: ShareS
   roundRect(x, panelX + 14, panelY + 14, panelW - 28, panelH - 28, 32);
   x.stroke();
 
+  x.textAlign = "center";
   let py = panelY + pad + 26;
   x.fillStyle = t.panel.accent;
   x.font = `600 ${story ? 28 : 24}px ${F.thai}`;
-  spaced(x, "คำอวยพรจาก", cx, py, 3);
+  spaced(x, P.kicker, cx, py, 3);
   py += 20 + nameSize;
   x.fillStyle = t.panel.ink;
-  fitFont(x, o.name, 600, nameSize, F.thai, panelW - 120, 30);
-  x.fillText(o.name, cx, py);
-  if (links) {
+  fitFont(x, P.name, 600, nameSize, F.thai, panelW - 120, 30);
+  x.fillText(P.name, cx, py);
+  if (P.links) {
     py += 46;
     x.fillStyle = t.panel.sub;
-    fitFont(x, links, 400, story ? 30 : 26, F.mono, panelW - 120, 18);
-    x.fillText(links, cx, py);
+    fitFont(x, P.links, 400, story ? 30 : 26, F.mono, panelW - 120, 18);
+    x.fillText(P.links, cx, py);
   }
   // เส้นคั่นพร้อมข้าวหลามตัด
   py += 34;
@@ -761,15 +879,19 @@ export async function drawShareCard(o: Ornament, roomName: string, stats: ShareS
   x.lineTo(cx - 8, py);
   x.closePath();
   x.fill();
-  py += 10 + lineH * 0.82;
-  x.fillStyle = t.panel.ink;
-  x.font = `500 ${wishSize}px ${F.thai}`;
-  lines.forEach((line, i) => x.fillText(line, cx, py + i * lineH));
-  py += (lines.length - 1) * lineH + 62;
+  if (hasQuote) {
+    py += 10 + lineH * 0.82;
+    x.fillStyle = t.panel.ink;
+    x.font = `500 ${wishSize}px ${F.thai}`;
+    lines.forEach((line, i) => x.fillText(line, cx, py + i * lineH));
+    py += (lines.length - 1) * lineH + 62;
+  } else {
+    py += 56;
+  }
   x.fillStyle = t.panel.sub;
   x.font = `400 ${story ? 27 : 24}px ${F.thai}`;
-  const when = new Date(o.createdAt).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" });
-  x.fillText(`${SHAPE_LABEL[o.shape]} · ${colorLabel(o)}${o.finish && o.finish !== "gloss" ? ` · ${FINISH_LABEL[o.finish]}` : ""}  ·  แขวนเมื่อ ${when}`, cx, py);
+  fitFont(x, P.meta, 400, story ? 27 : 24, F.thai, panelW - 110, 18);
+  x.fillText(P.meta, cx, py);
 
   // ---- สถานะต้น: แถบความคืบหน้า ลูกที่ยังขาด และวันถึงคริสต์มาส
   const statsY = panelY + panelH + (story ? 70 : 50);
@@ -815,7 +937,7 @@ export async function drawShareCard(o: Ornament, roomName: string, stats: ShareS
   const host = typeof window !== "undefined" ? window.location.host : "";
   x.fillStyle = t.sub;
   x.font = `400 ${story ? 30 : 26}px ${F.thai}`;
-  x.fillText("มาแขวนคำอวยพรบนต้นเดียวกัน", cx, H - footH);
+  x.fillText(subject.kind === "ornament" ? "มาแขวนคำอวยพรบนต้นเดียวกัน" : subject.kind === "card" ? "มาทำการ์ดอวยพรของคุณบ้าง" : "มาวางตุ๊กตาหิมะของคุณบ้าง", cx, H - footH);
   x.fillStyle = t.ink;
   x.font = `700 ${story ? 30 : 26}px ${F.mono}`;
   x.fillText(`${host}/Christmas`, cx, H - footH + (story ? 46 : 38));
@@ -828,7 +950,7 @@ export async function drawShareCard(o: Ornament, roomName: string, stats: ShareS
 // ---------- หน้าต่างแชร์ ----------
 type Target = "story" | "facebook" | "line" | "save" | "link";
 
-export function ShareCardModal({ ornament, roomName, stats, onClose }: { ornament: Ornament; roomName: string; stats: ShareStats; onClose: () => void }) {
+export function ShareCardModal({ subject, roomName, stats, onClose }: { subject: ShareSubject; roomName: string; stats: ShareStats; onClose: () => void }) {
   const [theme, setTheme] = useState<ShareThemeId>("forest");
   const [format, setFormat] = useState<ShareFormat>("story");
   const [url, setUrl] = useState<string | null>(null);
@@ -857,10 +979,9 @@ export function ShareCardModal({ ornament, roomName, stats, onClose }: { ornamen
   // ตอนพัฒนาเท่านั้น: วาดการ์ดทุกธีมทุกขนาดลงแผ่นเดียวไว้ตรวจงาน (ไม่มีในเวอร์ชันจริง)
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
-    (window as unknown as { __shareSheet?: (o?: Partial<Ornament>, room?: string) => Promise<string> }).__shareSheet = async (over, room) => {
+    (window as unknown as { __shareSheet?: (room?: string) => Promise<string> }).__shareSheet = async (room) => {
       const cards: HTMLCanvasElement[] = [];
-      const orn = { ...ornament, ...over };
-      for (const f of ["story", "post"] as ShareFormat[]) for (const th of THEMES) cards.push(await drawShareCard(orn, room ?? roomName, stable, th.id, f));
+      for (const f of ["story", "post"] as ShareFormat[]) for (const th of THEMES) cards.push(await drawShareCard(subject, room ?? roomName, stable, th.id, f));
       const sheet = document.createElement("canvas");
       const k = 0.36;
       sheet.width = Math.round(1080 * k * 4 + 50);
@@ -875,7 +996,7 @@ export function ShareCardModal({ ornament, roomName, stats, onClose }: { ornamen
       });
       return URL.createObjectURL(await new Promise<Blob>((res) => sheet.toBlob((b) => res(b!), "image/png")));
     };
-  }, [ornament, roomName, stable]);
+  }, [subject, roomName, stable]);
 
   useEffect(() => {
     let alive = true;
@@ -888,7 +1009,7 @@ export function ShareCardModal({ ornament, roomName, stats, onClose }: { ornamen
       return;
     }
     setBusy(true);
-    drawShareCard(ornament, roomName, stable, theme, format).then((c) =>
+    drawShareCard(subject, roomName, stable, theme, format).then((c) =>
       c.toBlob((b) => {
         if (!b) return;
         const u = URL.createObjectURL(b);
@@ -902,10 +1023,14 @@ export function ShareCardModal({ ornament, roomName, stats, onClose }: { ornamen
     return () => {
       alive = false;
     };
-  }, [ornament, roomName, stable, theme, format]);
+  }, [subject, roomName, stable, theme, format]);
 
-  const text = `${ornament.name} แขวนคำอวยพรบนต้นคริสต์มาส${roomName} มาแขวนด้วยกันนะ`;
-  const fileName = `christmas-${roomName}-${format}.png`;
+  const who = subjectName(subject);
+  const doing = subject.kind === "ornament" ? "แขวนคำอวยพรบนต้นคริสต์มาส" : subject.kind === "card" ? "ทำการ์ดอวยพรส่งเข้าโซนคำอวยพรของ" : "วางตุ๊กตาหิมะไว้ที่ลาน";
+  const text = `${who} ${doing}${roomName} มาร่วมสนุกด้วยกันนะ`;
+  const fileName = `christmas-${roomName}-${subject.kind}-${format}.png`;
+  const SUBJECT_LABEL = { ornament: "ลูกบอลคำอวยพร", card: "การ์ดอวยพร", snowman: "ตุ๊กตาหิมะ" } as const;
+  const label = SUBJECT_LABEL[subject.kind];
 
   function save(b: Blob) {
     const a = document.createElement("a");
@@ -918,7 +1043,7 @@ export function ShareCardModal({ ornament, roomName, stats, onClose }: { ornamen
   }
 
   async function shareFile(b: Blob) {
-    await navigator.share({ files: [new File([b], fileName, { type: "image/png" })], title: "คำอวยพรคริสต์มาส", text });
+    await navigator.share({ files: [new File([b], fileName, { type: "image/png" })], title: `${label}คริสต์มาส`, text });
   }
 
   async function go(target: Target) {
@@ -961,19 +1086,19 @@ export function ShareCardModal({ ornament, roomName, stats, onClose }: { ornamen
 
   return (
     <div className="xsh-back" role="presentation" onClick={onClose}>
-      <div className="xsh" role="dialog" aria-modal="true" aria-label="แชร์การ์ดคำอวยพร" onClick={(e) => e.stopPropagation()}>
+      <div className="xsh" role="dialog" aria-modal="true" aria-label={`แชร์${label}`} onClick={(e) => e.stopPropagation()}>
         <button type="button" className="xsh-x" aria-label="ปิด" onClick={onClose}>
           <Icon name="close" size={18} />
         </button>
         <div className={`xsh-stage is-${format}`}>
           <div className="xsh-frame">
-            {url && <img src={url} alt={`การ์ดคำอวยพรของ ${ornament.name}`} className={busy ? "is-busy" : ""} />}
+            {url && <img src={url} alt={`${label}ของ ${who}`} className={busy ? "is-busy" : ""} />}
             {busy && <span className="xsh-spin" aria-label="กำลังสร้างการ์ด" />}
           </div>
         </div>
         <div className="xsh-side">
-          <p className="xsh-kicker">แชร์การ์ด · {roomName}</p>
-          <h2>แชร์คำอวยพรของคุณ</h2>
+          <p className="xsh-kicker">แชร์{label} · {roomName}</p>
+          <h2>อวดผลงานของคุณ</h2>
 
           <span className="xsh-label">ธีม</span>
           <div className="xsh-themes" role="radiogroup" aria-label="ธีมการ์ด">
