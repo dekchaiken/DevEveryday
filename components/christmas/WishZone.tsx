@@ -23,6 +23,7 @@ export function CardReveal({
   liked,
   onLike,
   onClose,
+  onShareImage,
   room,
   autoStart = true,
 }: {
@@ -30,6 +31,7 @@ export function CardReveal({
   liked: boolean;
   onLike: () => void;
   onClose: () => void;
+  onShareImage?: () => void; // เปิดหน้าต่างแชร์การ์ดเป็นรูป
   room: string;
   autoStart?: boolean;
 }) {
@@ -104,8 +106,14 @@ export function CardReveal({
                 {liked ? "ถูกใจแล้ว" : "ถูกใจการ์ดนี้"}
                 <b>{card.likes}</b>
               </button>
+              {onShareImage && (
+                <button type="button" className="xz-done is-share" onClick={onShareImage}>
+                  <Icon name="share" size={16} />
+                  แชร์เป็นรูป
+                </button>
+              )}
               <button type="button" className="xz-done" onClick={share}>
-                {copied ? "คัดลอกลิงก์แล้ว" : "แชร์การ์ดนี้"}
+                {copied ? "คัดลอกลิงก์แล้ว" : onShareImage ? "คัดลอกลิงก์" : "แชร์การ์ดนี้"}
               </button>
               <button type="button" className="xz-done" onClick={onClose}>
                 ปิด
@@ -129,6 +137,7 @@ export function WishZone({
   onLike,
   onLoadMore,
   onClose,
+  onShareCard,
 }: {
   cards: CardRecord[];
   total: number;
@@ -139,6 +148,7 @@ export function WishZone({
   onLike: (id: string) => void;
   onLoadMore: () => void;
   onClose: () => void;
+  onShareCard?: (card: CardRecord) => void;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const open = cards.find((c) => c.id === openId) ?? null;
@@ -220,6 +230,7 @@ export function WishZone({
           room={room}
           liked={liked.has(open.id)}
           onLike={() => onLike(open.id)}
+          onShareImage={onShareCard ? () => onShareCard(open) : undefined}
           onClose={() => setOpenId(null)}
         />
       )}

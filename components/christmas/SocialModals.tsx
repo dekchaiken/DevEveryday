@@ -427,7 +427,7 @@ export function DecorModal({
 }
 
 // ----- การ์ดข้อมูลของตุ๊กตาหิมะที่คลิก: ของใคร ใครวาง และกดถูกใจ -----
-export function DecorInfoCard({ d, onClose, onLiked }: { d: Decor; onClose: () => void; onLiked: (id: string, likes: number) => void }) {
+export function DecorInfoCard({ d, onClose, onLiked, onShareImage }: { d: Decor; onClose: () => void; onLiked: (id: string, likes: number) => void; onShareImage?: () => void }) {
   const [liked, setLiked] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -474,6 +474,12 @@ export function DecorInfoCard({ d, onClose, onLiked }: { d: Decor; onClose: () =
         <span>{liked ? "ถูกใจแล้ว" : "ถูกใจตุ๊กตาตัวนี้"}</span>
         <b>{d.likes}</b>
       </button>
+      {onShareImage && (
+        <button className="xmas-decor-card-share" onClick={onShareImage}>
+          <Icon name="share" size={17} />
+          <span>แชร์เป็นรูป</span>
+        </button>
+      )}
     </div>
   );
 }

@@ -5217,7 +5217,8 @@ a.xmas-social-chip:hover {
       "art tag"
       "art name"
       "art parts"
-      "art like";
+      "art like"
+      "art share";
     column-gap: 12px;
     row-gap: 4px;
     padding: 12px 14px;
@@ -9035,3 +9036,140 @@ body:has(.xmas-focus) .xmas-inbox-btn {
     font-size: 12px;}
   .xrace-chip > b {
     font-size: 13.5px;}}
+
+/* ปุ่มแชร์เป็นรูปบนการ์ดข้อมูลตุ๊กตาหิมะ (อยู่ใต้ปุ่มถูกใจ) */
+.xmas-decor-card-share {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(184, 144, 74, 0.5);
+  background: linear-gradient(180deg, #ffe9ae, #e8c776);
+  color: #3f2d0c;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.12s ease;}
+.xmas-decor-card-share:hover {
+  filter: brightness(1.05);}
+.xmas-decor-card-share:active {
+  transform: scale(0.97);}
+@media (max-width: 759px) {
+  .xmas-decor-card-share {
+    grid-area: share;
+    min-height: 34px;
+    padding: 0 12px;
+    font-size: 12.5px;}}
+
+/* ==========================================================================
+   ป้ายชวนแชร์ทันทีหลังทำของเสร็จ
+   เด้งขึ้นมาตอนที่คนยังภูมิใจกับสิ่งที่เพิ่งทำ ไม่ต้องให้ไปหาปุ่มแชร์เอง
+   ========================================================================== */
+.xjm {
+  position: absolute;
+  left: 50%;
+  bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+  z-index: 14;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(460px, calc(100vw - 24px));
+  padding: 9px 10px 9px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(242, 217, 140, 0.6);
+  background: rgba(16, 30, 22, 0.86);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 20px 36px -20px rgba(0, 0, 0, 0.9);
+  color: #fbf3dc;
+  animation: xjm-in 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;}
+@keyframes xjm-in {
+  from { opacity: 0; transform: translate(-50%, 16px) scale(0.94);}
+  to { opacity: 1; transform: translate(-50%, 0) scale(1);}}
+@media (prefers-reduced-motion: reduce) {
+  .xjm { animation: none;}}
+.xjm-spark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(245, 197, 66, 0.18);
+  color: #f5c542;}
+.xjm-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;}
+.xjm-text b {
+  font-size: 13.5px;}
+.xjm-text em {
+  font-style: normal;
+  font-size: 12px;
+  color: rgba(251, 243, 220, 0.72);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;}
+.xjm-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe9ae, #e0bd73);
+  color: #3f2d0c;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.12s ease;}
+.xjm-go:hover {
+  filter: brightness(1.06);}
+.xjm-go:active {
+  transform: scale(0.96);}
+.xjm-x {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(251, 243, 220, 0.6);
+  cursor: pointer;}
+.xjm-x:hover {
+  color: #fbf3dc;
+  background: rgba(255, 255, 255, 0.08);}
+@media (max-width: 759px) {
+  .xjm {
+    left: max(10px, env(safe-area-inset-left, 0px));
+    right: max(10px, env(safe-area-inset-right, 0px));
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-width: none;
+    transform: none;
+    padding: 8px 8px 8px 10px;
+    gap: 8px;
+    animation-name: xjm-in-m;}
+  @keyframes xjm-in-m {
+    from { opacity: 0; transform: translateY(16px);}
+    to { opacity: 1; transform: translateY(0);}}
+  .xjm-spark {
+    width: 28px;
+    height: 28px;}
+  .xjm-text b {
+    font-size: 12.5px;}
+  .xjm-text em {
+    font-size: 11px;}
+  .xjm-go {
+    min-height: 32px;
+    padding: 0 11px;
+    font-size: 12px;}}
