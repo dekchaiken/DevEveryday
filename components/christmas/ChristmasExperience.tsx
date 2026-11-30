@@ -36,7 +36,7 @@ import { isMusicPlaying, startMusic, stopMusic } from "./music";
 import { useDecor } from "./useDecor";
 import { consumeJourney, markInternalNav, markJourney } from "./skipIntro";
 import { JourneyVeil } from "./JourneyVeil";
-import { FeedPanel, Ticker, useFeed } from "./FeedPanel";
+import { FeedPanel, Ticker, useFeed, weaveTicker } from "./FeedPanel";
 import { ShareCardModal } from "./ShareCard";
 import { SkyOverlay, type SkyShow } from "./SkyOverlay";
 import { parseSkyStyle } from "@/lib/christmas/skyStyle";
@@ -1775,13 +1775,29 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
 
       {/* แถบข้อความวิ่งด้านบน */}
       <Ticker
-        items={[
-          ...ornaments.slice(0, 10).map((o) => ({ key: `w-${o.id}`, text: `${o.name}: ${o.wish || "ขอให้มีความสุขในวันคริสต์มาส"}` })),
-          ...feed.exclusive.slice(0, 6).map((e) => ({ key: `e-${e.id}`, text: `Exclusive ${e.name}: ${e.message || "บ้านหิมะ Exclusive"}`, exclusive: true })),
-          ...(ornaments.length === 0 && feed.exclusive.length === 0
+        items={weaveTicker(
+          [
+            ...feed.exclusive.slice(0, 6).map((e) => ({
+              key: `e-${e.id}`,
+              name: e.name,
+              text: e.message || "บ้านหิมะ Exclusive ของห้องนี้",
+              tier: "exclusive" as const,
+            })),
+            ...feed.supporters.slice(0, 6).map((s) => ({
+              key: `s-${s.id}`,
+              name: s.name,
+              text: s.message || "ร่วมสนับสนุนทีม DevEveryday",
+              tier: "support" as const,
+            })),
+          ],
+          ornaments.length === 0 && feed.exclusive.length === 0 && feed.supporters.length === 0
             ? [{ key: "welcome", text: "ยินดีต้อนรับสู่ต้นคริสต์มาส แขวนคำอวยพรของคุณเป็นคนแรกได้เลย" }]
-            : []),
-        ]}
+            : ornaments.slice(0, 10).map((o) => ({
+                key: `w-${o.id}`,
+                name: o.name,
+                text: o.wish || "ขอให้มีความสุขในวันคริสต์มาส",
+              })),
+        )}
       />
 
       {doorGo && <JourneyVeil mode="leave" from={room.name} to="เลือกห้องใหม่" onDone={() => window.location.assign("/Christmas?pick=1")} />}
