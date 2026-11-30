@@ -82,6 +82,32 @@ function nextDelay(base: number, fails: number): number | null {
   const idle = Date.now() - lastInputAt > 120000;
   return Math.min(60000, (idle ? base * 4 : base) * Math.pow(2, Math.min(fails, 4)));
 }
+// ข้อความบอกว่าห่างคู่แข่งเท่าไร เลือกประโยคที่กระตุ้นที่สุดในสถานการณ์นั้น
+function raceLine(r: Race): string {
+  if (r.champion) return "ต้นเต็มแล้ว เป็นแชมป์ของประเทศ";
+  if (r.ahead) {
+    const gap = Math.max(1, r.ahead.hung - r.hung);
+    return `อีก ${gap.toLocaleString("th-TH")} ลูกแซง${r.ahead.name}`;
+  }
+  if (r.behind) {
+    const gap = Math.max(0, r.hung - r.behind.hung);
+    return gap === 0 ? `${r.behind.name} ตามมาติด ๆ แล้ว` : `นำ${r.behind.name}อยู่ ${gap.toLocaleString("th-TH")} ลูก`;
+  }
+  return "กำลังนำเป็นอันดับหนึ่ง";
+}
+
+const RACE_POLL_MS = 60000; // อันดับจังหวัดเปลี่ยนช้ากว่าสถานะห้อง ดึงนาทีละครั้งพอ
+type RaceRow = { id: string; name: string; hung: number };
+type Race = {
+  rank: number;
+  total: number;
+  champion: boolean;
+  hung: number;
+  ahead: RaceRow | null; // จังหวัดที่อยู่เหนือเราหนึ่งอันดับ
+  behind: RaceRow | null; // จังหวัดที่ไล่เราอยู่
+  leader: RaceRow | null;
+};
+
 // คำอวยพรนำโชคในกล่องของขวัญ (เปิดกล่องละหนึ่งข้อ)
 const HUNT_FORTUNES = [
   "ปีหน้าจะมีเรื่องดี ๆ เข้ามาไม่ขาดสาย",
@@ -336,15 +362,22 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     }),
     [acts, snowPlay, huntTotal],
   );
-  // อันดับของจังหวัดนี้ในการแข่งแขวนครบ 999 (แสดงในป๊อปอัปภารกิจ)
-  const [race, setRace] = useState<{ rank: number; total: number; champion: boolean } | null>(null);
+  const [race, setRace] = useState<Race | null>(null);
+  // อันดับของจังหวัดนี้ในการแข่งแขวนครบ 999 พร้อมคู่แข่งที่อยู่ติดกัน
+  // ดึงตลอดเวลา (ไม่ใช่เฉพาะตอนเปิดป๊อปอัป) เพื่อให้เห็นการแข่งขณะอยู่ในห้อง
   useEffect(() => {
-    if (!missionOpen) return;
-    let alive = true;
-    fetch("/api/christmas/rooms")
-      .then((r) => r.json())
-      .then((d: { rooms: { id: string; hung?: number; online?: number; name: string }[]; champions?: { room: string; at: number }[] }) => {
-        if (!alive) return;
+    let stopped = false;
+    let paused = false;
+    let fails = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const res = await fetch("/api/christmas/rooms");
+        const d = (await res.json()) as {
+          rooms: { id: string; hung?: number; online?: number; name: string }[];
+          champions?: { room: string; at: number }[];
+        };
+        if (stopped) return;
         const champAt = new Map((d.champions ?? []).map((c) => [c.room, c.at]));
         const sorted = [...d.rooms].sort((a, b) => {
           const ca = champAt.get(a.id);
@@ -352,13 +385,45 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           if (ca !== undefined || cb !== undefined) return (ca ?? Infinity) - (cb ?? Infinity);
           return (b.hung ?? 0) - (a.hung ?? 0) || (b.online ?? 0) - (a.online ?? 0) || a.name.localeCompare(b.name, "th");
         });
-        setRace({ rank: sorted.findIndex((r) => r.id === roomId) + 1, total: sorted.length, champion: champAt.has(roomId) });
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
+        const i = sorted.findIndex((r) => r.id === roomId);
+        if (i >= 0) {
+          const row = (r?: { id: string; name: string; hung?: number }): RaceRow | null =>
+            r ? { id: r.id, name: r.name, hung: r.hung ?? 0 } : null;
+          setRace({
+            rank: i + 1,
+            total: sorted.length,
+            champion: champAt.has(roomId),
+            hung: sorted[i].hung ?? 0,
+            ahead: row(sorted[i - 1]),
+            behind: row(sorted[i + 1]),
+            leader: row(sorted[0]),
+          });
+        }
+        fails = res.ok ? 0 : fails + 1;
+      } catch {
+        fails++; // ลองใหม่รอบถัดไป
+      } finally {
+        const d = nextDelay(RACE_POLL_MS, fails);
+        if (!stopped) {
+          if (d === null) paused = true;
+          else timer = setTimeout(load, d);
+        }
+      }
+    }
+    const onVis = () => {
+      if (!document.hidden && paused && !stopped) {
+        paused = false;
+        load();
+      }
     };
-  }, [missionOpen, roomId]);
+    document.addEventListener("visibilitychange", onVis);
+    load();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [roomId]);
   const [huntHint, setHuntHint] = useState<HuntHint | null>(null);
   const [huntDone, setHuntDone] = useState(false);
   // เปิดเบาะแสค้างไว้: อัปเดตตามมุมกล้องและกล่องที่เพิ่งเก็บทุกครึ่งวินาที (ไม่ต้องปิดเปิดใหม่)
@@ -1598,6 +1663,21 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             <span className="xmas-tree-count-pct">{hung > 0 && hungPct === 0 ? "<1%" : `${hungPct}%`}</span>
             <span className="xmas-mission-tag" aria-hidden>ภารกิจ</span>
           </button>
+          {!missionOpen && race && race.rank > 0 && (
+            <button
+              type="button"
+              className={`xrace-chip ${race.champion ? "is-champ" : ""}`}
+              onClick={() => setMissionOpen(true)}
+              aria-label={`อันดับ ${race.rank} จาก ${race.total} จังหวัด แตะเพื่อดูกระดานแข่ง`}
+            >
+              <Icon name="trophy" size={15} />
+              <b>
+                {race.champion ? "แชมป์" : `#${race.rank}`}
+                <small>/{race.total}</small>
+              </b>
+              <span>{raceLine(race)}</span>
+            </button>
+          )}
           {!missionOpen && huntTotal > 0 && (
             <button
               type="button"
@@ -1676,24 +1756,51 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               </button>
               <span className="xmas-mission-kicker">ภารกิจของทั้งห้อง</span>
               {race && race.rank > 0 && (
-                <a
-                  className="xq-race"
-                  href="/Christmas?pick=1"
-                  onClick={(e) => {
-                    // ไปหน้าเลือกจังหวัดแบบเดียวกับปุ่ม "เปลี่ยนห้อง" (ไม่เล่นหน้าลูกแก้วซ้ำ มีเมฆเดินทาง)
-                    e.preventDefault();
-                    if (doorGo) return;
-                    markInternalNav();
-                    markJourney({ from: room.name });
-                    treeRef.current?.depart();
-                    setDoorGo(true);
-                  }}
-                >
-                  <b>{race.champion ? "แชมป์" : "อันดับ"} #{race.rank}</b>
-                  <span>
-                    จาก {race.total} จังหวัด · ดูกระดานแข่ง <span aria-hidden>→</span>
-                  </span>
-                </a>
+                <div className="xrace-board">
+                  <div className="xrace-head">
+                    <b>
+                      {race.champion ? "แชมป์" : "อันดับ"} #{race.rank}
+                    </b>
+                    <span>จาก {race.total} จังหวัด</span>
+                  </div>
+                  <ul className="xrace-ladder">
+                    {race.ahead && (
+                      <li>
+                        <i>#{race.rank - 1}</i>
+                        <b>{race.ahead.name}</b>
+                        <em>{race.ahead.hung.toLocaleString("th-TH")}</em>
+                      </li>
+                    )}
+                    <li className="is-me">
+                      <i>#{race.rank}</i>
+                      <b>{room.name}</b>
+                      <em>{race.hung.toLocaleString("th-TH")}</em>
+                    </li>
+                    {race.behind && (
+                      <li>
+                        <i>#{race.rank + 1}</i>
+                        <b>{race.behind.name}</b>
+                        <em>{race.behind.hung.toLocaleString("th-TH")}</em>
+                      </li>
+                    )}
+                  </ul>
+                  <p className="xrace-gap">{raceLine(race)}</p>
+                  <a
+                    className="xrace-more"
+                    href="/Christmas?pick=1"
+                    onClick={(e) => {
+                      // ไปหน้าเลือกจังหวัดแบบเดียวกับปุ่ม "เปลี่ยนห้อง" (ไม่เล่นหน้าลูกแก้วซ้ำ มีเมฆเดินทาง)
+                      e.preventDefault();
+                      if (doorGo) return;
+                      markInternalNav();
+                      markJourney({ from: room.name });
+                      treeRef.current?.depart();
+                      setDoorGo(true);
+                    }}
+                  >
+                    ดูกระดานแข่งทั้ง {race.total} จังหวัด <span aria-hidden>→</span>
+                  </a>
+                </div>
               )}
               <b className="xmas-mission-title">{hung >= TREE_CAPACITY ? `ต้น${room.name}เต็มแล้ว 🎉` : `ช่วยกันแขวนให้ครบ ${TREE_CAPACITY} ลูก`}</b>
               <p>
