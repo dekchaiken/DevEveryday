@@ -1,0 +1,64 @@
+import { NextResponse } from "next/server";
+import { clientIp } from "@/lib/clientIp";
+import { getConfig } from "@/lib/christmas/config";
+import { getRoom } from "@/lib/christmas/rooms";
+import { coinBalance, spendCoins } from "@/lib/christmas/coins";
+import { DAILY_SLOT_CAP, PACKS, addSlots, boughtSlots, boughtToday } from "@/lib/christmas/shop";
+import { ornamentsLeft } from "@/lib/christmas/ornamentQuota";
+import { rateOk } from "@/lib/christmas/store";
+import { maskIp, writeLog } from "@/lib/christmas/log";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+async function state(room: string, clientId: string, base: number) {
+  const [coins, bought, today] = await Promise.all([coinBalance(clientId), boughtSlots(room, clientId), boughtToday(room, clientId)]);
+  return { coins, bought, todayLeft: Math.max(0, DAILY_SLOT_CAP - today), left: await ornamentsLeft(room, clientId, base + bought), limit: base + bought, packs: PACKS };
+}
+
+// สถานะร้าน: เหรียญที่มี สิทธิ์ที่ซื้อไว้ และวันนี้ซื้อได้อีกกี่สิทธิ์
+export async function GET(req: Request) {
+  const q = new URL(req.url).searchParams;
+  const room = getRoom(q.get("room"));
+  if (!room) return NextResponse.json({ error: "ไม่พบห้องนี้" }, { status: 400 });
+  const clientId = q.get("clientId") ?? "";
+  const base = (await getConfig()).activities.ornamentQuota;
+  return NextResponse.json(await state(room.id, clientId, base), { headers: { "Cache-Control": "no-store" } });
+}
+
+// แลกสิทธิ์แขวนเพิ่ม: หักเหรียญก่อน แล้วค่อยเพิ่มสิทธิ์ ถ้าเพิ่มไม่สำเร็จจะคืนเหรียญให้
+export async function POST(req: Request) {
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
+  }
+  const room = getRoom(typeof body.room === "string" ? body.room : null);
+  if (!room) return NextResponse.json({ error: "ไม่พบห้องนี้" }, { status: 400 });
+  const clientId = typeof body.clientId === "string" ? body.clientId.slice(0, 64) : "";
+  if (!clientId) return NextResponse.json({ error: "ไม่พบรหัสเครื่อง" }, { status: 400 });
+  if (!(await rateOk(clientIp(req), "shop", 12, Date.now()))) {
+    return NextResponse.json({ error: "ทำรายการบ่อยเกินไป ลองใหม่อีกสักครู่" }, { status: 429 });
+  }
+  const pack = PACKS.find((p) => p.slots === Number(body.slots));
+  if (!pack) return NextResponse.json({ error: "ไม่มีแพ็คนี้" }, { status: 400 });
+
+  const base = (await getConfig()).activities.ornamentQuota;
+  const today = await boughtToday(room.id, clientId);
+  if (today + pack.slots > DAILY_SLOT_CAP) {
+    const leftToday = Math.max(0, DAILY_SLOT_CAP - today);
+    return NextResponse.json(
+      { error: leftToday ? `วันนี้แลกได้อีก ${leftToday} สิทธิ์ เลือกแพ็คเล็กลงนะ` : "วันนี้แลกครบ 5 สิทธิ์แล้ว พรุ่งนี้มาใหม่ได้", ...(await state(room.id, clientId, base)) },
+      { status: 409 },
+    );
+  }
+  const paid = await spendCoins(clientId, pack.price);
+  if (!paid.ok) {
+    return NextResponse.json({ error: `เหรียญไม่พอ ต้องใช้ ${pack.price} เหรียญ`, ...(await state(room.id, clientId, base)) }, { status: 409 });
+  }
+  await addSlots(room.id, clientId, pack.slots);
+  await writeLog({ type: "order", room: room.id, actor: maskIp(clientIp(req)), text: `แลกสิทธิ์แขวน ${pack.slots} สิทธิ์ · ${pack.price} เหรียญ` });
+  return NextResponse.json({ ok: true, got: pack.slots, ...(await state(room.id, clientId, base)) });
+}

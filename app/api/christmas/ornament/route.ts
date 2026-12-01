@@ -6,6 +6,7 @@ import { parseOrnament } from "@/lib/christmas/validate";
 import { getConfig } from "@/lib/christmas/config";
 import { maskIp, writeLog } from "@/lib/christmas/log";
 import { ornamentsLeft, releaseOrnamentSlot, reserveOrnamentSlot } from "@/lib/christmas/ornamentQuota";
+import { boughtSlots } from "@/lib/christmas/shop";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,9 +19,12 @@ export async function GET(req: Request) {
   const room = getRoom(url.searchParams.get("room"));
   if (!room) return NextResponse.json({ error: "ไม่พบห้องนี้" }, { status: 400 });
   const clientId = (url.searchParams.get("clientId") ?? "").slice(0, 64);
-  const limit = (await getConfig()).activities.ornamentQuota;
+  // โควตาจริง = โควตาฟรีที่แอดมินตั้ง + สิทธิ์ที่แลกมาจากตลาดด้วยเหรียญเทศกาล
+  const base = (await getConfig()).activities.ornamentQuota;
+  const bought = await boughtSlots(room.id, clientId);
+  const limit = base + bought;
   const left = await ornamentsLeft(room.id, clientId, limit);
-  return NextResponse.json({ left, limit }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ left, limit, base, bought }, { headers: { "Cache-Control": "no-store" } });
 }
 
 // แขวนลูกบอลหนึ่งชิ้นในห้องที่เลือก: คนละไม่เกินโควตาที่แอดมินตั้งต่อห้อง และจำกัด 6 ชิ้นต่อนาทีต่อ IP
@@ -49,12 +53,12 @@ export async function POST(req: Request) {
 
   const ornament = { ...parsed.value, id: crypto.randomUUID(), createdAt: Date.now() };
   // จองสิทธิ์ก่อนบันทึก ถ้าบันทึกไม่สำเร็จ (ต้นเต็ม) จะคืนสิทธิ์ให้
-  const limit = cfg.activities.ornamentQuota;
+  const limit = cfg.activities.ornamentQuota + (await boughtSlots(room.id, clientId));
   if (!(await dailyOk(ip, `orn:${room.id}`, 60, Date.now()))) {
     return NextResponse.json({ error: "วันนี้มีการแขวนจากเครือข่ายนี้ในห้องนี้มากเกินไป ลองใหม่พรุ่งนี้นะ" }, { status: 429 });
   }
   if (!(await reserveOrnamentSlot(room.id, clientId, limit))) {
-    return NextResponse.json({ error: `แขวนครบ ${limit} ลูกในห้องนี้แล้ว ลองไปอวยพรจังหวัดอื่นดูนะ`, left: 0, limit }, { status: 409 });
+    return NextResponse.json({ error: `แขวนครบ ${limit} ลูกในห้องนี้แล้ว แลกสิทธิ์เพิ่มที่ตลาด หรือไปอวยพรจังหวัดอื่นก็ได้`, left: 0, limit }, { status: 409 });
   }
   if (!(await addOrnament(room.id, ornament))) {
     await releaseOrnamentSlot(room.id, clientId);

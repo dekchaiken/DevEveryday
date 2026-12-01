@@ -9,7 +9,9 @@ import type { HuntHint, Preview, ScenePlay, TreeSceneHandle } from "./TreeScene"
 import { DEFAULT_ACTIVITIES, type ActivityConfig } from "@/lib/christmas/activities";
 import type { GiftRecord } from "@/lib/christmas/giftSpec";
 import type { ZoneKind } from "./zoneMarkers";
-import { FerrisPanel, FireworksShow, GiftTag, SceneLoader, ObservatoryPanel, PlacesMenu, PlaceTutorial, RinkPanel, SantaPanel, SkateArt, SkateHud, tutorialSeen } from "./PlaceUI";
+import { CoinChip, MarketShop } from "./MarketShop";
+import { earnCoins, flushCoins, onCoins, refreshCoins } from "./coins";
+import { MarketPanel, FerrisPanel, FireworksShow, GiftTag, SceneLoader, ObservatoryPanel, PlacesMenu, PlaceTutorial, RinkPanel, SantaPanel, SkateArt, SkateHud, tutorialSeen } from "./PlaceUI";
 import { GiftWrap } from "./GiftWrap";
 import { SnowAim, SnowballHud, SnowballTutorial, SnowJoystick, SnowSplat, snowTutorialSeen, useCoarsePointer, useSnowScore } from "./SnowballHud";
 import { getRoom, type RoomTheme } from "@/lib/christmas/rooms";
@@ -342,7 +344,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   }, []);
   // แอดมินปิดสถานที่ระหว่างที่อยู่ข้างใน: พากลับลาน
   useEffect(() => {
-    if (place && !{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris }[place]) leavePlace();
+    if (place && !{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris, market: acts.market }[place]) leavePlace();
   }, [acts.santa, acts.rink, acts.observatory, place, leavePlace]);
   // ---------- เกมปาก้อนหิมะ ----------
   const [snowPlay, setSnowPlay] = useState(false);
@@ -355,6 +357,9 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const [ridesTaken, setRidesTaken] = useState(0);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
+  // เหรียญเทศกาลและร้านแลกสิทธิ์แขวนที่ตลาด
+  const [coins, setCoins] = useState(0);
+  const [shopOpen, setShopOpen] = useState(false);
   const [meteorSeen, setMeteorSeen] = useState(0); // ดาวตกที่เห็นในรอบส่องกล้องนี้
   const [splatN, setSplatN] = useState(0);
   const coarse = useCoarsePointer();
@@ -379,7 +384,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       greet: acts.crowd && acts.greet,
       huntCount: huntTotal,
       snow: acts.snowball && snowPlay ? { targets: acts.snowTargets, throwBack: acts.snowThrowBack && acts.crowd } : false,
-      zones: { santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris },
+      zones: { santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris, market: acts.market },
     }),
     [acts, snowPlay, huntTotal],
   );
@@ -477,6 +482,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
         } catch {
           /* โหมดส่วนตัว: นับได้เฉพาะรอบนี้ */
         }
+        earnCoins("gift", 1);
         const fortune = HUNT_FORTUNES[(i + huntSeed.length) % HUNT_FORTUNES.length];
         notifyRef.current("ok", `เจอของขวัญ ${next.length}/${total} · ${fortune}`);
         if (next.length >= total) {
@@ -1096,6 +1102,17 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   useEffect(() => {
     refreshQuota();
   }, [refreshQuota, acts.ornamentQuota, acts.cardQuota]);
+  useEffect(() => {
+    const off = onCoins(setCoins);
+    void refreshCoins();
+    const bye = () => flushCoins();
+    window.addEventListener("pagehide", bye);
+    return () => {
+      off();
+      flushCoins();
+      window.removeEventListener("pagehide", bye);
+    };
+  }, []);
   const ornDone = ornLeft === 0;
 
   // ชื่อในฟอร์มเริ่มจากโปรไฟล์ ถ้ายังไม่ได้พิมพ์เอง
@@ -1403,6 +1420,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           onPileGift={(g) => setPileGift(g)}
           onSkateStar={(n) => {
             setSkateStars(n);
+            earnCoins("skate", 1);
             setSkateBest((b) => {
               const nb = Math.max(b, n);
               try {
@@ -1413,7 +1431,10 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               return nb;
             });
           }}
-          onSnowHit={(kind, pts) => snowScore.add(kind, pts)}
+          onSnowHit={(kind, pts) => {
+            snowScore.add(kind, pts);
+            earnCoins("snow", pts);
+          }}
           onSnowThrow={snowScore.thrown}
           onSnowSplat={() => setSplatN((n) => n + 1)}
           onSnowTap={() => notify("ok", coarse ? "แตะค้างไว้นิ่ง ๆ สักครู่เพื่อเล็ง แล้วปล่อยเพื่อปา" : "กดเมาส์ค้างไว้นิ่ง ๆ สักครู่เพื่อเล็ง แล้วปล่อยเพื่อปา")}
@@ -1724,6 +1745,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       {place === "rink" && !skating && <RinkPanel best={skateBest} onStart={startSkating} onBack={leavePlace} />}
       {place === "rink" && skating && <SkateHud stars={skateStars} best={skateBest} coarse={coarse} onSpin={() => treeRef.current?.skateSpin()} onExit={stopSkating} />}
       {skating && coarse && <SnowJoystick onMove={snowMove} />}
+      {place === "market" && <MarketPanel coins={coins} left={ornLeft} limit={ornLimit} onShop={() => setShopOpen(true)} onBack={leavePlace} />}
       {place === "ferris" && (
         <FerrisPanel
           riding={ride.riding}
@@ -1759,6 +1781,16 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             }
           }}
           onBack={leavePlace}
+        />
+      )}
+      {shopOpen && (
+        <MarketShop
+          roomId={roomId}
+          onClose={() => setShopOpen(false)}
+          onBought={() => {
+            refreshQuota();
+            flushCoins();
+          }}
         />
       )}
       {photo && (
@@ -1909,12 +1941,14 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               {snowScore.score > 0 && <b>{snowScore.score}</b>}
             </button>
           )}
-          {!missionOpen && (acts.santa || acts.rink || acts.observatory) && (
+          {!missionOpen && <CoinChip coins={coins} onOpen={() => setShopOpen(true)} />}
+          {!missionOpen && (acts.santa || acts.rink || acts.observatory || acts.ferris || acts.market) && (
             <PlacesMenu
-              zones={{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris }}
+              zones={{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris, market: acts.market }}
               giftTotal={giftTotal}
               skateBest={skateBest}
               ridesTaken={ridesTaken}
+              coins={coins}
               showAt={acts.fireworksAt}
               now={serverNow}
               onGo={goPlace}
@@ -2744,8 +2778,19 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                     <i key={i} className={i < ornLimit - ornLeft ? "is-used" : ""} />
                   ))}
                 </span>
-                {ornDone ? `แขวนครบ ${ornLimit} ลูกในห้องนี้แล้ว · ไปอวยพรจังหวัดอื่นได้` : `แขวนได้อีก ${ornLeft} จาก ${ornLimit} ลูกในห้องนี้`}
+                {ornDone ? `แขวนครบ ${ornLimit} ลูกในห้องนี้แล้ว` : `แขวนได้อีก ${ornLeft} จาก ${ornLimit} ลูกในห้องนี้`}
+                <span className="xq-coins">
+                  <i className="xmk-coin" aria-hidden />
+                  {coins.toLocaleString("th-TH")}
+                </span>
               </p>
+            )}
+            {/* หมดสิทธิ์แล้วไม่ควรเป็นทางตัน: แลกเพิ่มได้ตรงนี้เลยถ้าเหรียญพอ */}
+            {ornDone && (
+              <button type="button" className="xq-swap" onClick={() => setShopOpen(true)}>
+                <i className="xmk-coin" aria-hidden />
+                {coins >= 120 ? "แลกสิทธิ์เพิ่ม 1 ใบ · 120 เหรียญ" : `แลกสิทธิ์เพิ่มต้องใช้ 120 เหรียญ · ขาดอีก ${(120 - coins).toLocaleString("th-TH")}`}
+              </button>
             )}
             <button className="xmas-submit" disabled={submitting || ornDone}>
               {submitting ? "กำลังแขวน…" : ornDone ? "ครบสิทธิ์ในห้องนี้แล้ว" : pick ? "แขวนลูกบอลบนต้น" : "เลือกตำแหน่งก่อนแขวน"}

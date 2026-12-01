@@ -141,7 +141,7 @@ export type ScenePlay = {
   snow: false | { targets: boolean; throwBack: boolean }; // เปิดโหมดปาหิมะอยู่หรือไม่
   zones?: Record<ZoneKind, boolean>; // สถานที่ที่เปิดให้เข้า
 };
-const DEFAULT_PLAY: ScenePlay = { crowdMax: 40, greet: true, huntCount: 5, snow: false, zones: { santa: true, rink: true, observatory: true, ferris: true } };
+const DEFAULT_PLAY: ScenePlay = { crowdMax: 40, greet: true, huntCount: 5, snow: false, zones: { santa: true, rink: true, observatory: true, ferris: true, market: true } };
 
 // รวมเมชที่ไม่เคลื่อนไหวภายในกลุ่มเป็นไม่กี่ชิ้นต่อวัสดุ
 // ทุกเมชเป็นคำสั่งวาดแยกกันบน GPU ของที่นิ่งหลายร้อยชิ้นจึงกินเฟรมไปมาก การรวมแล้วจำนวนคำสั่งวาดลดลงมาก
@@ -2768,7 +2768,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       },
       setGifts: (list, dropId) => giftPile.set(list, dropId),
       setPlay: (p) => {
-        const z = p.zones ?? { santa: true, rink: true, observatory: true, ferris: true };
+        const z = p.zones ?? { santa: true, rink: true, observatory: true, ferris: true, market: true };
         markers.setEnabled(z);
         observatory.group.visible = z.observatory;
         people.setLimit(p.crowdMax);

@@ -1,0 +1,147 @@
+"use client";
+
+// ร้านแลกของที่ตลาดคริสต์มาส: ใช้เหรียญเทศกาลที่ได้จากเกมในลาน แลกสิทธิ์แขวนลูกบอลเพิ่ม
+//
+// ราคาและเพดานตั้งไว้ที่เซิร์ฟเวอร์ (lib/christmas/shop.ts) หน้านี้แค่แสดงกับยิงคำขอ
+// เพดานวันละ 5 สิทธิ์ต่อห้องเป็นตัวกันต้นเฟ้อ จึงต้องบอกผู้เล่นให้ชัดว่าเหลืออีกเท่าไร
+import { useCallback, useEffect, useState } from "react";
+import { Icon } from "./Icon";
+import { getClientId } from "./clientId";
+import { onCoins, refreshCoins } from "./coins";
+import "./market.css";
+
+export type ShopState = { coins: number; bought: number; todayLeft: number; left: number; limit: number };
+type Pack = { slots: number; price: number; off: number };
+
+export function CoinChip({ coins, onOpen }: { coins: number; onOpen: () => void }) {
+  return (
+    <button type="button" className="xmk-chip" onClick={onOpen} aria-label={`เหรียญเทศกาล ${coins} เหรียญ · เปิดร้านแลกของ`}>
+      <span className="xmk-coin" aria-hidden />
+      <b>{coins.toLocaleString("th-TH")}</b>
+      <small>เหรียญ</small>
+    </button>
+  );
+}
+
+export function MarketShop({ roomId, onClose, onBought }: { roomId: string; onClose: () => void; onBought: () => void }) {
+  const [s, setS] = useState<ShopState | null>(null);
+  const [packs, setPacks] = useState<Pack[]>([]);
+  const [busy, setBusy] = useState(0);
+  const [note, setNote] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/christmas/shop?room=${roomId}&clientId=${encodeURIComponent(getClientId())}`, { cache: "no-store" });
+      const d = (await res.json()) as ShopState & { packs?: Pack[] };
+      setS(d);
+      if (d.packs) setPacks(d.packs);
+    } catch {
+      setNote({ kind: "err", text: "โหลดข้อมูลร้านไม่ได้ ลองใหม่อีกครั้ง" });
+    }
+  }, [roomId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useEffect(() => {
+    const off = onCoins((c) => setS((p) => (p ? { ...p, coins: c } : p)));
+    return () => {
+      off();
+    };
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  async function buy(slots: number) {
+    setBusy(slots);
+    setNote(null);
+    try {
+      const res = await fetch("/api/christmas/shop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ room: roomId, clientId: getClientId(), slots }),
+      });
+      const d = (await res.json()) as ShopState & { ok?: boolean; got?: number; error?: string };
+      if (d.coins !== undefined) setS({ coins: d.coins, bought: d.bought, todayLeft: d.todayLeft, left: d.left, limit: d.limit });
+      if (!res.ok || !d.ok) {
+        setNote({ kind: "err", text: d.error ?? "แลกไม่สำเร็จ" });
+        return;
+      }
+      setNote({ kind: "ok", text: `ได้สิทธิ์แขวนเพิ่ม ${d.got} ลูกแล้ว ไปแขวนได้เลย` });
+      void refreshCoins();
+      onBought();
+    } catch {
+      setNote({ kind: "err", text: "เครือข่ายมีปัญหา ลองใหม่อีกครั้ง" });
+    } finally {
+      setBusy(0);
+    }
+  }
+
+  const coins = s?.coins ?? 0;
+  const capped = (s?.todayLeft ?? 0) <= 0;
+  return (
+    <div className="xmas-modal-back" role="presentation" onClick={onClose}>
+      <div className="xmk" role="dialog" aria-modal="true" aria-labelledby="xmk-title" onClick={(e) => e.stopPropagation()}>
+        <button className="xsup-x" onClick={onClose} aria-label="ปิด">
+          <Icon name="close" size={18} />
+        </button>
+        <header className="xmk-head">
+          <span className="xmas-mission-kicker">ตลาดคริสต์มาส</span>
+          <h2 id="xmk-title">แลกสิทธิ์แขวนลูกบอล</h2>
+          <p>เล่นเกมในลานแล้วได้เหรียญเทศกาล เอามาแลกสิทธิ์แขวนคำอวยพรเพิ่มจากโควตาฟรีได้</p>
+        </header>
+
+        <div className="xmk-wallet">
+          <span className="xmk-coin is-big" aria-hidden />
+          <b>{coins.toLocaleString("th-TH")}</b>
+          <small>เหรียญที่มี</small>
+          {s && (
+            <em>
+              แขวนได้อีก {s.left} จาก {s.limit} ลูก{s.bought > 0 ? ` (แลกมาแล้ว ${s.bought})` : ""}
+            </em>
+          )}
+        </div>
+
+        <div className="xmk-packs">
+          {packs.map((p) => {
+            const can = coins >= p.price && !capped && p.slots <= (s?.todayLeft ?? 0);
+            return (
+              <button key={p.slots} type="button" className={`xmk-pack ${p.off ? "is-deal" : ""}`} disabled={!can || busy > 0} onClick={() => buy(p.slots)}>
+                {p.off > 0 && <em className="xmk-off">ลด {p.off}%</em>}
+                <b>{p.slots} สิทธิ์</b>
+                <span className="xmk-price">
+                  <i className="xmk-coin" aria-hidden />
+                  {p.price.toLocaleString("th-TH")}
+                </span>
+                {p.off > 0 && <s>{(p.slots * 120).toLocaleString("th-TH")}</s>}
+                <small>{busy === p.slots ? "กำลังแลก…" : coins >= p.price ? "แลกเลย" : `ขาดอีก ${(p.price - coins).toLocaleString("th-TH")}`}</small>
+              </button>
+            );
+          })}
+        </div>
+
+        {note && <p className={`xmas-msg ${note.kind}`}>{note.text}</p>}
+        <p className="xmk-cap">{capped ? "วันนี้แลกครบ 5 สิทธิ์แล้ว พรุ่งนี้มาใหม่ได้" : `วันนี้แลกได้อีก ${s?.todayLeft ?? 0} สิทธิ์ (จำกัดวันละ 5 เพื่อให้ต้นเป็นของทุกคน)`}</p>
+
+        <div className="xmk-earn">
+          <span className="xmas-mission-kicker">หาเหรียญได้จาก</span>
+          <ul>
+            <li>
+              <b>ปาก้อนหิมะ</b> 1 แต้ม = 1 เหรียญ
+            </li>
+            <li>
+              <b>ลานสเก็ต</b> 1 ดาว = 3 เหรียญ
+            </li>
+            <li>
+              <b>ล่าของขวัญ</b> 1 กล่อง = 10 เหรียญ
+            </li>
+          </ul>
+          <small>1 สิทธิ์ = 120 เหรียญ ราวห้านาทีของการเล่น</small>
+        </div>
+      </div>
+    </div>
+  );
+}
