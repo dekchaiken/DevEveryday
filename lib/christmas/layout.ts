@@ -117,7 +117,7 @@ export const PLAZA_FEATURES: PlazaFeature[] = (
     ["gifts", 140, 18.5, 3],
     ["stable", 150, 41, 3.8],
     ["market", 193, 38, 4.8],
-    ["rink", 293, 33, 5.8],
+    ["rink", 290, 34, 10.2], // ลานสเก็ตขยายใหญ่ขึ้น (ดู components/christmas/rinkShape.ts) ขยับหนีถนนไฟเส้นที่อยู่ใกล้
     ["garden", 343, 37, 5],
   ] as [PlazaFeature["kind"], number, number, number][]
 ).map(([kind, a, rad, r]) => ({ kind, x: Math.cos(deg(a)) * rad, z: Math.sin(deg(a)) * rad, r, a: deg(a) }));

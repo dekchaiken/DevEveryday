@@ -130,7 +130,7 @@ export function buildZoneMarkers(): ZoneMarkers {
     rink: new THREE.Vector3(rink.x, 0, rink.z),
     observatory: OBS_POS.clone(),
   };
-  const labelY: Record<ZoneKind, number> = { santa: 5.2, rink: 3.6, observatory: OBS_TOP + 9.5 };
+  const labelY: Record<ZoneKind, number> = { santa: 5.2, rink: 5.2, observatory: OBS_TOP + 9.5 }; // ลานสเก็ตใหญ่ขึ้น ป้ายต้องลอยสูงขึ้นตาม
   const scale: Record<ZoneKind, number> = { santa: 1, rink: 1, observatory: 3.2 };
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   const items = (Object.keys(centers) as ZoneKind[]).map((k) => {

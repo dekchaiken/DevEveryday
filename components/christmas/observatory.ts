@@ -46,12 +46,12 @@ export type Observatory = {
   viewTgt: THREE.Vector3; // มองกลับมาที่ต้นคริสต์มาสและท้องฟ้า
   scopeTgt: THREE.Vector3; // มุมกล้องโทรทรรศน์ (ท้องฟ้าเหนือลาน)
   scopePos: THREE.Vector3; // ตำแหน่งกล้องตอนส่อง (เหนือโดม ไม่มีอะไรบัง)
-  sky: THREE.Points; // ดาวละเอียดที่เห็นเฉพาะตอนส่องกล้อง
+  sky: THREE.Group; // ท้องฟ้าตอนส่องกล้อง: ดาวละเอียด กลุ่มดาวมีชื่อ และดาวตก
   update: (t: number, reduced: boolean) => void;
   dispose: () => void;
 };
 
-export function buildObservatory(opts: { small: boolean; glowTex: THREE.Texture }): Observatory {
+export function buildObservatory(opts: { small: boolean; glowTex: THREE.Texture; onMeteor?: () => void }): Observatory {
   const group = new THREE.Group();
   group.name = "observatory";
   group.position.copy(OBS_POS);
@@ -246,7 +246,20 @@ export function buildObservatory(opts: { small: boolean; glowTex: THREE.Texture 
   const viewTgt = new THREE.Vector3(0, 6.5, 0);
   const scopeTgt = toWorld(0, T + 60, 70);
   const scopePos = toWorld(0, T + 6.9, 1.4);
-  // ดาวละเอียดหลายพันดวงบนทรงกลมรอบหอ (มีสีอุ่น/เย็นเล็กน้อย) เห็นเฉพาะตอนส่องกล้อง
+  // ---------- ท้องฟ้าตอนส่องกล้อง ----------
+  // แยกเป็นกลุ่มเดียว เปิด/ปิดพร้อมกัน: ดาวละเอียดทั้งฟ้า · กลุ่มดาวมีชื่อ · ดาวตก
+  const sky = new THREE.Group();
+  sky.visible = false;
+
+  const SKY_R = 170;
+  // แปลงมุมกวาด (องศา วัดจากทิศที่หอหันหน้า) กับมุมเงย ให้เป็นจุดบนทรงกลมรอบจุดส่องกล้อง
+  const dirOf = (az: number, alt: number, r = SKY_R) => {
+    const a = (az * Math.PI) / 180;
+    const e = (alt * Math.PI) / 180;
+    const ce = Math.cos(e);
+    return new THREE.Vector3(scopePos.x + Math.sin(a) * ce * r, scopePos.y + Math.sin(e) * r, scopePos.z + Math.cos(a) * ce * r);
+  };
+
   const N = opts.small ? 1800 : 3600;
   const sp = new Float32Array(N * 3);
   const sc = new Float32Array(N * 3);
@@ -256,10 +269,9 @@ export function buildObservatory(opts: { small: boolean; glowTex: THREE.Texture 
     const v = 0.08 + Math.random() * 0.92;
     const th = u * Math.PI * 2;
     const ph = Math.acos(1 - v); // ครึ่งบนของท้องฟ้า
-    const r = 170;
-    sp[i * 3] = scopePos.x + Math.sin(ph) * Math.cos(th) * r;
-    sp[i * 3 + 1] = scopePos.y + Math.cos(ph) * r;
-    sp[i * 3 + 2] = scopePos.z + Math.sin(ph) * Math.sin(th) * r;
+    sp[i * 3] = scopePos.x + Math.sin(ph) * Math.cos(th) * SKY_R;
+    sp[i * 3 + 1] = scopePos.y + Math.cos(ph) * SKY_R;
+    sp[i * 3 + 2] = scopePos.z + Math.sin(ph) * Math.sin(th) * SKY_R;
     col.setHSL(Math.random() < 0.5 ? 0.58 : 0.1, 0.5, 0.75 + Math.random() * 0.25);
     sc[i * 3] = col.r;
     sc[i * 3 + 1] = col.g;
@@ -268,10 +280,141 @@ export function buildObservatory(opts: { small: boolean; glowTex: THREE.Texture 
   const skyGeo = new THREE.BufferGeometry();
   skyGeo.setAttribute("position", new THREE.BufferAttribute(sp, 3));
   skyGeo.setAttribute("color", new THREE.BufferAttribute(sc, 3));
-  const sky = new THREE.Points(skyGeo, new THREE.PointsMaterial({ size: 1.5, map: opts.glowTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, sizeAttenuation: true }));
-  sky.frustumCulled = false;
-  sky.visible = false;
+  const stars = new THREE.Points(skyGeo, new THREE.PointsMaterial({ size: 1.5, map: opts.glowTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, sizeAttenuation: true }));
+  stars.frustumCulled = false;
+  sky.add(stars);
 
+  // ---------- กลุ่มดาวมีชื่อ: ดาวสว่าง เส้นลาก และป้ายชื่อไทย ----------
+  // [มุมกวาด, มุมเงย] ของดาวแต่ละดวง และคู่ที่ลากเส้นถึงกัน
+  type Consto = { name: string; note: string; az: number; alt: number; stars: [number, number][]; links: [number, number][] };
+  const CONSTOS: Consto[] = [
+    {
+      name: "นายพราน",
+      note: "เข็มขัดสามดวงเรียงกัน",
+      az: -72,
+      alt: 34,
+      stars: [[-7, 9], [7, 8], [-2.5, 1], [0, 0], [2.5, -1], [-6, -9], [6, -10]],
+      links: [[0, 2], [1, 4], [2, 3], [3, 4], [2, 5], [4, 6], [0, 1], [5, 6]],
+    },
+    {
+      name: "หมีใหญ่",
+      note: "กระบวยตักน้ำเจ็ดดวง",
+      az: 54,
+      alt: 40,
+      stars: [[-11, 2], [-7, 5], [-3, 5], [0, 2], [3, 0], [6, -2], [10, -1]],
+      links: [[0, 1], [1, 2], [2, 3], [3, 0], [3, 4], [4, 5], [5, 6]],
+    },
+    {
+      name: "ค้างคาว",
+      note: "รูปตัว W บนฟ้าเหนือ",
+      az: 148,
+      alt: 48,
+      stars: [[-8, 0], [-4, 5], [0, 0], [4, 5], [8, 1]],
+      links: [[0, 1], [1, 2], [2, 3], [3, 4]],
+    },
+    { name: "ดาวเหนือ", note: "ดวงเดียวที่ไม่ขยับทั้งคืน", az: -168, alt: 30, stars: [[0, 0]], links: [] },
+    { name: "ดาวลูกไก่", note: "กระจุกดาวเจ็ดพี่น้อง", az: 112, alt: 26, stars: [[-1.6, 1.2], [0, 0], [1.5, 1], [0.6, -1.4], [-1.2, -1], [2.4, -0.3], [-0.4, 2.2]], links: [] },
+  ];
+
+  // ป้ายชื่อไทย: วาดลงแคนวาสแล้วทำเป็นป้ายลอยหันเข้าหากล้องเสมอ
+  function thaiFont(px: number, w = 700) {
+    const css = typeof window !== "undefined" ? getComputedStyle(document.documentElement).getPropertyValue("--font-thai").trim() : "";
+    return `${w} ${px}px ${css || '"IBM Plex Sans Thai"'}, "Noto Sans Thai", system-ui, sans-serif`;
+  }
+  function labelSprite(name: string, note: string) {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 160;
+    const g = c.getContext("2d")!;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.shadowColor = "rgba(0,0,0,0.85)";
+    g.shadowBlur = 12;
+    g.fillStyle = "#ffe6ad";
+    g.font = thaiFont(62);
+    g.fillText(name, 256, 56);
+    g.fillStyle = "rgba(226,238,255,0.72)";
+    g.font = thaiFont(34, 500);
+    g.fillText(note, 256, 116);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false, opacity: 0.9 }));
+    spr.scale.set(26, 8.1, 1);
+    return spr;
+  }
+
+  const brightMat = new THREE.PointsMaterial({ size: 5.6, map: opts.glowTex, color: 0xfff4d6, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, sizeAttenuation: true });
+  const lineMat = new THREE.LineBasicMaterial({ color: 0x8fc4ff, transparent: true, opacity: 0.3, depthWrite: false, fog: false });
+  for (const co of CONSTOS) {
+    const pts = co.stars.map(([dx, dy]) => dirOf(co.az + dx, co.alt + dy));
+    const g = new THREE.BufferGeometry().setFromPoints(pts);
+    const pm = new THREE.Points(g, brightMat);
+    pm.frustumCulled = false;
+    sky.add(pm);
+    if (co.links.length) {
+      const seg: THREE.Vector3[] = [];
+      for (const [a, c2] of co.links) seg.push(pts[a], pts[c2]);
+      const ls = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(seg), lineMat);
+      ls.frustumCulled = false;
+      sky.add(ls);
+    }
+    const lab = labelSprite(co.name, co.note);
+    const low = Math.min(...co.stars.map(([, dy]) => dy));
+    lab.position.copy(dirOf(co.az, co.alt + low - 7));
+    sky.add(lab);
+  }
+
+  // ---------- ดาวตก ----------
+  // หัวสว่างลากหางยาว ใช้แผ่นสี่เหลี่ยมไล่สีหันเข้าหาจุดส่องกล้องเสมอ (มองจากที่อื่นไม่เห็นอยู่แล้ว)
+  const tailCan = document.createElement("canvas");
+  tailCan.width = 256;
+  tailCan.height = 16;
+  {
+    const g = tailCan.getContext("2d")!;
+    const grad = g.createLinearGradient(0, 0, 256, 0);
+    grad.addColorStop(0, "rgba(255,255,255,0)");
+    grad.addColorStop(0.75, "rgba(198,226,255,0.55)");
+    grad.addColorStop(1, "rgba(255,255,255,1)");
+    g.fillStyle = grad;
+    for (let x = 0; x < 256; x++) {
+      const h = 2 + (x / 256) * 13;
+      g.fillRect(x, 8 - h / 2, 1, h);
+    }
+  }
+  const tailTex = new THREE.CanvasTexture(tailCan);
+  tailTex.colorSpace = THREE.SRGBColorSpace;
+  const tailGeo = new THREE.PlaneGeometry(1, 1).translate(-0.5, 0, 0);
+  type Meteor = { mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; life: number; counted: boolean };
+  const meteors: Meteor[] = [];
+  for (let i = 0; i < 4; i++) {
+    const mesh = new THREE.Mesh(tailGeo, new THREE.MeshBasicMaterial({ map: tailTex, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, opacity: 0 }));
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    mesh.matrixAutoUpdate = false; // คำนวณเมทริกซ์เองทุกเฟรมเพื่อให้หางชี้ไปตามทางที่พุ่ง
+    sky.add(mesh);
+    meteors.push({ mesh, from: new THREE.Vector3(), to: new THREE.Vector3(), t: 9, life: 1, counted: false });
+  }
+  let nextMeteor = 1.5;
+  function launchMeteor(m: Meteor) {
+    // เริ่มจากที่ไหนก็ได้บนฟ้า พุ่งไปอีกทางหนึ่งเป็นระยะหนึ่ง
+    const az = Math.random() * 360 - 180;
+    const alt = 18 + Math.random() * 55;
+    const span = 26 + Math.random() * 30;
+    const dir = Math.random() * Math.PI * 2;
+    m.from.copy(dirOf(az, alt));
+    m.to.copy(dirOf(az + Math.cos(dir) * span, Math.max(4, alt + Math.sin(dir) * span * 0.5)));
+    m.t = 0;
+    m.life = 0.85 + Math.random() * 0.6;
+    m.counted = false;
+    m.mesh.visible = true;
+  }
+
+  const mTmp = new THREE.Vector3();
+  const mHead = new THREE.Vector3();
+  const mEye = new THREE.Vector3();
+  const mUp = new THREE.Vector3();
+  const mScale = new THREE.Vector3();
+  let lastT = 0;
   return {
     group,
     hit,
@@ -286,6 +429,39 @@ export function buildObservatory(opts: { small: boolean; glowTex: THREE.Texture 
       scope.rotation.x = -0.75 + Math.sin(t * 0.13) * 0.08;
       beamMat.opacity = 0.06 + Math.sin(t * 1.3) * 0.025;
       star.rotation.y = t * 0.6;
+      if (!sky.visible) return;
+      // ดาวตกวิ่งเฉพาะตอนส่องกล้อง (เวลาเดินจากนาฬิกาฉาก ไม่ต้องรับ dt เข้ามา)
+      const dt = Math.min(0.1, Math.max(0, t - lastT));
+      lastT = t;
+      nextMeteor -= dt;
+      if (nextMeteor <= 0) {
+        const free = meteors.find((m) => m.t > m.life);
+        if (free) launchMeteor(free);
+        nextMeteor = 2.2 + Math.random() * 5;
+      }
+      for (const m of meteors) {
+        if (m.t > m.life) {
+          if (m.mesh.visible) m.mesh.visible = false;
+          continue;
+        }
+        m.t += dt;
+        const k = Math.min(1, m.t / m.life);
+        mHead.lerpVectors(m.from, m.to, k);
+        // หางยาวขึ้นตอนออกตัวแล้วค่อยสั้นลงตอนจาง
+        const tailLen = m.from.distanceTo(m.to) * Math.min(0.26, k * 0.5);
+        mTmp.copy(m.from).sub(m.to).normalize();
+        // วางแผ่นให้แกนยาวไปตามทางที่พุ่ง และหน้าแผ่นหันเข้าหาจุดส่องกล้อง
+        mEye.copy(scopePos).sub(mHead).normalize();
+        mUp.crossVectors(mEye, mTmp).normalize();
+        mScale.set(Math.max(0.5, tailLen), 2.4, 1);
+        m.mesh.matrix.makeBasis(mTmp, mUp, mEye).scale(mScale).setPosition(mHead);
+        m.mesh.matrixWorldNeedsUpdate = true;
+        (m.mesh.material as THREE.MeshBasicMaterial).opacity = Math.sin(Math.min(1, k) * Math.PI) * 0.95;
+        if (!m.counted && k > 0.35) {
+          m.counted = true;
+          opts.onMeteor?.();
+        }
+      }
     },
     dispose: () => {
       group.traverse((o) => {

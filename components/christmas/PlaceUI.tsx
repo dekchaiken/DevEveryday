@@ -243,7 +243,29 @@ export function SkateHud({ stars, best, coarse, onSpin, onExit }: { stars: numbe
   );
 }
 
-export function ObservatoryPanel({ showAt, minutes, now, scoping, onScope, onBack }: { showAt: number; minutes: number; now: () => number; scoping: boolean; onScope: () => void; onBack: () => void }) {
+export function ObservatoryPanel({
+  showAt,
+  minutes,
+  now,
+  scoping,
+  locked,
+  meteors,
+  coarse,
+  onScope,
+  onLock,
+  onBack,
+}: {
+  showAt: number;
+  minutes: number;
+  now: () => number;
+  scoping: boolean;
+  locked: boolean; // กล้องกำลังล็อกตามเป้าอยู่หรือไม่
+  meteors: number; // จำนวนดาวตกที่เห็นในรอบนี้
+  coarse: boolean;
+  onScope: () => void;
+  onLock: () => void;
+  onBack: () => void;
+}) {
   useTick(250);
   const t = now();
   const live = t >= showAt && t < showAt + minutes * 60000;
@@ -266,9 +288,27 @@ export function ObservatoryPanel({ showAt, minutes, now, scoping, onScope, onBac
         </div>
         <div className="xpl-scope-chip" aria-live="polite">
           <i className={flying ? "is-live" : ""} />
-          {flying ? "กำลังติดตามซานต้า! รถเลื่อนบินผ่านลานอยู่ตอนนี้" : `กำลังส่องดวงจันทร์ · ซานต้าจะบินผ่านในอีก ${nextFly.m}:${pad(nextFly.s)} นาที`}
+          {locked
+            ? flying
+              ? "ล็อกกล้องตามซานต้าอยู่ รถเลื่อนบินผ่านลานตอนนี้!"
+              : "ล็อกกล้องไว้ที่ดวงจันทร์"
+            : flying
+              ? `ซานต้ากำลังบินผ่าน! กด “ล็อกตามซานต้า” เพื่อให้กล้องตามเอง`
+              : `ส่ายกล้องดูดาวได้ตามใจ · ซานต้าจะบินผ่านในอีก ${nextFly.m}:${pad(nextFly.s)} นาที`}
         </div>
+        <p className="xpl-scope-tip">
+          {coarse ? "ลากนิ้วบนจอเพื่อส่ายกล้อง" : "ลากเมาส์หรือกดลูกศรเพื่อส่ายกล้อง · หมุนล้อหรือกด + − เพื่อซูม"} · ส่ายเองเมื่อไรจะปลดล็อกให้อัตโนมัติ
+        </p>
+        {meteors > 0 && (
+          <div className="xpl-scope-wish" aria-live="polite" key={meteors}>
+            <b>เห็นดาวตกแล้ว {meteors.toLocaleString("th-TH")} ดวง</b>
+            <span>อธิษฐานทันไหม</span>
+          </div>
+        )}
         <div className="xpl-scope-bar">
+          <button type="button" className={`xpl-cta is-ghost ${locked ? "is-on" : ""}`} aria-pressed={locked} onClick={onLock}>
+            {locked ? "เลิกล็อกเป้า" : flying ? "ล็อกตามซานต้า" : "ล็อกที่ดวงจันทร์"}
+          </button>
           <button type="button" className="xpl-cta is-ghost" data-esc-home onClick={onScope}>
             เลิกส่องกล้อง
           </button>
@@ -303,8 +343,9 @@ export function ObservatoryPanel({ showAt, minutes, now, scoping, onScope, onBac
         <small className={flying ? "is-live" : ""}>{flying ? "ซานต้ากำลังบินผ่านลานอยู่ตอนนี้!" : `ซานต้าจะบินผ่านในอีก ${nextFly.m}:${pad(nextFly.s)} นาที`}</small>
       </div>
       <button type="button" className="xpl-cta is-ghost" aria-pressed={scoping} onClick={onScope}>
-        {flying ? "ส่องกล้องดูซานต้า" : "ส่องกล้องดูดวงจันทร์"}
+        ส่องกล้องดูดาว
       </button>
+      <p className="xpl-hint">ส่ายกล้องดูเองได้ทั้งฟ้า มีกลุ่มดาวบอกชื่อ และมีดาวตกให้ลุ้นเป็นระยะ ถ้าอยากให้กล้องตามซานต้าเองก็กดล็อกเป้าได้</p>
     </Sheet>
   );
 }
