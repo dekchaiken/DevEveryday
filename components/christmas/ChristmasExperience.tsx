@@ -9,7 +9,7 @@ import type { HuntHint, Preview, ScenePlay, TreeSceneHandle } from "./TreeScene"
 import { DEFAULT_ACTIVITIES, type ActivityConfig } from "@/lib/christmas/activities";
 import type { GiftRecord } from "@/lib/christmas/giftSpec";
 import type { ZoneKind } from "./zoneMarkers";
-import { FireworksShow, GiftTag, SceneLoader, ObservatoryPanel, PlacesMenu, PlaceTutorial, RinkPanel, SantaPanel, SkateArt, SkateHud, tutorialSeen } from "./PlaceUI";
+import { FerrisPanel, FireworksShow, GiftTag, SceneLoader, ObservatoryPanel, PlacesMenu, PlaceTutorial, RinkPanel, SantaPanel, SkateArt, SkateHud, tutorialSeen } from "./PlaceUI";
 import { GiftWrap } from "./GiftWrap";
 import { SnowAim, SnowballHud, SnowballTutorial, SnowJoystick, SnowSplat, snowTutorialSeen, useCoarsePointer, useSnowScore } from "./SnowballHud";
 import { getRoom, type RoomTheme } from "@/lib/christmas/rooms";
@@ -298,6 +298,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   useEffect(() => {
     try {
       setSkateBest(Number(localStorage.getItem("xmas-skate-best") ?? 0) || 0);
+      setRidesTaken(Number(localStorage.getItem("xmas-ferris-rides") ?? 0) || 0);
     } catch {
       /* ไม่เป็นไร */
     }
@@ -341,7 +342,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   }, []);
   // แอดมินปิดสถานที่ระหว่างที่อยู่ข้างใน: พากลับลาน
   useEffect(() => {
-    if (place && !{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory }[place]) leavePlace();
+    if (place && !{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris }[place]) leavePlace();
   }, [acts.santa, acts.rink, acts.observatory, place, leavePlace]);
   // ---------- เกมปาก้อนหิมะ ----------
   const [snowPlay, setSnowPlay] = useState(false);
@@ -349,6 +350,11 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   // โหมดเล็งแบบเกมยิง: off = เครื่องนี้ใช้ไม่ได้ · unlocked = ยังไม่ได้คลิกเข้าเกม · locked = เมาส์ถูกจับไว้แล้ว
   const [snowLock, setSnowLock] = useState<"off" | "locked" | "unlocked">("off");
   const [scopeLocked, setScopeLocked] = useState(false); // กล้องโทรทรรศน์ล็อกตามเป้าอยู่หรือไม่
+  // ชิงช้าสวรรค์
+  const [ride, setRide] = useState({ riding: false, height: 0, atTop: false, turns: 0 });
+  const [ridesTaken, setRidesTaken] = useState(0);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photo, setPhoto] = useState<string | null>(null);
   const [meteorSeen, setMeteorSeen] = useState(0); // ดาวตกที่เห็นในรอบส่องกล้องนี้
   const [splatN, setSplatN] = useState(0);
   const coarse = useCoarsePointer();
@@ -373,7 +379,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       greet: acts.crowd && acts.greet,
       huntCount: huntTotal,
       snow: acts.snowball && snowPlay ? { targets: acts.snowTargets, throwBack: acts.snowThrowBack && acts.crowd } : false,
-      zones: { santa: acts.santa, rink: acts.rink, observatory: acts.observatory },
+      zones: { santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris },
     }),
     [acts, snowPlay, huntTotal],
   );
@@ -1414,6 +1420,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           onSnowLock={setSnowLock}
           onMeteor={() => setMeteorSeen((n) => n + 1)}
           onScopeLock={setScopeLocked}
+          onRide={setRide}
           key={room.id}
         />
       ) : (
@@ -1717,6 +1724,69 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       {place === "rink" && !skating && <RinkPanel best={skateBest} onStart={startSkating} onBack={leavePlace} />}
       {place === "rink" && skating && <SkateHud stars={skateStars} best={skateBest} coarse={coarse} onSpin={() => treeRef.current?.skateSpin()} onExit={stopSkating} />}
       {skating && coarse && <SnowJoystick onMove={snowMove} />}
+      {place === "ferris" && (
+        <FerrisPanel
+          riding={ride.riding}
+          height={ride.height}
+          atTop={ride.atTop}
+          turns={ride.turns}
+          rides={ridesTaken}
+          coarse={coarse}
+          busy={photoBusy}
+          onRide={(on) => {
+            treeRef.current?.ride(on);
+            if (on) {
+              setRidesTaken((n) => {
+                const next = n + 1;
+                try {
+                  localStorage.setItem("xmas-ferris-rides", String(next));
+                } catch {
+                  /* โหมดส่วนตัว: จำได้เฉพาะรอบนี้ */
+                }
+                return next;
+              });
+            }
+          }}
+          onPhoto={async () => {
+            const shot = treeRef.current?.snapshot() ?? "";
+            if (!shot) return notify("err", "เครื่องนี้ถ่ายรูปจากฉากสามมิติไม่ได้");
+            setPhotoBusy(true);
+            try {
+              const { drawRidePhoto } = await import("./ridePhoto");
+              setPhoto(await drawRidePhoto({ roomName: room.name, height: ride.height, hung: hung, shot }));
+            } finally {
+              setPhotoBusy(false);
+            }
+          }}
+          onBack={leavePlace}
+        />
+      )}
+      {photo && (
+        <div className="xmas-modal-back" role="presentation" onClick={() => setPhoto(null)}>
+          <div className="xfr-photo" role="dialog" aria-modal="true" aria-label="รูปวิวจากชิงช้าสวรรค์" onClick={(e) => e.stopPropagation()}>
+            <button className="xsup-x" onClick={() => setPhoto(null)} aria-label="ปิด">
+              <Icon name="close" size={18} />
+            </button>
+            <span className="xmas-mission-kicker">โปสการ์ดจากที่สูง</span>
+            <img src={photo} alt="รูปวิวลานจากชิงช้าสวรรค์" />
+            <div className="xfr-photo-act">
+              <button
+                type="button"
+                className="xpl-cta"
+                onClick={async () => {
+                  const { downloadPhoto } = await import("./ridePhoto");
+                  downloadPhoto(photo, `ferris-${room.id}-${Date.now()}.png`);
+                }}
+              >
+                บันทึกรูป
+              </button>
+              <button type="button" className="xpl-cta is-ghost" onClick={() => setPhoto(null)}>
+                ถ่ายใหม่
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {place === "observatory" && (
         <ObservatoryPanel
           showAt={acts.fireworksAt}
@@ -1841,9 +1911,10 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           )}
           {!missionOpen && (acts.santa || acts.rink || acts.observatory) && (
             <PlacesMenu
-              zones={{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory }}
+              zones={{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris }}
               giftTotal={giftTotal}
               skateBest={skateBest}
+              ridesTaken={ridesTaken}
               showAt={acts.fireworksAt}
               now={serverNow}
               onGo={goPlace}

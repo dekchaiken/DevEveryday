@@ -73,6 +73,7 @@ export function PlacesMenu({
   zones,
   giftTotal,
   skateBest,
+  ridesTaken,
   showAt,
   now,
   onGo,
@@ -80,18 +81,20 @@ export function PlacesMenu({
   zones: Record<ZoneKind, boolean>;
   giftTotal: number;
   skateBest: number;
+  ridesTaken: number; // ขึ้นชิงช้าไปกี่รอบแล้ว (เก็บในเครื่อง)
   showAt: number;
   now: () => number;
   onGo: (k: ZoneKind) => void;
 }) {
   const [open, setOpen] = useState(false);
   useTick(open ? 1000 : 60000);
-  const list = (["santa", "rink", "observatory"] as ZoneKind[]).filter((k) => zones[k]);
+  const list = (["santa", "rink", "ferris", "observatory"] as ZoneKind[]).filter((k) => zones[k]);
   if (!list.length) return null;
   const left = split(showAt - now());
   const meta: Record<ZoneKind, { title: string; sub: string; stat: string }> = {
     santa: { title: "บ้านซานต้า", sub: "ห่อของขวัญด้วยตัวเอง แล้ววางใต้ต้นให้ทุกคนเห็น", stat: giftTotal ? `ใต้ต้นมี ${giftTotal.toLocaleString("th-TH")} กล่อง` : "ยังไม่มีใครวาง เป็นคนแรกเลย" },
     rink: { title: "ลานสเก็ตน้ำแข็ง", sub: "ไถลบนน้ำแข็ง เก็บดาวทอง หมุนตัวโชว์", stat: skateBest ? `สถิติของคุณ ${skateBest} ดาว` : "ยังไม่เคยลอง" },
+    ferris: { title: "ชิงช้าสวรรค์", sub: "นั่งกระเช้าขึ้นไปชมวิวลานทั้งลานจากที่สูง", stat: ridesTaken ? `ขึ้นไปแล้ว ${ridesTaken} รอบ` : "ยังไม่เคยขึ้น" },
     observatory: {
       title: "หอดูดาวบนเนิน",
       sub: "นับถอยหลังคืนคริสต์มาส พลุขึ้นพร้อมกันทุกจังหวัด",
@@ -346,6 +349,69 @@ export function ObservatoryPanel({
         ส่องกล้องดูดาว
       </button>
       <p className="xpl-hint">ส่ายกล้องดูเองได้ทั้งฟ้า มีกลุ่มดาวบอกชื่อ และมีดาวตกให้ลุ้นเป็นระยะ ถ้าอยากให้กล้องตามซานต้าเองก็กดล็อกเป้าได้</p>
+    </Sheet>
+  );
+}
+
+// ---------- ชิงช้าสวรรค์ ----------
+// ก่อนขึ้น: การ์ดชวนขึ้นพร้อมบอกว่าจะได้เห็นอะไร · ระหว่างนั่ง: แถบความสูงกับปุ่มถ่ายรูป/ลง
+export function FerrisPanel({
+  riding,
+  height,
+  atTop,
+  turns,
+  rides,
+  coarse,
+  busy,
+  onRide,
+  onPhoto,
+  onBack,
+}: {
+  riding: boolean;
+  height: number; // ความสูงของกระเช้าตอนนี้ (เมตร)
+  atTop: boolean;
+  turns: number;
+  rides: number;
+  coarse: boolean;
+  busy: boolean; // กำลังทำรูปอยู่
+  onRide: (on: boolean) => void;
+  onPhoto: () => void;
+  onBack: () => void;
+}) {
+  const TOP = 9.9; // ยอดสูงสุดของวงล้อ
+  if (riding) {
+    const pct = Math.max(0, Math.min(100, Math.round((height / TOP) * 100)));
+    return (
+      <>
+        <div className={`xfr-gauge ${atTop ? "is-top" : ""}`} aria-live="off">
+          <span className="xfr-gauge-fill" style={{ height: `${pct}%` }} aria-hidden />
+          <b>{height.toFixed(1)}</b>
+          <small>เมตร</small>
+        </div>
+        <div className="xfr-chip" aria-live="polite">
+          {atTop ? "ถึงจุดสูงสุดแล้ว! เห็นลานทั้งลานเลย" : turns > 0 ? `รอบที่ ${turns + 1} · ${coarse ? "ลากนิ้ว" : "ลากเมาส์หรือกดลูกศร"}เพื่อหันมอง` : `${coarse ? "ลากนิ้ว" : "ลากเมาส์หรือกดลูกศร"}เพื่อหันมองรอบตัว`}
+        </div>
+        <div className="xpl-scope-bar">
+          <button type="button" className="xpl-cta is-ghost" disabled={busy} onClick={onPhoto}>
+            {busy ? "กำลังทำรูป…" : "ถ่ายรูปวิวนี้"}
+          </button>
+          <button type="button" className="xpl-cta is-ghost" data-esc-home onClick={() => onRide(false)}>
+            ลงจากกระเช้า
+          </button>
+        </div>
+      </>
+    );
+  }
+  return (
+    <Sheet kind="ferris" kicker="ชิงช้าสวรรค์" title="ขึ้นไปชมวิวทั้งลาน" onBack={onBack}>
+      <p>นั่งกระเช้าขึ้นไปสูงเกือบสิบเมตร เห็นต้นคริสต์มาสเต็มต้น ลานทั้งลาน ตลาด ม้าหมุน และหอดูดาวบนเนินไกล ๆ หันกล้องมองเองได้ตลอดทาง</p>
+      <div className="xpl-row">
+        <small>{rides > 0 ? `คุณขึ้นไปแล้ว ${rides.toLocaleString("th-TH")} รอบ` : "ยังไม่เคยขึ้น ลองดูสักรอบ"}</small>
+      </div>
+      <button type="button" className="xpl-cta" onClick={() => onRide(true)}>
+        ขึ้นกระเช้า
+      </button>
+      <p className="xpl-hint">พอถึงจุดสูงสุดจะมีปุ่มให้ถ่ายรูปวิวเก็บไว้เป็นโปสการ์ด</p>
     </Sheet>
   );
 }

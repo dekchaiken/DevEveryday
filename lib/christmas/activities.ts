@@ -16,6 +16,7 @@ export type ActivityConfig = {
   giftQuota: number; // ของขวัญที่ห่อแล้ววางใต้ต้นได้ต่อคนต่อห้อง
   rink: boolean; // เข้าไปไถลเล่นในลานสเก็ต
   observatory: boolean; // หอดูดาวบนเนิน (นับถอยหลังและพลุพร้อมกันทุกจังหวัด)
+  ferris: boolean; // ชิงช้าสวรรค์ (ขึ้นไปนั่งชมวิวทั้งลาน)
   fireworksAt: number; // เวลาเริ่มพลุพร้อมกัน (ms ตามเวลาสากล)
   fireworksMinutes: number; // พลุยิงนานกี่นาที
 };
@@ -39,6 +40,7 @@ export const DEFAULT_ACTIVITIES: ActivityConfig = {
   giftQuota: 2,
   rink: true,
   observatory: true,
+  ferris: true,
   fireworksAt: Date.UTC(2026, 11, 24, 17, 0, 0),
   fireworksMinutes: 5,
 };
