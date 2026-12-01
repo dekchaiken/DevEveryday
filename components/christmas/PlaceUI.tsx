@@ -59,6 +59,24 @@ function PlaceIcon({ kind }: { kind: ZoneKind }) {
         <path d="M18 28v8M30 28v8" stroke="currentColor" strokeWidth="3" />
       </svg>
     );
+  if (kind === "ferris")
+    return (
+      <svg viewBox="0 0 48 48" aria-hidden>
+        <circle cx="24" cy="21" r="15" fill="none" stroke="currentColor" strokeWidth="3" />
+        <path d="M24 6v30M9 21h30M13.4 10.4l21.2 21.2M34.6 10.4 13.4 31.6" stroke="currentColor" strokeWidth="2" />
+        <path d="M14 41 24 21l10 20" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+        <circle cx="24" cy="21" r="3.5" fill="currentColor" />
+      </svg>
+    );
+  if (kind === "market")
+    return (
+      <svg viewBox="0 0 48 48" aria-hidden>
+        <path d="M6 18 11 7h26l5 11z" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+        <path d="M10 18v23h28V18" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+        <path d="M10 27h28" stroke="currentColor" strokeWidth="3" />
+        <path d="M18 18v-9M30 18v-9" stroke="currentColor" strokeWidth="2" />
+      </svg>
+    );
   return (
     <svg viewBox="0 0 48 48" aria-hidden>
       <path d="M10 40c0-8 6-14 14-14s14 6 14 14z" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
@@ -74,6 +92,7 @@ export function PlacesMenu({
   giftTotal,
   skateBest,
   ridesTaken,
+  coins,
   showAt,
   now,
   onGo,
@@ -82,18 +101,20 @@ export function PlacesMenu({
   giftTotal: number;
   skateBest: number;
   ridesTaken: number; // ขึ้นชิงช้าไปกี่รอบแล้ว (เก็บในเครื่อง)
+  coins: number; // เหรียญเทศกาลที่มีตอนนี้
   showAt: number;
   now: () => number;
   onGo: (k: ZoneKind) => void;
 }) {
   const [open, setOpen] = useState(false);
   useTick(open ? 1000 : 60000);
-  const list = (["santa", "rink", "ferris", "observatory"] as ZoneKind[]).filter((k) => zones[k]);
+  const list = (["santa", "rink", "ferris", "market", "observatory"] as ZoneKind[]).filter((k) => zones[k]);
   if (!list.length) return null;
   const left = split(showAt - now());
   const meta: Record<ZoneKind, { title: string; sub: string; stat: string }> = {
     santa: { title: "บ้านซานต้า", sub: "ห่อของขวัญด้วยตัวเอง แล้ววางใต้ต้นให้ทุกคนเห็น", stat: giftTotal ? `ใต้ต้นมี ${giftTotal.toLocaleString("th-TH")} กล่อง` : "ยังไม่มีใครวาง เป็นคนแรกเลย" },
     rink: { title: "ลานสเก็ตน้ำแข็ง", sub: "ไถลบนน้ำแข็ง เก็บดาวทอง หมุนตัวโชว์", stat: skateBest ? `สถิติของคุณ ${skateBest} ดาว` : "ยังไม่เคยลอง" },
+    market: { title: "ตลาดคริสต์มาส", sub: "เอาเหรียญจากเกมในลานมาแลกสิทธิ์แขวนลูกบอลเพิ่ม", stat: coins > 0 ? `มี ${coins.toLocaleString("th-TH")} เหรียญ` : "เล่นเกมในลานเพื่อเก็บเหรียญ" },
     ferris: { title: "ชิงช้าสวรรค์", sub: "นั่งกระเช้าขึ้นไปชมวิวลานทั้งลานจากที่สูง", stat: ridesTaken ? `ขึ้นไปแล้ว ${ridesTaken} รอบ` : "ยังไม่เคยขึ้น" },
     observatory: {
       title: "หอดูดาวบนเนิน",
@@ -412,6 +433,24 @@ export function FerrisPanel({
         ขึ้นกระเช้า
       </button>
       <p className="xpl-hint">พอถึงจุดสูงสุดจะมีปุ่มให้ถ่ายรูปวิวเก็บไว้เป็นโปสการ์ด</p>
+    </Sheet>
+  );
+}
+
+// ---------- ตลาดคริสต์มาส ----------
+export function MarketPanel({ coins, left, limit, onShop, onBack }: { coins: number; left: number | null; limit: number; onShop: () => void; onBack: () => void }) {
+  return (
+    <Sheet kind="market" kicker="ตลาดคริสต์มาส" title="ร้านแลกสิทธิ์แขวน" onBack={onBack}>
+      <p>เล่นเกมในลานแล้วได้เหรียญเทศกาล เอามาแลกสิทธิ์แขวนลูกบอลเพิ่มจากโควตาฟรีได้ที่นี่ ยิ่งแลกทีละมากยิ่งลดราคา</p>
+      <div className="xpl-row">
+        <small>
+          มี {coins.toLocaleString("th-TH")} เหรียญ{left !== null ? ` · แขวนได้อีก ${left} จาก ${limit} ลูก` : ""}
+        </small>
+      </div>
+      <button type="button" className="xpl-cta" onClick={onShop}>
+        เปิดร้านแลกของ
+      </button>
+      <p className="xpl-hint">จำกัดวันละ 5 สิทธิ์ต่อคนต่อห้อง เพื่อให้ต้นยังเป็นของทุกคน</p>
     </Sheet>
   );
 }

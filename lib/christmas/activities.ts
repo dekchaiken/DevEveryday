@@ -17,6 +17,7 @@ export type ActivityConfig = {
   rink: boolean; // เข้าไปไถลเล่นในลานสเก็ต
   observatory: boolean; // หอดูดาวบนเนิน (นับถอยหลังและพลุพร้อมกันทุกจังหวัด)
   ferris: boolean; // ชิงช้าสวรรค์ (ขึ้นไปนั่งชมวิวทั้งลาน)
+  market: boolean; // ตลาดคริสต์มาส (ร้านแลกสิทธิ์แขวนด้วยเหรียญเทศกาล)
   fireworksAt: number; // เวลาเริ่มพลุพร้อมกัน (ms ตามเวลาสากล)
   fireworksMinutes: number; // พลุยิงนานกี่นาที
 };
@@ -41,6 +42,7 @@ export const DEFAULT_ACTIVITIES: ActivityConfig = {
   rink: true,
   observatory: true,
   ferris: true,
+  market: true,
   fireworksAt: Date.UTC(2026, 11, 24, 17, 0, 0),
   fireworksMinutes: 5,
 };
