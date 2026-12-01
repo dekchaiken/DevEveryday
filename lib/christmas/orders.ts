@@ -1,5 +1,5 @@
 // คำสั่งสนับสนุน (ตุ๊กตาหิมะยักษ์) เก็บใน Redis หรือหน่วยความจำ (พัฒนาในเครื่อง)
-import { cmd, storeConfigured } from "@/lib/redis";
+import { cmd, pipeline, storeConfigured, txn } from "@/lib/redis";
 import type { MessageTheme, OrderPreview } from "@/lib/christmas/types";
 import type { SkyStyle } from "@/lib/christmas/skyStyle";
 import type { Social } from "@/lib/christmas/social";
@@ -57,8 +57,11 @@ export async function saveOrder(o: Order) {
     mem.orders.set(o.id, o);
     return;
   }
-  await cmd("SET", K.order(o.id), JSON.stringify(o));
-  await cmd("ZADD", K.index, o.createdAt, o.id);
+  // บันทึกตัวคำสั่งและดัชนีไปพร้อมกันในรอบเดียว (เรียกฐานข้อมูลสองรอบต่อกันทำให้คำขอช้าเกินจำเป็น)
+  await txn([
+    ["SET", K.order(o.id), JSON.stringify(o)],
+    ["ZADD", K.index, o.createdAt, o.id],
+  ]);
 }
 
 export async function getOrder(id: string): Promise<Order | null> {
@@ -111,10 +114,22 @@ async function holdSpot(room: string, spot: number, orderId: string): Promise<bo
     mem.holds.set(room, m);
     return true;
   }
-  if (await cmd<string | null>("HGET", K.giants(room), String(spot))) return false;
-  const ok = (await cmd<string | null>("SET", K.hold(room, spot), orderId, "NX", "PX", HOLD_MS)) === "OK";
-  if (ok) await cmd("HSET", K.holdIdx(room), String(spot), Date.now() + HOLD_MS);
-  return ok;
+  // สามคำสั่งในรอบเดียว: ดูว่ามีคนซื้อจุดนี้แล้วหรือยัง จองจุด และบันทึกลงดัชนีจุดที่มีคนจอง
+  const [giant, set] = await pipeline<string | null>([
+    ["HGET", K.giants(room), String(spot)],
+    ["SET", K.hold(room, spot), orderId, "NX", "PX", HOLD_MS],
+    ["HSET", K.holdIdx(room), String(spot), Date.now() + HOLD_MS],
+  ]);
+  if (set !== "OK") return false;
+  if (giant) {
+    // มีคนซื้อจุดนี้ไปแล้ว คืนที่ที่เพิ่งจองทิ้งเพื่อไม่ให้ดัชนีค้าง
+    await txn([
+      ["DEL", K.hold(room, spot)],
+      ["HDEL", K.holdIdx(room), String(spot)],
+    ]);
+    return false;
+  }
+  return true;
 }
 
 // จุดที่มีคนกำลังจองอยู่ตอนนี้ (ไม่รวมที่หมดอายุแล้ว) ใช้แสดงบนแผนที่ให้ลูกค้าเห็นว่ามีคนจอง

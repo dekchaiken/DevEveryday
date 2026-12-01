@@ -6,6 +6,8 @@ import { chargeMatches, confirmPayment, mayCheckProvider } from "@/lib/christmas
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// ตรวจสถานะกับผู้ให้บริการรับเงินอีกหนึ่งรอบ ค่าเริ่มต้นของ Vercel สั้นเกินไปตอนฐานข้อมูลตอบช้า
+export const maxDuration = 60;
 
 // ตรวจสถานะคำสั่งสนับสนุน ถ้าเป็นโหมด gateway จะถาม Omise โดยตรงด้วย (ไม่เชื่อข้อมูลจากฝั่งลูกค้า)
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {

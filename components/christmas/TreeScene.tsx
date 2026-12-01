@@ -118,6 +118,8 @@ type Props = {
   onSnowThrow?: () => void;
   onSnowSplat?: () => void;
   onSnowTap?: () => void; // แตะสั้น ๆ ในโหมดปาหิมะ (ยังไม่ได้กดค้าง) ใช้บอกวิธีเล่น
+  // สถานะการจับเมาส์ในโหมดปาหิมะแบบเกมยิง: off = ใช้ไม่ได้ (จอสัมผัสหรือเบราว์เซอร์ไม่รองรับ)
+  onSnowLock?: (state: "off" | "locked" | "unlocked") => void;
   gifts?: GiftRecord[]; // ของขวัญที่ผู้เล่นห่อแล้ววางใต้ต้น
   onZoneTap?: (kind: ZoneKind) => void;
   onPileGift?: (g: GiftRecord) => void;
@@ -205,7 +207,7 @@ function mergeStaticMeshes(root: THREE.Group, keep: Set<THREE.Object3D>) {
 const TREE_VARIANT: TreeVariant = "classic";
 
 // ฉากต้นคริสต์มาสด้วย Three.js: ใบไม้แบบจุดระยิบ ไฟประดับ ลูกบอลโลหะ หิมะ และพลุ
-export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
+export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
   const snowingRef = useRef(snowing);
   snowingRef.current = snowing;
   const mountRef = useRef<HTMLDivElement>(null);
@@ -229,8 +231,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     setMarker: (slot: number | null) => void;
     setPickMode: (mode: false | "doll" | "giant", taken: number[], giant?: { taken: number[]; held: number[]; spot: number | null } | null) => void;
   } | null>(null);
-  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onZoneTap, onPileGift, onSkateStar, onSkateSpin });
-  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onZoneTap, onPileGift, onSkateStar, onSkateSpin };
+  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onZoneTap, onPileGift, onSkateStar, onSkateSpin });
+  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onZoneTap, onPileGift, onSkateStar, onSkateSpin };
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   // ค่าล่าสุดของข้อมูลห้อง: ฉากสร้างแบบแบ่งช่วง ข้อมูลที่มาระหว่างนั้นจะถูกใส่ให้ครบตอนฉากพร้อม
@@ -506,6 +508,67 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     if (process.env.NODE_ENV !== "production") Object.assign(window as object, { __snow: snowGame, __stepCrowd: (dt: number, t: number) => people.update(dt, t, false) });
     let snowOn = false;
     let greetOn = true;
+    // ---------- โหมดเล็งแบบเกมยิง (pointer lock) ----------
+    // เดิมต้องกดคลิกขวาลากเพื่อหันมอง ซึ่งเล่นยาก รอบนี้บนเครื่องที่มีเมาส์จะ "จับ" เมาส์ไว้
+    // เลื่อนเมาส์เปล่า ๆ = หันมอง · คลิกค้างแล้วปล่อย = ปา · Esc หรือ Alt = คืนเมาส์ให้ผู้ใช้
+    // จอสัมผัสและเบราว์เซอร์ที่ไม่รองรับยังใช้วิธีเดิม (ลากเพื่อหันมอง แตะค้างเพื่อเล็ง)
+    const canLock = typeof renderer.domElement.requestPointerLock === "function" && !matchMedia("(pointer: coarse)").matches;
+    let locked = false;
+    let lockBroken = false; // ขอจับเมาส์ครั้งแรกไม่สำเร็จ: เลิกพยายามแล้วใช้วิธีเดิม
+    let everLocked = false; // เคยจับเมาส์สำเร็จแล้วอย่างน้อยหนึ่งครั้ง
+    let lockExitAt = 0;
+    let lockAiming = false;
+    const sayLock = () => callbacks.current.onSnowLock?.(!snowOn || !canLock || lockBroken ? "off" : locked ? "locked" : "unlocked");
+    const canvasCenter = () => {
+      const r = renderer.domElement.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    };
+    // ขอไม่สำเร็จหลังจากเคยเล่นได้แล้ว แปลว่าเป็นเรื่องชั่วคราว (Chrome ห้ามขอซ้ำราวหนึ่งวินาทีหลังกด Esc)
+    // กรณีนั้นแค่ปล่อยให้ผู้เล่นคลิกใหม่ ไม่ต้องตัดไปใช้วิธีเดิมถาวร
+    const lockFailed = () => {
+      if (everLocked) return;
+      lockBroken = true;
+      sayLock();
+    };
+    const askLock = () => {
+      try {
+        const r = renderer.domElement.requestPointerLock() as unknown as Promise<void> | undefined;
+        if (r && typeof r.catch === "function") r.catch(lockFailed);
+      } catch {
+        lockFailed();
+      }
+    };
+    const dropLock = () => {
+      if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+    };
+    const onLockChange = () => {
+      const now = document.pointerLockElement === renderer.domElement;
+      if (now === locked) return;
+      locked = now;
+      if (locked) everLocked = true;
+      if (!locked) {
+        lockExitAt = performance.now();
+        snowGame.aimCancel();
+        lockAiming = false;
+      }
+      sayLock();
+    };
+    document.addEventListener("pointerlockchange", onLockChange);
+    // เบราว์เซอร์รุ่นเก่าไม่คืน Promise จาก requestPointerLock จึงต้องฟังเหตุการณ์ผิดพลาดด้วย
+    document.addEventListener("pointerlockerror", lockFailed);
+    // Esc ที่ใช้คืนเมาส์ไม่ควรถูกนับเป็น "ออกจากเกม" ด้วย (บางเบราว์เซอร์ส่ง keydown มาด้วย)
+    const onLockKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && performance.now() - lockExitAt < 600) {
+        e.stopPropagation();
+        e.preventDefault();
+        return;
+      }
+      if (locked && (e.key === "Alt" || e.code === "AltLeft" || e.code === "AltRight")) {
+        e.preventDefault();
+        dropLock();
+      }
+    };
+    window.addEventListener("keydown", onLockKey, true);
     // โหมดปาหิมะ: กล้องลงมาระดับสายตา เดินได้ หันมองได้ (ปิดการหมุนรอบต้นไว้ชั่วคราว)
     const walker = createSnowWalker({ camera, target: controls.target, free: (x, z) => people.navFree(x, z), small: isSmall });
     let walking = false; // walker คุมกล้องอยู่ (หลังบินลงมาเสร็จ)
@@ -529,6 +592,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         }, 1120);
       } else {
         walking = false;
+        dropLock();
         snowGame.aimCancel();
         const back = snowSaved;
         snowSaved = null;
@@ -864,6 +928,19 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         return;
       }
       if (!snowOn || !sceneBuilt) return;
+      if (canLock && !lockBroken) {
+        // ยังไม่ได้จับเมาส์: คลิกแรกคือการเข้าเกม (ไม่ใช่การปา) เหมือนเกมยิงทั่วไป
+        if (!locked) {
+          if (e.button === 0) askLock();
+          return;
+        }
+        if (e.button === 0) {
+          const c = canvasCenter();
+          lockAiming = true;
+          snowGame.aimStart(c.x, c.y, false);
+        }
+        return;
+      }
       if (touching.size > 1 || gesture) {
         // นิ้วที่สอง: ยกเลิกการเล็ง ใช้นิ้วแรกหันมองต่อ
         if (gesture?.mode === "aim") {
@@ -917,6 +994,12 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       if (skating) return;
       if (snowOn) {
         down = null;
+        if (locked) {
+          if (e.button === 0 && lockAiming && snowGame.aiming()) snowGame.aimEnd();
+          lockAiming = false;
+          return;
+        }
+        if (canLock && !lockBroken) return;
         if (gesture && gesture.id === e.pointerId) {
           if (gesture.mode === "aim" && snowGame.aiming()) snowGame.aimEnd();
           else if (gesture.mode === "wait") callbacks.current.onSnowTap?.();
@@ -1033,6 +1116,16 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       }
       if (skating) return;
       if (snowOn) {
+        if (locked) {
+          // เมาส์ถูกจับไว้: ค่าที่ได้คือระยะที่ขยับ ไม่ใช่พิกัดบนจอ
+          if (walking) walker.look(e.movementX || 0, e.movementY || 0);
+          if (lockAiming) {
+            const c = canvasCenter();
+            snowGame.aimMove(c.x, c.y);
+          }
+          return;
+        }
+        if (canLock && !lockBroken) return;
         if (!gesture || gesture.id !== e.pointerId) return;
         const dx = e.clientX - gesture.x;
         const dy = e.clientY - gesture.y;
@@ -2494,6 +2587,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         snowOn = wantSnow;
         snowGame.setActive(wantSnow, p.snow || { targets: true, throwBack: true });
         renderer.domElement.style.cursor = wantSnow ? "crosshair" : "";
+        sayLock();
         // แคนวาสต้องเป็น touch-action: none เสมอ ไม่งั้นเบราว์เซอร์มือถือแย่งท่าลากไปเลื่อน/ซูมหน้า จนหมุนกล้องติด ๆ ขัด ๆ
         renderer.domElement.style.touchAction = "none";
       },
@@ -2699,6 +2793,10 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKey);
       window.removeEventListener("blur", onBlur);
+      window.removeEventListener("keydown", onLockKey, true);
+      document.removeEventListener("pointerlockchange", onLockChange);
+      document.removeEventListener("pointerlockerror", lockFailed);
+      dropLock();
       window.clearTimeout(walkTimer);
       endGesture();
       controls.dispose();

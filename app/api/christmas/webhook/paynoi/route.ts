@@ -5,6 +5,8 @@ import { getOrder } from "@/lib/christmas/orders";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// ยืนยันการโอนและบันทึกผลหลายรอบ ค่าเริ่มต้นของ Vercel สั้นเกินไปตอนฐานข้อมูลตอบช้า
+export const maxDuration = 60;
 
 // paynoi แจ้งเมื่อมีการโอนเข้าบัญชี ไม่เชื่อเนื้อความของ webhook ตรง ๆ
 // ถามสถานะรายการนั้นกลับจาก paynoi ด้วย API key ของเราก่อน แล้วยืนยันเฉพาะเมื่อครบทั้งสถานะ รหัสออเดอร์ และยอดสตางค์

@@ -1,5 +1,6 @@
 "use client";
 
+import { readJson } from "@/lib/christmas/apiJson";
 import { rememberPending } from "./pendingOrders";
 import { useEffect, useState, type FormEvent } from "react";
 import type { OrderPreview } from "@/lib/christmas/types";
@@ -102,7 +103,7 @@ export default function SupportModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ room: roomId, kind: "support", amount: chosen, name: name.trim(), message: note.trim(), social: social ?? {} }),
       });
-      const data = (await res.json()) as { order?: OrderPreview; error?: string };
+      const data = await readJson<{ order?: OrderPreview; error?: string }>(res);
       if (!res.ok || !data.order) throw new Error(data.error ?? "สร้างรายการไม่สำเร็จ");
       rememberPending({ id: data.order.id, room: roomId, kind: "support", amount: data.order.payAmount ? Number(data.order.payAmount) : data.order.amount, name: name.trim(), at: Date.now() });
       setOrder(data.order);

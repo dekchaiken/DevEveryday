@@ -5,6 +5,8 @@ import { getOrder } from "@/lib/christmas/orders";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// ยืนยันการชำระและบันทึกผลหลายรอบ ค่าเริ่มต้นของ Vercel สั้นเกินไปตอนฐานข้อมูลตอบช้า
+export const maxDuration = 60;
 
 // รับแจ้งเตือนจาก Omise เมื่อการชำระเงินเสร็จ
 // ไม่เชื่อข้อมูลในเนื้อความ แต่ดึงรายการจาก Omise อีกครั้งเพื่อยืนยันก่อน

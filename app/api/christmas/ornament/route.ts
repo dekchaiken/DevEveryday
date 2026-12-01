@@ -9,6 +9,8 @@ import { ornamentsLeft, releaseOrnamentSlot, reserveOrnamentSlot } from "@/lib/c
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// เขียนฐานข้อมูลหลายรอบต่อการแขวนหนึ่งครั้ง ค่าเริ่มต้นของ Vercel สั้นเกินไปตอนฐานข้อมูลตอบช้า
+export const maxDuration = 60;
 
 // สิทธิ์ที่เหลือของผู้ใช้ในห้องนี้ (หน้าเว็บใช้แสดง "แขวนได้อีก x ลูก")
 export async function GET(req: Request) {

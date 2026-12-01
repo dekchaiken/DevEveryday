@@ -66,6 +66,7 @@ export function SnowballHud({
   streak,
   throws,
   coarse,
+  fps = false,
   onHelp,
   onExit,
 }: {
@@ -74,6 +75,7 @@ export function SnowballHud({
   streak: number;
   throws: number;
   coarse: boolean;
+  fps?: boolean; // เล่นแบบจับเมาส์ (เลื่อนเมาส์หันมอง) อยู่หรือไม่
   onHelp: () => void;
   onExit: () => void;
 }) {
@@ -106,7 +108,51 @@ export function SnowballHud({
       {throws === 0 && (
         <p className="xsb-coach" aria-live="polite">
           <i aria-hidden />
-          {coarse ? "แตะค้างที่เป้าแล้วปล่อยตอนวงเป็นสีทอง · ลากนิ้วเพื่อหันมอง" : "คลิกค้างที่เป้าแล้วปล่อยตอนวงเป็นสีทอง · ลากเพื่อหันมอง · WASD เดิน"}
+          {coarse
+            ? "แตะค้างที่เป้าแล้วปล่อยตอนวงเป็นสีทอง · ลากนิ้วเพื่อหันมอง"
+            : fps
+              ? "เลื่อนเมาส์เพื่อหันมอง · คลิกค้างแล้วปล่อยตอนวงเป็นสีทอง · WASD เดิน"
+              : "คลิกค้างที่เป้าแล้วปล่อยตอนวงเป็นสีทอง · ลากเพื่อหันมอง · WASD เดิน"}
+        </p>
+      )}
+    </>
+  );
+}
+
+// เป้าเล็งกลางจอและคำแนะนำสำหรับโหมดจับเมาส์แบบเกมยิง
+//
+// state: "off" = เครื่องนี้ใช้ไม่ได้ (จอสัมผัส/เบราว์เซอร์ไม่รองรับ) · "unlocked" = ยังไม่ได้เข้าเกม · "locked" = กำลังเล่น
+// ทั้งชั้นนี้ pointer-events: none คลิกทุกครั้งจึงยังทะลุไปถึงฉากสามมิติ
+export function SnowAim({ state }: { state: "off" | "locked" | "unlocked" }) {
+  const [hint, setHint] = useState(true);
+  useEffect(() => {
+    if (state !== "locked") return;
+    setHint(true);
+    const t = window.setTimeout(() => setHint(false), 6500);
+    return () => window.clearTimeout(t);
+  }, [state]);
+  if (state === "off") return null;
+  if (state === "unlocked")
+    return (
+      <div className="xsb-lock" aria-live="polite">
+        <span className="xsb-lock-card">
+          <b>คลิกที่จอเพื่อเริ่มเล็ง</b>
+          <i>เลื่อนเมาส์เพื่อหันมองเหมือนเกมยิง · กด Esc หรือ Alt เพื่อเอาเมาส์คืน</i>
+        </span>
+      </div>
+    );
+  return (
+    <>
+      <span className="xsb-cross" aria-hidden>
+        <i />
+        <i />
+        <i />
+        <i />
+        <em />
+      </span>
+      {hint && (
+        <p className="xsb-lock-tip" aria-live="polite">
+          เลื่อนเมาส์ = หันมอง · คลิกค้างแล้วปล่อย = ปา · <kbd>Esc</kbd> หรือ <kbd>Alt</kbd> = เอาเมาส์คืน
         </p>
       )}
     </>
@@ -203,13 +249,15 @@ export function SnowSplat({ n }: { n: number }) {
   );
 }
 
-const STEPS = (coarse: boolean) => [
+const STEPS = (coarse: boolean, fps: boolean) => [
   {
     kicker: "ขั้นที่ 1",
-    title: coarse ? "แตะค้างที่เป้าหมาย" : "คลิกค้างที่เป้าหมาย",
+    title: coarse ? "แตะค้างที่เป้าหมาย" : fps ? "เลื่อนเมาส์เล็ง แล้วคลิกค้าง" : "คลิกค้างที่เป้าหมาย",
     text: coarse
       ? "วางนิ้วค้างไว้นิ่ง ๆ ตรงเป้ากวางหรือคนในลาน แล้วค่อยขยับเพื่อปรับทิศ จะมีเส้นจุด ๆ บอกทางที่ก้อนหิมะจะลอยไป (ถ้าลากนิ้วทันทีจะเป็นการหันมองรอบตัว)"
-      : "กดเมาส์ค้างไว้นิ่ง ๆ ตรงเป้ากวางหรือคนในลาน แล้วค่อยขยับเพื่อปรับทิศ จะมีเส้นจุด ๆ บอกทางที่ก้อนหิมะจะลอยไป (ถ้าลากทันทีจะเป็นการหันมองรอบตัว)",
+      : fps
+        ? "คลิกที่จอหนึ่งครั้งเพื่อเข้าเกม จากนั้นเลื่อนเมาส์เปล่า ๆ เพื่อหันมองเหมือนเกมยิง ไม่ต้องกดปุ่มใด ๆ เล็งให้กากบาทกลางจอทับเป้ากวางหรือคนในลาน แล้วกดเมาส์ค้างไว้ จะมีเส้นจุด ๆ บอกทางที่ก้อนหิมะจะลอยไป · กด Esc หรือ Alt เมื่ออยากได้ลูกศรเมาส์คืน"
+        : "กดเมาส์ค้างไว้นิ่ง ๆ ตรงเป้ากวางหรือคนในลาน แล้วค่อยขยับเพื่อปรับทิศ จะมีเส้นจุด ๆ บอกทางที่ก้อนหิมะจะลอยไป (ถ้าลากทันทีจะเป็นการหันมองรอบตัว)",
     art: "aim",
   },
   {
@@ -223,7 +271,9 @@ const STEPS = (coarse: boolean) => [
     title: "เก็บคะแนนให้ได้มากที่สุด",
     text: coarse
       ? "เป้ากวาง +3 · คนในลาน +1 · ปล่อยในช่องทอง +1 · ติดกัน 3 ครั้ง +2 ใช้จอยซ้ายล่างเดินไปใกล้เป้า ลากนิ้วบนจอเพื่อหันมอง ระวัง! บางคนจะปาคืน"
-      : "เป้ากวาง +3 · คนในลาน +1 · ปล่อยในช่องทอง +1 · ติดกัน 3 ครั้ง +2 เดินด้วย WASD หรือลูกศร ลากเมาส์เพื่อหันมอง ระวัง! บางคนจะปาคืน",
+      : fps
+        ? "เป้ากวาง +3 · คนในลาน +1 · ปล่อยในช่องทอง +1 · ติดกัน 3 ครั้ง +2 เดินด้วย WASD หรือลูกศร เลื่อนเมาส์เพื่อหันมอง ระวัง! บางคนจะปาคืน"
+        : "เป้ากวาง +3 · คนในลาน +1 · ปล่อยในช่องทอง +1 · ติดกัน 3 ครั้ง +2 เดินด้วย WASD หรือลูกศร ลากเมาส์เพื่อหันมอง ระวัง! บางคนจะปาคืน",
     art: "score",
   },
 ];
@@ -265,9 +315,9 @@ function TutArt({ kind, coarse }: { kind: string; coarse: boolean }) {
   );
 }
 
-export function SnowballTutorial({ coarse, onClose }: { coarse: boolean; onClose: () => void }) {
+export function SnowballTutorial({ coarse, fps = false, onClose }: { coarse: boolean; fps?: boolean; onClose: () => void }) {
   const [i, setI] = useState(0);
-  const steps = STEPS(coarse);
+  const steps = STEPS(coarse, fps);
   const s = steps[i];
   const last = i === steps.length - 1;
   const done = () => {
