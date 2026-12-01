@@ -1,5 +1,5 @@
 import { parseSkyStyle } from "@/lib/christmas/skyStyle";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { clientIp } from "@/lib/clientIp";
 import { getConfig } from "@/lib/christmas/config";
 import { getRoom } from "@/lib/christmas/rooms";
@@ -19,6 +19,9 @@ import { createPaynoiTransaction, paynoiConfigured } from "@/lib/christmas/payno
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// เส้นทางนี้ต้องคุยกับฐานข้อมูลหลายรอบและกับผู้ให้บริการรับเงินอีกหนึ่งรอบ
+// ค่าเริ่มต้นของ Vercel คือ 10 วินาที ซึ่งไม่พอตอนฐานข้อมูลหรือ paynoi ตอบช้า แล้วผู้ใช้จะเห็นแค่ว่า timeout
+export const maxDuration = 60;
 
 // สร้างคำสั่งซื้อ: giant (ป้าย Exclusive) · support (สนับสนุนทีม) · decor (ตุ๊กตา Exclusive จ่ายต่อตัว)
 export async function POST(req: Request) {
@@ -28,14 +31,15 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
   }
-  const config = await getConfig();
+  // อ่านการตั้งค่าและนับอัตราการใช้งานพร้อมกัน (สองคำสั่งนี้ไม่ขึ้นแก่กัน ไม่ต้องรอต่อคิว)
+  const ip = clientIp(req);
+  const [config, underRate] = await Promise.all([getConfig(), rateOk(ip, "donate", 10, Date.now())]);
   if (!config.enabled) return NextResponse.json({ error: "ปิดรับการสนับสนุนชั่วคราว" }, { status: 503 });
 
   const room = getRoom(typeof body.room === "string" ? body.room : null);
   if (!room) return NextResponse.json({ error: "ไม่พบห้องนี้" }, { status: 400 });
 
-  const ip = clientIp(req);
-  if (!(await rateOk(ip, "donate", 10, Date.now()))) {
+  if (!underRate) {
     return NextResponse.json({ error: "ทำรายการบ่อยเกินไป ลองใหม่ภายหลัง" }, { status: 429 });
   }
 
@@ -154,9 +158,11 @@ export async function POST(req: Request) {
 
   await saveOrder(base);
   const label = kind === "giant" ? "Exclusive" : kind === "decor" ? `ตุ๊กตา Exclusive ช่อง ${decor!.slot + 1}` : "สนับสนุนทีม";
-  await writeLog({ type: "order", room: room.id, actor: maskIp(ip), text: `${label} ฿${amount} · ${name} · ${config.payMode} · รอชำระ` });
-  // แจ้งแอดมินทันทีที่มีคนสั่ง (โหมด manual ต้องไปตรวจสลิปเอง)
+  // บันทึกและแจ้งแอดมินทำต่อหลังตอบลูกค้าไปแล้ว ผู้ซื้อจึงได้ QR เร็วขึ้นและไม่เสี่ยงหมดเวลาเพราะรอเว็บฮุก
   const how = config.payMode === "manual" ? "รอโอนและยืนยัน" : config.payMode === "paynoi" ? "รอโอนผ่าน paynoi (ยืนยันอัตโนมัติ)" : "รอชำระผ่าน Omise";
-  await notifyAdmin(`🛒 มีคำสั่งใหม่ ${label} ฿${amount} · ${name} · ห้อง ${room.name} · ${how}`);
+  after(async () => {
+    await writeLog({ type: "order", room: room.id, actor: maskIp(ip), text: `${label} ฿${amount} · ${name} · ${config.payMode} · รอชำระ` });
+    await notifyAdmin(`🛒 มีคำสั่งใหม่ ${label} ฿${amount} · ${name} · ห้อง ${room.name} · ${how}`);
+  });
   return NextResponse.json({ order: toPreview(base) });
 }

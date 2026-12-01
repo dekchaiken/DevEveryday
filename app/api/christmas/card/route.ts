@@ -12,6 +12,8 @@ import { sanitizeSocial } from "@/lib/christmas/social";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// เขียนฐานข้อมูลหลายรอบต่อการ์ดหนึ่งใบ ค่าเริ่มต้นของ Vercel สั้นเกินไปตอนฐานข้อมูลตอบช้า
+export const maxDuration = 60;
 
 // โซนคำอวยพร: รายการการ์ดทั้งหมดของห้อง พร้อมจำนวนถูกใจ และโควตาที่เหลือของผู้เรียก
 export async function GET(req: Request) {

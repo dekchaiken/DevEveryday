@@ -1,5 +1,6 @@
 "use client";
 
+import { readJson } from "@/lib/christmas/apiJson";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { OrderPreview } from "@/lib/christmas/types";
 import type { Social } from "@/lib/christmas/social";
@@ -131,7 +132,7 @@ export default function ExclusiveModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ room: roomId, kind, social: social ?? {}, ...body }),
       });
-      const data = (await res.json()) as { order?: OrderPreview; error?: string; code?: string };
+      const data = await readJson<{ order?: OrderPreview; error?: string; code?: string }>(res);
       // จุดที่เลือกถูกคนอื่นไปก่อน: เด้งให้เลือกใหม่ (ยังไม่ได้ตัดเงิน)
       if (res.status === 409 && data.code === "spot_taken") {
         setSpotPopup(true);

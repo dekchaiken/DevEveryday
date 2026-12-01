@@ -1,6 +1,6 @@
 // บันทึกกิจกรรมของระบบคริสต์มาส (แอดมินดูและล้างได้จากหน้า admin)
 // เก็บล่าสุดไม่เกิน 2,000 รายการ ที่อยู่ IP ถูกตัดให้เหลือเฉพาะส่วนต้นเพื่อความเป็นส่วนตัว
-import { cmd, storeConfigured } from "@/lib/redis";
+import { cmd, storeConfigured, txn } from "@/lib/redis";
 
 export type LogType = "ornament" | "decor" | "like" | "order" | "paid" | "event" | "config" | "moderation" | "blocked";
 export type LogEntry = { id: string; at: number; type: LogType; room: string; actor: string; text: string };
@@ -24,8 +24,10 @@ export async function writeLog(e: Omit<LogEntry, "id" | "at">) {
       if (mem.length > LIMIT) mem.length = LIMIT;
       return;
     }
-    await cmd("LPUSH", KEY, JSON.stringify(entry));
-    await cmd("LTRIM", KEY, 0, LIMIT - 1);
+    await txn([
+      ["LPUSH", KEY, JSON.stringify(entry)],
+      ["LTRIM", KEY, 0, LIMIT - 1],
+    ]);
   } catch {
     /* ปล่อยผ่าน */
   }

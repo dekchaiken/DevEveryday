@@ -872,3 +872,121 @@
   pointer-events: none;
   transition: opacity 0.25s ease;
 }
+
+/* ---------- โหมดเล็งแบบเกมยิง: กากบาทกลางจอ · การ์ดเชิญคลิก · คำแนะนำปุ่ม ---------- */
+/* ทุกชิ้นในกลุ่มนี้ไม่รับคลิก เพราะคลิกต้องทะลุไปถึงฉากสามมิติเสมอ */
+.xsb-cross {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 7;
+  width: 34px;
+  height: 34px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: xsb-cross-in 0.22s ease-out;
+}
+.xsb-cross i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 11px;
+  margin: -0.5px 0 0 -1px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.55);
+  transform-origin: 50% 50%;
+}
+.xsb-cross i:nth-child(1) { transform: translateY(-17px); }
+.xsb-cross i:nth-child(2) { transform: translateY(6px); }
+.xsb-cross i:nth-child(3) { transform: rotate(90deg) translateY(-17px); }
+.xsb-cross i:nth-child(4) { transform: rotate(90deg) translateY(6px); }
+.xsb-cross em {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3.5px;
+  height: 3.5px;
+  margin: -1.75px 0 0 -1.75px;
+  border-radius: 50%;
+  background: #ffd977;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.6);
+}
+@keyframes xsb-cross-in {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(1.5); }
+}
+
+/* ยังไม่ได้คลิกเข้าเกม: การ์ดกลางจอชวนคลิก */
+.xsb-lock {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.xsb-lock-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: min(92vw, 420px);
+  padding: 18px 24px;
+  border-radius: 18px;
+  border: 1px solid rgba(214, 232, 255, 0.5);
+  background: rgba(11, 22, 36, 0.78);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #f1f7ff;
+  text-align: center;
+  box-shadow: 0 22px 50px -24px rgba(0, 0, 0, 0.85);
+  animation: xsb-lock-in 0.3s ease-out;
+}
+.xsb-lock-card b {
+  font-size: 17px;
+  font-weight: 700;
+}
+.xsb-lock-card i {
+  font-style: normal;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: rgba(226, 238, 255, 0.78);
+}
+@keyframes xsb-lock-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+/* กำลังเล่น: แถบบอกปุ่ม ขึ้นสั้น ๆ แล้วหายไป */
+.xsb-lock-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  z-index: 7;
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 232, 255, 0.34);
+  background: rgba(11, 22, 36, 0.66);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: rgba(238, 246, 255, 0.92);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: xsb-lock-in 0.3s ease-out;
+}
+.xsb-lock-tip kbd {
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(214, 232, 255, 0.4);
+  background: rgba(255, 255, 255, 0.12);
+  font: inherit;
+  font-size: 11.5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .xsb-cross,
+  .xsb-lock-card,
+  .xsb-lock-tip { animation: none; }
+}
