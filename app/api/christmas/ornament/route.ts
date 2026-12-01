@@ -6,7 +6,7 @@ import { parseOrnament } from "@/lib/christmas/validate";
 import { getConfig } from "@/lib/christmas/config";
 import { maskIp, writeLog } from "@/lib/christmas/log";
 import { ornamentsLeft, releaseOrnamentSlot, reserveOrnamentSlot } from "@/lib/christmas/ornamentQuota";
-import { boughtSlots } from "@/lib/christmas/shop";
+import { boughtSlots, ownsShape } from "@/lib/christmas/shop";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,6 +51,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
 
+  // รูปทรงพิเศษต้องแลกจากตลาดก่อนถึงใช้ได้ (ห้ามเชื่อฝั่งหน้าเว็บ)
+  if (!(await ownsShape(clientId, parsed.value.shape))) {
+    return NextResponse.json({ error: "รูปทรงนี้ต้องแลกที่ตลาดคริสต์มาสก่อนถึงใช้ได้" }, { status: 403 });
+  }
   const ornament = { ...parsed.value, id: crypto.randomUUID(), createdAt: Date.now() };
   // จองสิทธิ์ก่อนบันทึก ถ้าบันทึกไม่สำเร็จ (ต้นเต็ม) จะคืนสิทธิ์ให้
   const limit = cfg.activities.ornamentQuota + (await boughtSlots(room.id, clientId));

@@ -6,12 +6,16 @@
 // เพดานวันละ 5 สิทธิ์ต่อห้องเป็นตัวกันต้นเฟ้อ จึงต้องบอกผู้เล่นให้ชัดว่าเหลืออีกเท่าไร
 import { useCallback, useEffect, useState } from "react";
 import { Icon } from "./Icon";
+import { OrnamentPreview } from "./OrnamentPreview";
+import { SHAPE_LABEL } from "@/lib/christmas/ornamentStyle";
+import type { OrnamentShape } from "@/lib/christmas/types";
 import { getClientId } from "./clientId";
 import { onCoins, refreshCoins } from "./coins";
 import "./market.css";
 
-export type ShopState = { coins: number; bought: number; todayLeft: number; left: number; limit: number };
+export type ShopState = { coins: number; bought: number; todayLeft: number; left: number; limit: number; owned?: string[] };
 type Pack = { slots: number; price: number; off: number };
+type ShapeItem = { id: OrnamentShape; price: number };
 
 export function CoinChip({ coins, onOpen }: { coins: number; onOpen: () => void }) {
   return (
@@ -26,15 +30,17 @@ export function CoinChip({ coins, onOpen }: { coins: number; onOpen: () => void 
 export function MarketShop({ roomId, onClose, onBought }: { roomId: string; onClose: () => void; onBought: () => void }) {
   const [s, setS] = useState<ShopState | null>(null);
   const [packs, setPacks] = useState<Pack[]>([]);
+  const [shapes, setShapes] = useState<ShapeItem[]>([]);
   const [busy, setBusy] = useState(0);
   const [note, setNote] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/christmas/shop?room=${roomId}&clientId=${encodeURIComponent(getClientId())}`, { cache: "no-store" });
-      const d = (await res.json()) as ShopState & { packs?: Pack[] };
+      const d = (await res.json()) as ShopState & { packs?: Pack[]; shapes?: ShapeItem[] };
       setS(d);
       if (d.packs) setPacks(d.packs);
+      if (d.shapes) setShapes(d.shapes);
     } catch {
       setNote({ kind: "err", text: "โหลดข้อมูลร้านไม่ได้ ลองใหม่อีกครั้ง" });
     }
@@ -80,7 +86,33 @@ export function MarketShop({ roomId, onClose, onBought }: { roomId: string; onCl
     }
   }
 
+  async function buyShape(id: OrnamentShape, price: number) {
+    setBusy(-1);
+    setNote(null);
+    try {
+      const res = await fetch("/api/christmas/shop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ room: roomId, clientId: getClientId(), shape: id }),
+      });
+      const d = (await res.json()) as ShopState & { ok?: boolean; error?: string };
+      if (d.coins !== undefined) setS({ coins: d.coins, bought: d.bought, todayLeft: d.todayLeft, left: d.left, limit: d.limit, owned: d.owned });
+      if (!res.ok || !d.ok) {
+        setNote({ kind: "err", text: d.error ?? "แลกไม่สำเร็จ" });
+        return;
+      }
+      setNote({ kind: "ok", text: `ปลดล็อก${SHAPE_LABEL[id]}แล้ว เลือกใช้ได้ทุกห้องเลย` });
+      void refreshCoins();
+      onBought();
+    } catch {
+      setNote({ kind: "err", text: "เครือข่ายมีปัญหา ลองใหม่อีกครั้ง" });
+    } finally {
+      setBusy(0);
+    }
+  }
+
   const coins = s?.coins ?? 0;
+  const owned = s?.owned ?? [];
   const capped = (s?.todayLeft ?? 0) <= 0;
   return (
     <div className="xmas-modal-back" role="presentation" onClick={onClose}>
@@ -125,6 +157,38 @@ export function MarketShop({ roomId, onClose, onBought }: { roomId: string; onCl
 
         {note && <p className={`xmas-msg ${note.kind}`}>{note.text}</p>}
         <p className="xmk-cap">{capped ? "วันนี้แลกครบ 5 สิทธิ์แล้ว พรุ่งนี้มาใหม่ได้" : `วันนี้แลกได้อีก ${s?.todayLeft ?? 0} สิทธิ์ (จำกัดวันละ 5 เพื่อให้ต้นเป็นของทุกคน)`}</p>
+
+        {shapes.length > 0 && (
+          <div className="xmk-shapes">
+            <span className="xmas-mission-kicker">ลูกบอลพิเศษ · แลกที่นี่เท่านั้น</span>
+            <p>ปลดล็อกครั้งเดียวใช้ได้ทุกห้องตลอดงาน และทุกคนที่มาดูต้นจะเห็นรูปทรงนี้ด้วย</p>
+            <div className="xmk-shape-row">
+              {shapes.map((sh) => {
+                const has = owned.includes(sh.id);
+                return (
+                  <button
+                    key={sh.id}
+                    type="button"
+                    className={`xmk-shape ${has ? "is-own" : ""}`}
+                    disabled={has || coins < sh.price || busy !== 0}
+                    onClick={() => buyShape(sh.id, sh.price)}
+                  >
+                    <OrnamentPreview color="gold" shape={sh.id} finish="gloss" mini />
+                    <b>{SHAPE_LABEL[sh.id]}</b>
+                    {has ? (
+                      <small className="is-own">ปลดล็อกแล้ว</small>
+                    ) : (
+                      <span className="xmk-price is-sm">
+                        <i className="xmk-coin" aria-hidden />
+                        {sh.price}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="xmk-earn">
           <span className="xmas-mission-kicker">หาเหรียญได้จาก</span>

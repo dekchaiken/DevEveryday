@@ -31,6 +31,9 @@ export const SHAPE_LABEL: Record<OrnamentShape, string> = {
   drop: "หยดน้ำ",
   tree: "ต้นสน",
   crystal: "คริสตัล",
+  lantern: "โคมไทย",
+  comet: "ดาวหาง",
+  wreath: "พวงมาลัย",
 };
 
 export const FINISH_LABEL: Record<OrnamentFinish, string> = { gloss: "เงา", matte: "ด้าน", glitter: "กากเพชร" };

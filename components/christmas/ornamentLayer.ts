@@ -10,7 +10,21 @@ import { ornamentPosition } from "./geometry";
 const SHAPES: readonly OrnamentShape[] = ORNAMENT_SHAPES;
 const NF = ORNAMENT_FINISHES.length;
 // ระยะจากจุดกึ่งกลางชิ้นงานถึงขอบบน (ตำแหน่งฝา)
-const TOP: Record<OrnamentShape, number> = { ball: 0.085, star: 0.1, bell: 0.075, gift: 0.07, heart: 0.08, snowflake: 0.1, cane: 0.1, drop: 0.075, tree: 0.105, crystal: 0.1 };
+const TOP: Record<OrnamentShape, number> = {
+  ball: 0.085,
+  star: 0.1,
+  bell: 0.075,
+  gift: 0.07,
+  heart: 0.08,
+  snowflake: 0.1,
+  cane: 0.1,
+  drop: 0.075,
+  tree: 0.105,
+  crystal: 0.1,
+  lantern: 0.095,
+  comet: 0.09,
+  wreath: 0.1,
+};
 // ย่อทุกชิ้นลงจากขนาดโมเดล ให้สมส่วนกับกิ่งสนจริงและแขวนได้แน่นถึง 999 ลูก
 const SIZE = 1.0;
 
@@ -68,6 +82,43 @@ function bellGeometry() {
     new THREE.Vector2(0.0, -0.065),
   ];
   return new THREE.LatheGeometry(pts, 14);
+}
+
+// ---------- รูปทรงพิเศษ (แลกจากตลาดเท่านั้น) ----------
+// โคมไทย: ทรงกระบอกคอดหัวท้ายแบบโคมกระดาษ
+function lanternGeometry() {
+  const pts = [
+    new THREE.Vector2(0.0, 0.095),
+    new THREE.Vector2(0.026, 0.088),
+    new THREE.Vector2(0.03, 0.072),
+    new THREE.Vector2(0.062, 0.05),
+    new THREE.Vector2(0.072, 0.0),
+    new THREE.Vector2(0.062, -0.05),
+    new THREE.Vector2(0.03, -0.072),
+    new THREE.Vector2(0.026, -0.09),
+    new THREE.Vector2(0.0, -0.095),
+  ];
+  return new THREE.LatheGeometry(pts, 16);
+}
+
+// ดาวหาง: หัวกลมสว่างกับหางกรวยลู่ไปข้างหลัง
+function cometGeometry() {
+  const head = new THREE.SphereGeometry(0.052, 12, 9).translate(0, 0.038, 0);
+  const tail = new THREE.ConeGeometry(0.046, 0.14, 12).rotateX(Math.PI).translate(0, -0.052, 0);
+  const g = mergeGeometries([head.toNonIndexed(), tail.toNonIndexed()], false);
+  head.dispose();
+  tail.dispose();
+  return g ?? new THREE.SphereGeometry(0.06, 10, 8);
+}
+
+// พวงมาลัย: วงกลมหนา ๆ กับโบว์เล็กด้านล่าง
+function wreathGeometry() {
+  const ring = new THREE.TorusGeometry(0.072, 0.026, 8, 20);
+  const bow = new THREE.BoxGeometry(0.05, 0.028, 0.028).translate(0, -0.082, 0);
+  const g = mergeGeometries([ring.toNonIndexed(), bow.toNonIndexed()], false);
+  ring.dispose();
+  bow.dispose();
+  return g ?? new THREE.TorusGeometry(0.072, 0.026, 8, 20);
 }
 
 function heartGeometry() {
@@ -196,6 +247,9 @@ export function createOrnamentLayer(opts: { capacity: number; onLanded?: (pos: T
     drop: dropGeometry,
     tree: miniTreeGeometry,
     crystal: crystalGeometry,
+    lantern: lanternGeometry,
+    comet: cometGeometry,
+    wreath: wreathGeometry,
   };
   const geos: THREE.BufferGeometry[] = SHAPES.map((sh) => GEO[sh]());
   // ชุดรูปทรงแบบหยาบ ใช้ตอนกล้องอยู่ไกลหรือลูกบอลเยอะ

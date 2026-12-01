@@ -222,3 +222,82 @@
 .xq-swap:active {
   transform: scale(0.99);
 }
+
+/* ลูกบอลพิเศษในร้าน */
+.xmk-shapes {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(42, 29, 16, 0.06);
+}
+.xmk-shapes p {
+  margin: 0;
+  color: rgba(58, 42, 18, 0.7);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.xmk-shape-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 9px;
+}
+.xmk-shape {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 11px 6px 9px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(184, 144, 74, 0.38);
+  background: #fffdf7;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.15s ease;
+}
+.xmk-shape:hover:not(:disabled) {
+  border-color: #c9962f;
+  transform: translateY(-2px);
+}
+.xmk-shape:disabled {
+  cursor: default;
+}
+.xmk-shape:disabled:not(.is-own) {
+  opacity: 0.48;
+}
+.xmk-shape.is-own {
+  border-color: rgba(31, 107, 66, 0.6);
+  background: linear-gradient(180deg, #f6fbf4, #e9f4e6);
+}
+.xmk-shape b {
+  font-size: 13px;
+}
+.xmk-shape .xmas-orn-mini {
+  width: 44px;
+  height: 44px;
+}
+.xmk-price.is-sm {
+  font-size: 14px;
+}
+.xmk-shape small.is-own {
+  color: #1f6b42;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+/* ปุ่มรูปทรงที่ยังล็อกอยู่ในหน้าต่างแขวน */
+.xow-shape.is-locked {
+  opacity: 0.6;
+}
+.xow-shape .xow-lock {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: rgba(42, 29, 16, 0.8);
+  color: #ffe6ad;
+  font-size: 10px;
+}
