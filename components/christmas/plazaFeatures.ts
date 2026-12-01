@@ -8,6 +8,7 @@ import { AVENUE_ANGLES, AVENUE_FROM, AVENUE_TO, PLAZA_FEATURES, type PlazaFeatur
 import { buildReindeer, makeMats } from "./sleighModel";
 import { buildSantaHouse } from "./santaHouse";
 import { buildSkaterModel } from "./skateRink";
+import { ICE_R, RINK_R, iceY } from "./rinkShape";
 import { buildHouse } from "./exclusiveHouse";
 import { buildItemModel } from "./decorItems";
 
@@ -285,21 +286,89 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
         });
       });
     } else if (f.kind === "rink") {
-      // ลานสเก็ตน้ำแข็ง: ขอบขาวแดง ไฟประดับรอบลาน คนเล่นสเก็ตวนรอบ
+      // ลานสเก็ตน้ำแข็ง: ใหญ่ขึ้นเกือบสองเท่า ผิวน้ำแข็งไม่เรียบ (ขอบยกเป็นชาม เนินเตี้ยกลางลาน)
+      // ความสูงมาจาก iceY ตัวเดียวกับที่นักสเก็ตใช้ ภาพกับการไถลจึงตรงกัน
       const b = new Bake();
-      b.add(new THREE.CircleGeometry(5, 48), M.ice, [0, 0.08, 0], [-Math.PI / 2, 0, 0]);
-      b.add(new THREE.CylinderGeometry(5.1, 5.1, 0.45, 48, 1, true), M.white, [0, 0.25, 0]);
-      b.add(new THREE.TorusGeometry(5.1, 0.07, 6, 64), M.red, [0, 0.48, 0], [Math.PI / 2, 0, 0]);
-      const posts: THREE.Vector3[] = [];
-      for (let k = 0; k < 12; k++) {
-        const th = (k / 12) * Math.PI * 2;
-        const p = V(Math.cos(th) * 5.25, 0, Math.sin(th) * 5.25);
-        posts.push(p.clone().setY(2.2));
-        b.add(new THREE.CylinderGeometry(0.05, 0.07, 2.2, 6), M.black, [p.x, 1.1, p.z]);
+      {
+        // ผิวน้ำแข็งเงามาก แสงจึงแทบไม่บอกว่าตรงไหนสูงต่ำ วาดภาพแสงเงาของพื้นผิวลงเป็นลายแทน
+        // (คิดจาก iceY ตัวเดียวกับรูปทรงจริง) จะได้เห็นเนินกับขอบชามชัดตั้งแต่มองจากไกล
+        const relief = (() => {
+          const S = 768;
+          const c = document.createElement("canvas");
+          c.width = c.height = S;
+          const g = c.getContext("2d")!;
+          const img = g.createImageData(S, S);
+          const d = img.data;
+          const span = ICE_R * 2; // RingGeometry กาง uv ตามกรอบสี่เหลี่ยมของรัศมีนอก ลายจึงต้องกว้างเท่ากัน
+          for (let py = 0; py < S; py++) {
+            for (let px = 0; px < S; px++) {
+              const x = (px / S - 0.5) * span;
+              const z = (py / S - 0.5) * span;
+              const i = (py * S + px) * 4;
+              const r = Math.hypot(x, z);
+              if (r > ICE_R) {
+                d[i] = 240;
+                d[i + 1] = 245;
+                d[i + 2] = 250;
+                d[i + 3] = 255;
+                continue;
+              }
+              const e = span / S;
+              const gx = (iceY(x + e, z) - iceY(x - e, z)) / (2 * e);
+              const gz = (iceY(x, z + e) - iceY(x, z - e)) / (2 * e);
+              // แสงเฉียงมาจากมุมหนึ่ง ด้านรับแสงสว่าง ด้านหลังเนินมืดลง
+              const lit = Math.max(0, Math.min(1, 0.5 - gx * 1.45 - gz * 1.15));
+              const h = iceY(x, z);
+              // แถบระดับกว้าง ๆ สลับเข้มอ่อน (เส้นบางเกินไปจะหายตอนมองไกลเพราะ mipmap)
+              const band = Math.abs(((h * 2.1) % 1) - 0.5) > 0.3 ? 1 : 0;
+              // ไล่จากฟ้าเข้มในหลุมไปขาวบนสันเนิน
+              const k = Math.max(0, Math.min(1, lit * 0.78 + Math.min(1, h / 1.3) * 0.22));
+              const r0 = 104 + k * 142 - band * 30;
+              const g0 = 158 + k * 92 - band * 24;
+              const b0 = 200 + k * 54 - band * 8;
+              d[i] = Math.max(0, Math.min(255, r0));
+              d[i + 1] = Math.max(0, Math.min(255, g0));
+              d[i + 2] = Math.max(0, Math.min(255, b0));
+              d[i + 3] = 255;
+            }
+          }
+          g.putImageData(img, 0, 0);
+          const tex = new THREE.CanvasTexture(c);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = 8;
+          return tex;
+        })();
+        const iceMat = new THREE.MeshPhysicalMaterial({ map: relief, roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.14, metalness: 0 });
+        // แผ่นน้ำแข็งเป็นวงแหวนซ้อนหลายชั้น จะได้มีจุดพอให้ดันขึ้นลงตามความสูงจริง
+        const ice = new THREE.RingGeometry(0, ICE_R, 96, 26).rotateX(-Math.PI / 2);
+        const pos = ice.getAttribute("position") as THREE.BufferAttribute;
+        for (let i = 0; i < pos.count; i++) pos.setY(i, 0.08 + iceY(pos.getX(i), pos.getZ(i)));
+        ice.computeVertexNormals();
+        b.add(ice, iceMat);
+        // ขอบลาดจากริมน้ำแข็งไปถึงรั้ว กันเห็นขอบลอย
+        const lip = new THREE.RingGeometry(ICE_R, RINK_R, 72, 1).rotateX(-Math.PI / 2);
+        const lp = lip.getAttribute("position") as THREE.BufferAttribute;
+        for (let i = 0; i < lp.count; i++) {
+          const r = Math.hypot(lp.getX(i), lp.getZ(i));
+          lp.setY(i, 0.08 + iceY(lp.getX(i), lp.getZ(i)) + (r > ICE_R + 0.01 ? 0.06 : 0));
+        }
+        lip.computeVertexNormals();
+        b.add(lip, M.white);
       }
-      for (let k = 0; k < 12; k++) {
+      const rimY = 0.08 + iceY(RINK_R, 0); // ความสูงขอบชามที่ริม ใช้วางรั้วให้พอดี
+      b.add(new THREE.CylinderGeometry(RINK_R, RINK_R, 0.5, 64, 1, true), M.white, [0, rimY + 0.25, 0]);
+      b.add(new THREE.TorusGeometry(RINK_R, 0.08, 6, 80), M.red, [0, rimY + 0.5, 0], [Math.PI / 2, 0, 0]);
+      const POSTS = 18;
+      const posts: THREE.Vector3[] = [];
+      for (let k = 0; k < POSTS; k++) {
+        const th = (k / POSTS) * Math.PI * 2;
+        const p = V(Math.cos(th) * (RINK_R + 0.2), 0, Math.sin(th) * (RINK_R + 0.2));
+        posts.push(p.clone().setY(rimY + 2.3));
+        b.add(new THREE.CylinderGeometry(0.05, 0.07, rimY + 2.3, 6), M.black, [p.x, (rimY + 2.3) / 2, p.z]);
+      }
+      for (let k = 0; k < POSTS; k++) {
         const a0 = posts[k];
-        const a1 = posts[(k + 1) % 12];
+        const a1 = posts[(k + 1) % POSTS];
         for (let j = 0; j < 6; j++) {
           const u = j / 6;
           const p = a0.clone().lerp(a1, u);
@@ -315,9 +384,11 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
         { coat: 0x2f3e57, scarf: 0xe0b04f, hat: 0xe0b04f, hair: 0x1b1b1f },
         { coat: 0x9b2244, scarf: 0xf6f1e6, hat: 0xf6f1e6, hair: 0x5a3c26 },
         { coat: 0xd9a93a, scarf: 0x2f8a5a, hat: 0x2f8a5a, hair: 0x3a2a20 },
+        { coat: 0x4a3b8c, scarf: 0xffd36a, hat: 0xffd36a, hair: 0x2a1f18 },
+        { coat: 0xe5ecf5, scarf: 0xb3162f, hat: 0xb3162f, hair: 0x4b3521 },
       ];
       const skaters = looks.map((lk, k) => {
-        const m = buildSkaterModel({ ...lk, skin: [0xf0c9a8, 0xc99a78, 0xe0b796, 0xa87656, 0xf0c9a8][k] });
+        const m = buildSkaterModel({ ...lk, skin: [0xf0c9a8, 0xc99a78, 0xe0b796, 0xa87656, 0xf0c9a8, 0xd9a882, 0xc08a62][k] });
         m.root.scale.setScalar(k === 4 ? 0.78 : 0.95);
         root.add(m.root);
         rinkNpc.push(m.root);
@@ -325,11 +396,13 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
       });
       updates.push((t, r) => {
         skaters.forEach((s, k) => {
-          const rad = 1.6 + (k % 3) * 1.1;
+          const rad = 2.4 + (k % 4) * 1.7;
           const dir = k % 2 ? -1 : 1;
-          const w = (0.32 + k * 0.05) * dir;
+          const w = (0.3 + k * 0.035) * dir;
           const th = (r ? 0 : t * w) + k * 1.3;
-          s.root.position.set(Math.cos(th) * rad, 0.08, Math.sin(th) * rad);
+          const x = Math.cos(th) * rad;
+          const z = Math.sin(th) * rad;
+          s.root.position.set(x, 0.08 + iceY(x, z), z);
           // หันไปทางที่ไถล (สัมผัสวงกลม) เอียงเข้าหาจุดกลาง
           s.root.rotation.set(0, -th + (dir > 0 ? 0 : Math.PI), 0);
           s.pose(r ? 0 : t * 4 + k, r ? 0 : 0.6 + 0.4 * Math.sin(t * 0.7 + k), -0.25 * dir, Math.abs(w) * rad);

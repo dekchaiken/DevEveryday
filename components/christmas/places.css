@@ -1126,11 +1126,68 @@
   left: 50%;
   bottom: calc(26px + env(safe-area-inset-bottom, 0px));
   z-index: 9;
-  width: min(320px, calc(100vw - 32px));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: min(420px, calc(100vw - 32px));
   transform: translateX(-50%);
 }
 .xpl-scope-bar .xpl-cta {
-  width: 100%;
+  flex: 1 1 150px;
+}
+/* ปุ่มล็อกเป้าตอนเปิดอยู่: ขอบทองเต็มและตัวหนังสือสว่างขึ้น */
+.xpl-scope-bar .xpl-cta.is-on {
+  background: linear-gradient(180deg, #6a4f14, #412f0b);
+  box-shadow: 0 10px 20px -12px rgba(70, 50, 10, 0.9), inset 0 0 0 1.5px rgba(255, 214, 122, 0.9), inset 0 2px 0 rgba(255, 255, 255, 0.14);
+  color: #ffeec0;
+}
+/* คำแนะนำวิธีส่ายกล้อง อยู่ใต้แถบสถานะด้านบน */
+.xpl-scope-tip {
+  position: fixed;
+  left: 50%;
+  top: calc(136px + env(safe-area-inset-top, 0px));
+  z-index: 9;
+  max-width: calc(100vw - 40px);
+  margin: 0;
+  color: rgba(226, 232, 248, 0.72);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+/* ตัวนับดาวตกในรอบนี้ */
+.xpl-scope-wish {
+  position: fixed;
+  left: 50%;
+  bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  z-index: 9;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 18px;
+  border-radius: 14px;
+  background: rgba(10, 16, 32, 0.72);
+  border: 1px solid rgba(242, 210, 122, 0.32);
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: xpl-wish 0.5s ease-out;
+}
+.xpl-scope-wish b {
+  color: #ffe6ad;
+  font-size: 13.5px;
+}
+.xpl-scope-wish span {
+  color: rgba(226, 232, 248, 0.66);
+  font-size: 11.5px;
+}
+@keyframes xpl-wish {
+  from { opacity: 0; transform: translateX(-50%) translateY(8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xpl-scope-wish { animation: none; }
 }
 
 /* กำลังโหลดฉาก */
@@ -1205,4 +1262,13 @@
   to {
     opacity: 0;
   }
+}
+
+/* คำอธิบายสั้น ๆ ใต้ปุ่มในแผงสถานที่ */
+.xpl-hint {
+  margin: 8px 0 0;
+  color: rgba(90, 69, 32, 0.78);
+  font-size: 12px;
+  line-height: 1.55;
+  text-align: center;
 }

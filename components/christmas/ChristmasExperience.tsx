@@ -348,6 +348,8 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const [snowTut, setSnowTut] = useState(false);
   // โหมดเล็งแบบเกมยิง: off = เครื่องนี้ใช้ไม่ได้ · unlocked = ยังไม่ได้คลิกเข้าเกม · locked = เมาส์ถูกจับไว้แล้ว
   const [snowLock, setSnowLock] = useState<"off" | "locked" | "unlocked">("off");
+  const [scopeLocked, setScopeLocked] = useState(false); // กล้องโทรทรรศน์ล็อกตามเป้าอยู่หรือไม่
+  const [meteorSeen, setMeteorSeen] = useState(0); // ดาวตกที่เห็นในรอบส่องกล้องนี้
   const [splatN, setSplatN] = useState(0);
   const coarse = useCoarsePointer();
   const snowScore = useSnowScore();
@@ -1410,6 +1412,8 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           onSnowSplat={() => setSplatN((n) => n + 1)}
           onSnowTap={() => notify("ok", coarse ? "แตะค้างไว้นิ่ง ๆ สักครู่เพื่อเล็ง แล้วปล่อยเพื่อปา" : "กดเมาส์ค้างไว้นิ่ง ๆ สักครู่เพื่อเล็ง แล้วปล่อยเพื่อปา")}
           onSnowLock={setSnowLock}
+          onMeteor={() => setMeteorSeen((n) => n + 1)}
+          onScopeLock={setScopeLocked}
           key={room.id}
         />
       ) : (
@@ -1719,9 +1723,18 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           minutes={acts.fireworksMinutes}
           now={serverNow}
           scoping={scoping}
+          locked={scopeLocked}
+          meteors={meteorSeen}
+          coarse={coarse}
           onScope={() => {
             treeRef.current?.scope(!scoping);
             setScoping(!scoping);
+            if (scoping) setScopeLocked(false);
+            else setMeteorSeen(0);
+          }}
+          onLock={() => {
+            treeRef.current?.scopeLock(!scopeLocked);
+            setScopeLocked(!scopeLocked);
           }}
           onBack={leavePlace}
         />

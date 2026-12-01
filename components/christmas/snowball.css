@@ -880,41 +880,50 @@
   left: 50%;
   top: 50%;
   z-index: 7;
-  width: 34px;
-  height: 34px;
-  transform: translate(-50%, -50%);
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px; /* กึ่งกลางพอดีโดยไม่ใช้ transform เพราะกล่องนี้มี animation ซ้อนอยู่ */
   pointer-events: none;
   animation: xsb-cross-in 0.22s ease-out;
 }
+/* ขีดสี่ด้าน: วางชิดขอบกล่องแล้วจัดกึ่งกลางในอีกแกนหนึ่ง จึงสมมาตรทุกด้านเสมอ */
 .xsb-cross i {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 2px;
-  height: 11px;
-  margin: -0.5px 0 0 -1px;
   border-radius: 1px;
   background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 0 4px rgba(0, 0, 0, 0.55);
-  transform-origin: 50% 50%;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.6);
 }
-.xsb-cross i:nth-child(1) { transform: translateY(-17px); }
-.xsb-cross i:nth-child(2) { transform: translateY(6px); }
-.xsb-cross i:nth-child(3) { transform: rotate(90deg) translateY(-17px); }
-.xsb-cross i:nth-child(4) { transform: rotate(90deg) translateY(6px); }
+.xsb-cross i:nth-child(1),
+.xsb-cross i:nth-child(2) {
+  left: 50%;
+  width: 2px;
+  height: 11px;
+  margin-left: -1px;
+}
+.xsb-cross i:nth-child(1) { top: 0; }
+.xsb-cross i:nth-child(2) { bottom: 0; }
+.xsb-cross i:nth-child(3),
+.xsb-cross i:nth-child(4) {
+  top: 50%;
+  width: 11px;
+  height: 2px;
+  margin-top: -1px;
+}
+.xsb-cross i:nth-child(3) { left: 0; }
+.xsb-cross i:nth-child(4) { right: 0; }
 .xsb-cross em {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 3.5px;
-  height: 3.5px;
-  margin: -1.75px 0 0 -1.75px;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
   border-radius: 50%;
   background: #ffd977;
-  box-shadow: 0 0 6px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.65);
 }
 @keyframes xsb-cross-in {
-  from { opacity: 0; transform: translate(-50%, -50%) scale(1.5); }
+  from { opacity: 0; }
 }
 
 /* ยังไม่ได้คลิกเข้าเกม: การ์ดกลางจอชวนคลิก */

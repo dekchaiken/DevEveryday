@@ -2,6 +2,7 @@
 // น้ำแข็งลื่น ค่อย ๆ เร่ง ไถลต่อเมื่อปล่อย ชนขอบลานแล้วเด้งกลับ มีรอยใบมีดบนน้ำแข็ง
 // เก็บดาวทองที่ลอยอยู่บนลาน และหมุนตัวโชว์ได้ (Space หรือปุ่มหมุนตัว)
 import * as THREE from "three";
+import { ICE_R, iceSlope, iceY } from "./rinkShape";
 
 export type Skater = {
   group: THREE.Group;
@@ -15,8 +16,9 @@ export type Skater = {
   dispose: () => void;
 };
 
-const ICE_R = 4.55; // รัศมีที่ไถลได้ (ขอบลาน 5.1 ลบตัวคน)
-const MAX_SPEED = 6.2;
+const MAX_SPEED = 7.6; // ลานใหญ่ขึ้นแล้ว เร่งได้เร็วขึ้นตาม
+const PUSH = 8.6; // แรงเร่งจากการถีบ
+const GRAV = 8.5; // แรงที่ดึงลงตามความชันของน้ำแข็ง
 
 // ชุดสีนักสเก็ต: โค้ท ผ้าพันคอ/ถุงมือ หมวก ผม
 export type SkaterLook = { coat: number; scarf: number; hat: number; hair: number; skin?: number };
@@ -124,7 +126,7 @@ export function createSkater(opts: { center: THREE.Vector3; glowTex: THREE.Textu
   group.visible = false;
   const model = buildSkaterModel();
   group.add(model.root);
-  const p = new THREE.Vector2(0, 2.6); // ตำแหน่งในลาน (เทียบกลางลาน)
+  const p = new THREE.Vector2(0, 5.2); // ตำแหน่งในลาน (เทียบกลางลาน)
   const v = new THREE.Vector2();
   let heading = Math.PI;
   let phase = 0;
@@ -149,7 +151,7 @@ export function createSkater(opts: { center: THREE.Vector3; glowTex: THREE.Textu
   const glowMat = new THREE.SpriteMaterial({ map: opts.glowTex, color: 0xffd98a, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending });
   type Star = { mesh: THREE.Mesh; glow: THREE.Sprite; x: number; z: number; state: number; t: number };
   const stars: Star[] = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 9; i++) {
     const mesh = new THREE.Mesh(starGeo, starMat);
     const glow = new THREE.Sprite(glowMat.clone());
     glow.scale.setScalar(0.9);
@@ -159,11 +161,11 @@ export function createSkater(opts: { center: THREE.Vector3; glowTex: THREE.Textu
   function placeStar(s: Star) {
     for (let k = 0; k < 20; k++) {
       const a = Math.random() * Math.PI * 2;
-      const r = 0.8 + Math.sqrt(Math.random()) * 3.3;
+      const r = 1.2 + Math.sqrt(Math.random()) * (ICE_R - 1.6);
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
-      if (Math.hypot(x - p.x, z - p.y) < 1.6) continue;
-      if (stars.some((o) => o !== s && o.state === 0 && Math.hypot(o.x - x, o.z - z) < 1.2)) continue;
+      if (Math.hypot(x - p.x, z - p.y) < 2.2) continue;
+      if (stars.some((o) => o !== s && o.state === 0 && Math.hypot(o.x - x, o.z - z) < 2.4)) continue;
       s.x = x;
       s.z = z;
       break;
@@ -218,13 +220,14 @@ export function createSkater(opts: { center: THREE.Vector3; glowTex: THREE.Textu
   const camPos = new THREE.Vector3();
   const camTgt = new THREE.Vector3();
   const tmp = new THREE.Vector3();
+  const slope = new THREE.Vector2();
 
   return {
     group,
     start: () => {
       active = true;
       group.visible = true;
-      p.set(0, 2.6);
+      p.set(0, 5.2);
       v.set(0, 0);
       heading = Math.atan2(-p.x, -p.y);
       starsGot = 0;
@@ -232,8 +235,8 @@ export function createSkater(opts: { center: THREE.Vector3; glowTex: THREE.Textu
       // มุมกล้องเริ่ม: หลังนักสเก็ต มองเข้ากลางลาน
       const dir = new THREE.Vector2(p.x, p.y).normalize();
       camYaw.v = Math.atan2(-dir.x, -dir.y);
-      camPos.set(C.x + p.x + dir.x * 4.4, 2.7, C.z + p.y + dir.y * 4.4);
-      camTgt.set(C.x + p.x, 0.9, C.z + p.y);
+      camPos.set(C.x + p.x + dir.x * 8.4, 4.1 + iceY(p.x + dir.x * 8.4, p.y + dir.y * 8.4), C.z + p.y + dir.y * 8.4);
+      camTgt.set(C.x + p.x, 1.1 + iceY(p.x, p.y), C.z + p.y);
       return { pos: camPos.clone(), tgt: camTgt.clone() };
     },
     stop: () => {
@@ -249,7 +252,7 @@ export function createSkater(opts: { center: THREE.Vector3; glowTex: THREE.Textu
         s.t += dt;
         if (s.state === 0) {
           s.mesh.visible = s.glow.visible = active;
-          s.mesh.position.set(C.x + s.x, 0.85 + Math.sin(t * 2.4 + i) * 0.1, C.z + s.z);
+          s.mesh.position.set(C.x + s.x, 0.85 + iceY(s.x, s.z) + Math.sin(t * 2.4 + i) * 0.1, C.z + s.z);
           s.mesh.rotation.y = t * 2 + i;
           s.mesh.scale.setScalar(Math.min(1, s.t * 3));
           s.glow.position.copy(s.mesh.position);
@@ -259,7 +262,7 @@ export function createSkater(opts: { center: THREE.Vector3; glowTex: THREE.Textu
             s.t = 0;
             starsGot++;
             opts.onStar(starsGot);
-            burst(C.x + s.x, 0.9, C.z + s.z, 10, 0xffd76a);
+            burst(C.x + s.x, 0.9 + iceY(s.x, s.z), C.z + s.z, 10, 0xffd76a);
           }
         } else {
           const k = s.t / 0.5;
@@ -305,10 +308,14 @@ export function createSkater(opts: { center: THREE.Vector3; glowTex: THREE.Textu
       // แปลงทิศจากจอเป็นทิศในลาน ตามมุมกล้องตอนนี้
       const cf = new THREE.Vector2(Math.sin(camYaw.v), Math.cos(camYaw.v));
       const cr = new THREE.Vector2(-cf.y, cf.x);
-      const ax = (cf.x * iy + cr.x * ix) * 7.5;
-      const az = (cf.y * iy + cr.y * ix) * 7.5;
+      const ax = (cf.x * iy + cr.x * ix) * PUSH;
+      const az = (cf.y * iy + cr.y * ix) * PUSH;
       v.x += ax * dt;
       v.y += az * dt;
+      // ความชันของน้ำแข็ง: ขึ้นเนินช้าลง ลงเนินเร่งเอง ขึ้นขอบชามแล้วไหลกลับลงมา
+      iceSlope(p.x, p.y, slope);
+      v.x -= slope.x * GRAV * dt;
+      v.y -= slope.y * GRAV * dt;
       const drag = il > 0.05 ? 0.25 : 0.42; // ปล่อยแล้วไถลต่อ ค่อย ๆ ช้าลง
       v.multiplyScalar(Math.max(0, 1 - drag * dt));
       const sp = v.length();
@@ -326,7 +333,7 @@ export function createSkater(opts: { center: THREE.Vector3; glowTex: THREE.Textu
           v.x -= 1.6 * vn * nx;
           v.y -= 1.6 * vn * nz;
           if (vn > 1.2) {
-            burst(C.x + p.x + nx * 0.3, 0.3, C.z + p.y + nz * 0.3, Math.min(14, Math.round(vn * 3)));
+            burst(C.x + p.x + nx * 0.3, 0.3 + iceY(p.x, p.y), C.z + p.y + nz * 0.3, Math.min(14, Math.round(vn * 3)));
             opts.onBump();
           }
         }
@@ -344,7 +351,7 @@ export function createSkater(opts: { center: THREE.Vector3; glowTex: THREE.Textu
         spinT += dt;
         const k = Math.min(1, spinT / 0.9);
         spinA = (1 - Math.pow(1 - k, 3)) * Math.PI * 4;
-        if (Math.floor(spinT * 20) % 2 === 0) burst(C.x + p.x, 0.15, C.z + p.y, 1, 0xffffff);
+        if (Math.floor(spinT * 20) % 2 === 0) burst(C.x + p.x, 0.15 + iceY(p.x, p.y), C.z + p.y, 1, 0xffffff);
         if (k >= 1) spinT = -1;
       }
       const pushing = il > 0.05 && sp < MAX_SPEED * 0.95;
@@ -358,7 +365,8 @@ export function createSkater(opts: { center: THREE.Vector3; glowTex: THREE.Textu
       model.arms[0].rotation.set(Math.sin(phase) * (pushing ? 0.5 : 0.1), 0, -0.9 - Math.min(0.4, sp * 0.06));
       model.arms[1].rotation.set(-Math.sin(phase) * (pushing ? 0.5 : 0.1), 0, 0.9 + Math.min(0.4, sp * 0.06));
       model.tail.rotation.x = -0.3 - Math.min(0.9, sp * 0.15) + Math.sin(t * 9) * 0.05;
-      model.root.position.set(C.x + p.x, 0.12, C.z + p.y);
+      const groundY = iceY(p.x, p.y);
+      model.root.position.set(C.x + p.x, 0.12 + groundY, C.z + p.y);
       model.root.rotation.set(0, heading + spinA, lean * 0.35);
       // รอยใบมีด
       sinceMark += sp * dt;
@@ -369,7 +377,7 @@ export function createSkater(opts: { center: THREE.Vector3; glowTex: THREE.Textu
         m.t = 0;
         m.mesh.visible = true;
         const side = markNext % 2 ? 0.08 : -0.08;
-        m.mesh.position.set(C.x + p.x + Math.cos(heading) * side, 0.095, C.z + p.y - Math.sin(heading) * side);
+        m.mesh.position.set(C.x + p.x + Math.cos(heading) * side, 0.1 + groundY, C.z + p.y - Math.sin(heading) * side);
         m.mesh.rotation.set(0, heading, 0);
       }
       // ---------- กล้องตามหลัง: หมุนตามทิศไถลช้า ๆ ไม่เวียนหัว ----------
@@ -378,20 +386,21 @@ export function createSkater(opts: { center: THREE.Vector3; glowTex: THREE.Textu
           const want = Math.atan2(v.x, v.y);
           camYaw.v += Math.atan2(Math.sin(want - camYaw.v), Math.cos(want - camYaw.v)) * Math.min(1, dt * 1.2);
         }
-        const back = 4.6 + Math.min(1.2, sp * 0.15);
+        const back = 8.4 + Math.min(2.4, sp * 0.3);
         let cx = p.x - Math.sin(camYaw.v) * back;
         let cz = p.y - Math.cos(camYaw.v) * back;
         // กล้องไม่ออกนอกขอบลานมากนัก (ไม่ให้ราวกั้นมาบังจอ) ยิ่งใกล้ขอบยิ่งยกกล้องสูงมองข้ามราว
         const cr = Math.hypot(cx, cz);
-        const lim = 5.6;
+        const lim = ICE_R + 2.4; // ออกนอกรั้วได้นิดหน่อย กล้องสูงพอมองข้ามรั้วอยู่แล้ว
         if (cr > lim) {
           cx *= lim / cr;
           cz *= lim / cr;
         }
-        const lift = Math.max(0, Math.min(1, (cr - 4) / 3));
-        tmp.set(C.x + cx, 2.7 + lift * 1.3, C.z + cz);
+        const lift = Math.max(0, Math.min(1, (cr - ICE_R * 0.6) / 3));
+        // กล้องลอยเหนือผิวน้ำแข็งตรงจุดที่มันอยู่ ไม่จมเนินและไม่ลอยสูงตอนลงเนิน
+        tmp.set(C.x + cx, 4.1 + iceY(cx, cz) + lift * 1.4, C.z + cz);
         camPos.lerp(tmp, Math.min(1, dt * 4));
-        camTgt.lerp(tmp.set(C.x + p.x + Math.sin(camYaw.v) * 1.2, 0.9, C.z + p.y + Math.cos(camYaw.v) * 1.2), Math.min(1, dt * 6));
+        camTgt.lerp(tmp.set(C.x + p.x + Math.sin(camYaw.v) * 2.4, 1.1 + groundY, C.z + p.y + Math.cos(camYaw.v) * 2.4), Math.min(1, dt * 6));
         camera.position.copy(camPos);
         target.copy(camTgt);
         camera.lookAt(camTgt);
