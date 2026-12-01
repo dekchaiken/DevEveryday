@@ -1272,3 +1272,97 @@
   line-height: 1.55;
   text-align: center;
 }
+
+/* ---------- ชิงช้าสวรรค์ ---------- */
+/* มาตรวัดความสูงข้างจอตอนนั่งอยู่ในกระเช้า */
+.xfr-gauge {
+  position: fixed;
+  right: calc(18px + env(safe-area-inset-right, 0px));
+  top: 50%;
+  z-index: 9;
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 1px;
+  width: 58px;
+  height: min(44vh, 300px);
+  padding-bottom: 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(242, 210, 122, 0.4);
+  background: rgba(10, 16, 32, 0.6);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+  transform: translateY(-50%);
+  pointer-events: none;
+  transition: border-color 0.3s ease;
+}
+.xfr-gauge-fill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  background: linear-gradient(180deg, rgba(255, 214, 122, 0.5), rgba(201, 150, 47, 0.22));
+  transition: height 0.25s linear;
+}
+.xfr-gauge b {
+  position: relative;
+  color: #ffeec0;
+  font-size: 19px;
+  line-height: 1;
+}
+.xfr-gauge small {
+  position: relative;
+  color: rgba(226, 232, 248, 0.7);
+  font-size: 11px;
+}
+.xfr-gauge.is-top {
+  border-color: rgba(255, 214, 122, 0.95);
+  box-shadow: 0 0 22px -4px rgba(255, 200, 100, 0.65);
+}
+/* แถบบอกสถานะระหว่างนั่ง */
+.xfr-chip {
+  position: fixed;
+  left: 50%;
+  top: calc(138px + env(safe-area-inset-top, 0px)); /* ต่ำกว่าแถบข่าววิ่งด้านบน */
+  z-index: 9;
+  max-width: calc(100vw - 32px);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(10, 16, 32, 0.74);
+  border: 1px solid rgba(242, 210, 122, 0.38);
+  color: #fbe7b0;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+/* โปสการ์ดที่ถ่ายได้ */
+.xfr-photo {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: min(92vw, 420px);
+  max-height: 92vh;
+  padding: 18px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #14281f, #0b1a13);
+  border: 1px solid rgba(242, 210, 122, 0.35);
+  box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.9);
+  overflow: auto;
+}
+.xfr-photo img {
+  width: 100%;
+  border-radius: 12px;
+  box-shadow: 0 12px 28px -16px rgba(0, 0, 0, 0.9);
+}
+.xfr-photo-act {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+.xfr-photo-act .xpl-cta {
+  flex: 1;
+}

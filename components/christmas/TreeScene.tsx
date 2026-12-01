@@ -66,6 +66,8 @@ export type TreeSceneHandle = {
   skateSpin: () => void;
   scope: (on: boolean) => void; // มุมกล้องโทรทรรศน์บนหอดูดาว
   scopeLock: (on: boolean) => void; // ล็อกกล้องโทรทรรศน์ตามซานต้า/ดวงจันทร์ หรือปล่อยให้ส่ายเอง
+  ride: (on: boolean) => void; // ขึ้น/ลงกระเช้าชิงช้าสวรรค์
+  snapshot: () => string; // ภาพหน้าจอฉากสามมิติตอนนี้ (PNG data URL)
   dropGift: (g: GiftRecord) => void; // ของขวัญใหม่ตกลงใต้ต้น พร้อมกล้องหันไปดู
   highlightDecor: (slot: number) => void;
   focusOrnament: (id: string | null) => void;
@@ -123,6 +125,7 @@ type Props = {
   onSnowLock?: (state: "off" | "locked" | "unlocked") => void;
   onMeteor?: () => void; // ดาวตกวิ่งผ่านกล้องโทรทรรศน์
   onScopeLock?: (locked: boolean) => void; // กล้องโทรทรรศน์ล็อกเป้าอยู่หรือไม่ (ลากจอเองแล้วจะปลดล็อก)
+  onRide?: (s: { riding: boolean; height: number; atTop: boolean; turns: number }) => void;
   gifts?: GiftRecord[]; // ของขวัญที่ผู้เล่นห่อแล้ววางใต้ต้น
   onZoneTap?: (kind: ZoneKind) => void;
   onPileGift?: (g: GiftRecord) => void;
@@ -138,7 +141,7 @@ export type ScenePlay = {
   snow: false | { targets: boolean; throwBack: boolean }; // เปิดโหมดปาหิมะอยู่หรือไม่
   zones?: Record<ZoneKind, boolean>; // สถานที่ที่เปิดให้เข้า
 };
-const DEFAULT_PLAY: ScenePlay = { crowdMax: 40, greet: true, huntCount: 5, snow: false, zones: { santa: true, rink: true, observatory: true } };
+const DEFAULT_PLAY: ScenePlay = { crowdMax: 40, greet: true, huntCount: 5, snow: false, zones: { santa: true, rink: true, observatory: true, ferris: true } };
 
 // รวมเมชที่ไม่เคลื่อนไหวภายในกลุ่มเป็นไม่กี่ชิ้นต่อวัสดุ
 // ทุกเมชเป็นคำสั่งวาดแยกกันบน GPU ของที่นิ่งหลายร้อยชิ้นจึงกินเฟรมไปมาก การรวมแล้วจำนวนคำสั่งวาดลดลงมาก
@@ -210,7 +213,7 @@ function mergeStaticMeshes(root: THREE.Group, keep: Set<THREE.Object3D>) {
 const TREE_VARIANT: TreeVariant = "classic";
 
 // ฉากต้นคริสต์มาสด้วย Three.js: ใบไม้แบบจุดระยิบ ไฟประดับ ลูกบอลโลหะ หิมะ และพลุ
-export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
+export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
   const snowingRef = useRef(snowing);
   snowingRef.current = snowing;
   const mountRef = useRef<HTMLDivElement>(null);
@@ -234,8 +237,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     setMarker: (slot: number | null) => void;
     setPickMode: (mode: false | "doll" | "giant", taken: number[], giant?: { taken: number[]; held: number[]; spot: number | null } | null) => void;
   } | null>(null);
-  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onZoneTap, onPileGift, onSkateStar, onSkateSpin });
-  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onZoneTap, onPileGift, onSkateStar, onSkateSpin };
+  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onZoneTap, onPileGift, onSkateStar, onSkateSpin });
+  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onZoneTap, onPileGift, onSkateStar, onSkateSpin };
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   // ค่าล่าสุดของข้อมูลห้อง: ฉากสร้างแบบแบ่งช่วง ข้อมูลที่มาระหว่างนั้นจะถูกใส่ให้ครบตอนฉากพร้อม
@@ -571,13 +574,13 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         dropLock();
       }
       // ส่องกล้องโทรทรรศน์: ลูกศรส่ายกล้อง · + / - ซูมเข้าออก (ใช้ได้ทั้งเมาส์และคีย์บอร์ด)
-      if (!scoping) return;
+      if (!scoping && !riding) return;
       const step = (camera.fov / 14) * 0.075;
       let used = true;
-      if (e.code === "ArrowLeft") scopeYaw += step;
-      else if (e.code === "ArrowRight") scopeYaw -= step;
-      else if (e.code === "ArrowUp") scopePitch = Math.min(1.45, scopePitch + step);
-      else if (e.code === "ArrowDown") scopePitch = Math.max(-0.1, scopePitch - step);
+      if (e.code === "ArrowLeft") aimYaw += step;
+      else if (e.code === "ArrowRight") aimYaw -= step;
+      else if (e.code === "ArrowUp") aimPitch = Math.min(1.45, aimPitch + step);
+      else if (e.code === "ArrowDown") aimPitch = Math.max(-0.1, aimPitch - step);
       else if (e.code === "Equal" || e.code === "NumpadAdd") camera.fov = Math.max(SCOPE_FOV_MIN, camera.fov * 0.88);
       else if (e.code === "Minus" || e.code === "NumpadSubtract") camera.fov = Math.min(SCOPE_FOV_MAX, camera.fov * 1.14);
       else used = false;
@@ -717,9 +720,18 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     let shake = 0;
     let atZone: ZoneKind | null = null;
     let scoping = false;
-    // กล้องโทรทรรศน์: ผู้เล่นส่ายกล้องเองได้ (ลากบนจอ) หรือกดล็อกให้ตามเป้า
-    let scopeYaw = 0;
-    let scopePitch = 0.5;
+    // กล้องโทรทรรศน์และชิงช้าสวรรค์ใช้มุมเล็งชุดเดียวกัน (ไม่มีทางเปิดพร้อมกัน)
+    let aimYaw = 0;
+    let aimPitch = 0.5;
+    // นั่งชิงช้าสวรรค์: กล้องเกาะไปกับกระเช้า หันมองเองได้ระหว่างทาง
+    let riding = false;
+    let rideCabin: THREE.Object3D | null = null;
+    let rideTimer = 0;
+    let rideTurns = 0;
+    let rideWasUp = false;
+    const rideSeat = new THREE.Vector3();
+    const rideOut = new THREE.Vector3();
+    const rideQ = new THREE.Quaternion();
     let scopeLockOn = false;
     const SCOPE_FOV_MIN = 7;
     const SCOPE_FOV_MAX = 32;
@@ -953,7 +965,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const onDown = (e: PointerEvent) => {
       down = { x: e.clientX, y: e.clientY };
       touching.add(e.pointerId);
-      if (scoping) {
+      if (scoping || riding) {
         scopeDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
         try {
           renderer.domElement.setPointerCapture(e.pointerId);
@@ -1170,8 +1182,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         // ยิ่งซูมแคบยิ่งขยับละเอียด (เหมือนกล้องจริง) และลากเองถือว่าเลิกล็อกเป้า
         const s = (camera.fov / 14) * 0.0022;
         // ทิศทางเดียวกับการลากในโหมดปาหิมะ: ลากลง = ก้มลง ลากขวา = หันขวา
-        scopeYaw -= (e.clientX - scopeDrag.x) * s;
-        scopePitch = Math.max(-0.1, Math.min(1.45, scopePitch - (e.clientY - scopeDrag.y) * s));
+        aimYaw -= (e.clientX - scopeDrag.x) * s;
+        aimPitch = Math.max(-0.1, Math.min(1.45, aimPitch - (e.clientY - scopeDrag.y) * s));
         scopeDrag.x = e.clientX;
         scopeDrag.y = e.clientY;
         if (scopeLockOn) setScopeLock(false);
@@ -1235,7 +1247,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     };
     // ล้อเมาส์ตอนส่องกล้อง = ซูมเข้าออก (OrbitControls ปิดอยู่ช่วงนี้ จึงไม่ชนกัน)
     const onWheel = (e: WheelEvent) => {
-      if (!scoping) return;
+      if (!scoping) return; // ซูมเฉพาะกล้องโทรทรรศน์ ตอนนั่งชิงช้าใช้มุมมองปกติ
       e.preventDefault();
       camera.fov = Math.max(SCOPE_FOV_MIN, Math.min(SCOPE_FOV_MAX, camera.fov * (e.deltaY > 0 ? 1.12 : 0.89)));
       camera.updateProjectionMatrix();
@@ -1374,6 +1386,31 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       if (walking) {
         // โหมดปาหิมะ: กล้องระดับสายตาเดินตามจอย/ปุ่ม
         walker.update(stepDt, t);
+      } else if (riding && rideCabin) {
+        // กล้องนั่งอยู่ในกระเช้า (ซ่อนตัวกระเช้าไว้ไม่ให้บังจอ) หันมองไปตามมุมที่ผู้เล่นเล็งไว้
+        rideCabin.updateWorldMatrix(true, false);
+        rideCabin.getWorldPosition(rideSeat);
+        // เยื้องออกนอกระนาบวงล้อเล็กน้อย ไม่งั้นขอบล้อกับซี่ล้อที่อยู่ห่างไม่ถึงครึ่งเมตรจะบังจอครึ่งหนึ่ง
+        rideCabin.getWorldQuaternion(rideQ);
+        rideOut.set(0, 0, 1).applyQuaternion(rideQ);
+        rideSeat.addScaledVector(rideOut, 1.25);
+        rideSeat.y -= 0.3;
+        camera.position.copy(rideSeat);
+        const rp = Math.cos(aimPitch);
+        scopeAim.set(rideSeat.x + Math.sin(aimYaw) * rp * 20, rideSeat.y + Math.sin(aimPitch) * 20, rideSeat.z + Math.cos(aimYaw) * rp * 20);
+        controls.target.copy(scopeAim);
+        camera.lookAt(scopeAim);
+        // ผ่านจุดสูงสุดเมื่อไรให้หน้าเว็บรู้ จะได้ขึ้นการ์ดชวนถ่ายรูป
+        const fr = festival.ferris();
+        const top = fr ? fr.hub.y + fr.radius - 0.2 : 99;
+        const up = rideSeat.y + 0.45 >= top;
+        if (up && !rideWasUp) rideTurns += 1;
+        rideWasUp = up;
+        rideTimer += stepDt;
+        if (rideTimer > 0.25) {
+          rideTimer = 0;
+          callbacks.current.onRide?.({ riding: true, height: Math.max(0, rideSeat.y), atTop: up, turns: rideTurns });
+        }
       } else if (scoping) {
         // ล็อกเป้า: ค่อย ๆ หมุนกล้องไปหาซานต้าหรือดวงจันทร์ · ไม่ล็อก: ค้างมุมที่ผู้เล่นส่ายไว้
         if (scopeLockOn) {
@@ -1381,14 +1418,14 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
           const wantYaw = Math.atan2(tmpScope.x, tmpScope.z);
           const wantPitch = Math.asin(Math.max(-1, Math.min(1, tmpScope.y / Math.max(0.001, tmpScope.length()))));
           const k = Math.min(1, stepDt * 2.6);
-          scopeYaw += Math.atan2(Math.sin(wantYaw - scopeYaw), Math.cos(wantYaw - scopeYaw)) * k;
-          scopePitch += (wantPitch - scopePitch) * k;
+          aimYaw += Math.atan2(Math.sin(wantYaw - aimYaw), Math.cos(wantYaw - aimYaw)) * k;
+          aimPitch += (wantPitch - aimPitch) * k;
         }
-        const cp = Math.cos(scopePitch);
+        const cp = Math.cos(aimPitch);
         scopeAim.set(
-          observatory.scopePos.x + Math.sin(scopeYaw) * cp * 60,
-          observatory.scopePos.y + Math.sin(scopePitch) * 60,
-          observatory.scopePos.z + Math.cos(scopeYaw) * cp * 60,
+          observatory.scopePos.x + Math.sin(aimYaw) * cp * 60,
+          observatory.scopePos.y + Math.sin(aimPitch) * 60,
+          observatory.scopePos.z + Math.cos(aimYaw) * cp * 60,
         );
         controls.target.copy(scopeAim);
         camera.position.copy(observatory.scopePos);
@@ -1954,6 +1991,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       // จอแนวตั้ง: ถอยกล้องไกลขึ้นและมองต่ำลง ให้สถานที่อยู่ครึ่งบนของจอเหนือแผงด้านล่าง
       const tall = camera.aspect < 0.8;
       if (kind === "santa") return { pos: c.clone().addScaledVector(d, tall ? 12.5 : 8.6).addScaledVector(side, tall ? 1.4 : 2.2).setY(tall ? 3.6 : 2.5), tgt: c.clone().addScaledVector(d, tall ? -0.6 : 0.2).setY(tall ? 0.2 : 1.55) };
+      // ชิงช้าสูงสิบหน่วย ต้องถอยไกลและเงยขึ้นจึงเห็นทั้งวง
+      if (kind === "ferris") return { pos: c.clone().addScaledVector(d, tall ? 20 : 16).setY(tall ? 9 : 7.2), tgt: c.clone().setY(5.4) };
       // ลานสเก็ตกว้างกว่าสถานที่อื่น ต้องถอยกล้องออกให้เห็นทั้งลาน
       const far = kind === "rink" ? 1.65 : 1;
       return { pos: c.clone().addScaledVector(d, (tall ? 12 : 9.5) * far).setY((tall ? 6.2 : 4.6) * (kind === "rink" ? 1.5 : 1)), tgt: c.clone().addScaledVector(d, tall ? -1.5 : 0).setY(tall ? -0.8 : 0.4) };
@@ -1965,6 +2004,14 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         scoping = false;
         observatory.sky.visible = false;
         controls.enabled = true;
+      }
+      if (riding) {
+        // ออกจากโซนระหว่างนั่งอยู่: ลงจากกระเช้าให้เรียบร้อยก่อน
+        window.clearTimeout(rideTimerId);
+        riding = false;
+        rideCabin = null;
+        controls.enabled = true;
+        callbacks.current.onRide?.({ riding: false, height: 0, atTop: false, turns: rideTurns });
       }
       if (kind === null) {
         atZone = null;
@@ -2020,6 +2067,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     }
     // ส่องกล้อง: ขึ้นไปเหนือโดม ซูมแคบ เล็งดวงจันทร์ ถ้าซานต้ากำลังบินอยู่จะติดตามรถเลื่อนแทน
     let scopeTimer = 0;
+    let rideTimerId = 0;
+    const tmpRide = new THREE.Vector3();
     function scopeTarget(out: THREE.Vector3) {
       const rig = flight.group.children[0];
       return flight.isActive() && rig ? out.copy(rig.position) : out.copy(MOON);
@@ -2036,9 +2085,9 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         const aim = scopeTarget(new THREE.Vector3());
         // เริ่มจากมุมที่เล็งเป้าพอดี แล้วปล่อยให้ผู้เล่นส่ายเองต่อ
         const d = aim.clone().sub(observatory.scopePos);
-        scopeYaw = Math.atan2(d.x, d.z);
+        aimYaw = Math.atan2(d.x, d.z);
         // เริ่มที่ท้องฟ้าเสมอ ไม่ใช่แนวตึกหรือยอดสน (ดวงจันทร์บางมุมอยู่ต่ำมาก)
-        scopePitch = Math.max(0.62, Math.asin(Math.max(-1, Math.min(1, d.y / Math.max(0.001, d.length())))));
+        aimPitch = Math.max(0.62, Math.asin(Math.max(-1, Math.min(1, d.y / Math.max(0.001, d.length())))));
         scopeLockOn = false;
         callbacks.current.onScopeLock?.(false);
         animateCam(observatory.scopePos.clone(), aim, reduced ? 1 : 1300);
@@ -2054,6 +2103,53 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         camera.updateProjectionMatrix();
         animateCam(observatory.viewPos.clone(), observatory.viewTgt.clone(), reduced ? 1 : 1100);
         scopeTimer = window.setTimeout(() => (controls.enabled = true), 1120);
+      }
+    }
+    // ขึ้นชิงช้า: เลือกกระเช้าที่อยู่ต่ำสุด (ตรงชานชาลาพอดี) แล้วพากล้องเข้าไปนั่ง
+    function setRide(on: boolean) {
+      const fr = festival.ferris();
+      if (!fr || (on && atZone !== "ferris")) return;
+      window.clearTimeout(rideTimerId);
+      riding = false;
+      if (on) {
+        let best = fr.cabins[0];
+        let bestY = Infinity;
+        for (const c of fr.cabins) {
+          c.updateWorldMatrix(true, false);
+          const y = c.getWorldPosition(tmpRide).y;
+          if (y < bestY) {
+            bestY = y;
+            best = c;
+          }
+        }
+        rideCabin = best;
+        best.getWorldPosition(tmpRide);
+        best.getWorldQuaternion(rideQ);
+        tmpRide.addScaledVector(rideOut.set(0, 0, 1).applyQuaternion(rideQ), 1.25);
+        tmpRide.y -= 0.3;
+        // เริ่มหันเข้าหาต้นคริสต์มาสกลางลาน (วิวที่คนอยากเห็น) ไม่ใช่หันออกนอกลาน
+        aimYaw = Math.atan2(-tmpRide.x, -tmpRide.z);
+        aimPitch = 0.08;
+        rideTurns = 0;
+        rideWasUp = false;
+        controls.enabled = false;
+        camera.fov = baseFov();
+        camera.updateProjectionMatrix();
+        animateCam(tmpRide.clone(), tmpRide.clone().add(new THREE.Vector3(Math.sin(aimYaw) * 12, 1, Math.cos(aimYaw) * 12)), reduced ? 1 : 1200);
+        rideTimerId = window.setTimeout(
+          () => {
+            camAnim = null;
+            riding = true;
+            callbacks.current.onRide?.({ riding: true, height: tmpRide.y, atTop: false, turns: 0 });
+          },
+          reduced ? 10 : 1220,
+        );
+      } else {
+        rideCabin = null;
+        callbacks.current.onRide?.({ riding: false, height: 0, atTop: false, turns: rideTurns });
+        const v = zoneView("ferris");
+        animateCam(v.pos, v.tgt, reduced ? 1 : 1100);
+        rideTimerId = window.setTimeout(() => (controls.enabled = true), 1120);
       }
     }
     function setScopeLock(on: boolean) {
@@ -2672,7 +2768,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       },
       setGifts: (list, dropId) => giftPile.set(list, dropId),
       setPlay: (p) => {
-        const z = p.zones ?? { santa: true, rink: true, observatory: true };
+        const z = p.zones ?? { santa: true, rink: true, observatory: true, ferris: true };
         markers.setEnabled(z);
         observatory.group.visible = z.observatory;
         people.setLimit(p.crowdMax);
@@ -2801,6 +2897,16 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       skateSpin: () => skater.spin(),
       scope: (on: boolean) => setScope(on),
       scopeLock: (on: boolean) => setScopeLock(on),
+      ride: (on: boolean) => setRide(on),
+      snapshot: () => {
+        // วาดเฟรมใหม่แล้วอ่านภาพทันทีในจังหวะเดียวกัน (ไม่งั้นบัฟเฟอร์ถูกล้างไปแล้ว)
+        renderer.render(scene, camera);
+        try {
+          return renderer.domElement.toDataURL("image/png");
+        } catch {
+          return "";
+        }
+      },
       dropGift: (g: GiftRecord) => dropGift(g),
       zoomBy: (factor: number) => zoomBy(factor),
       resetView: () => resetView(),

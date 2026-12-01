@@ -128,6 +128,7 @@ export function validateActivities(input: unknown): { value: ActivityConfig } | 
       giftQuota: giftQuota as number,
       rink: bool("rink"),
       observatory: bool("observatory"),
+      ferris: bool("ferris"),
       fireworksAt: Math.round(fwRaw),
       fireworksMinutes: fireworksMinutes as number,
     },

@@ -95,6 +95,8 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
   group.name = "plaza-features";
   const updates: Upd[] = [];
   const rinkNpc: THREE.Object3D[] = []; // คนเล่นสเก็ตประจำลาน (ซ่อนตอนผู้เล่นเข้าไปไถลเอง)
+  // ชิงช้าสวรรค์: ส่งกระเช้าออกไปให้กล้องเกาะตอนผู้เล่นขึ้นไปนั่ง
+  let ferris: { cabins: THREE.Object3D[]; hub: THREE.Vector3; radius: number } | null = null;
   const glowTex = opts.glowTex;
   const M = {
     wood: new THREE.MeshStandardMaterial({ color: 0x7a4a2a, roughness: 0.85 }),
@@ -205,6 +207,7 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
       wheel.position.copy(hub);
       const wb = new Bake();
       const R = 4.3;
+      const wheelBulbs = bulbs.map((m) => (m as THREE.MeshStandardMaterial).clone());
       for (const z of [-0.4, 0.4]) {
         wb.add(new THREE.TorusGeometry(R, 0.08, 6, 64), M.white, [0, 0, z]);
         wb.add(new THREE.TorusGeometry(R * 0.55, 0.06, 6, 40), M.white, [0, 0, z]);
@@ -214,11 +217,22 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
         }
         for (let k = 0; k < 48; k++) {
           const th = (k / 48) * Math.PI * 2;
-          wb.add(new THREE.SphereGeometry(0.08, 6, 4), bulbs[k % 4], [Math.cos(th) * R, Math.sin(th) * R, z + Math.sign(z) * 0.08]);
+          wb.add(new THREE.SphereGeometry(0.08, 6, 4), wheelBulbs[k % 4], [Math.cos(th) * R, Math.sin(th) * R, z + Math.sign(z) * 0.08]);
         }
       }
       wheel.add(wb.build());
       root.add(wheel);
+      // ชานชาลาขึ้นลงด้านหน้า: บันได ราวกั้น และป้ายไฟ
+      const pb = new Bake();
+      pb.add(new THREE.BoxGeometry(2.6, 0.22, 1.6), M.darkWood, [0, 0.42, 2.9]);
+      for (let k = 0; k < 3; k++) pb.add(new THREE.BoxGeometry(2.6, 0.14, 0.42), M.wood, [0, 0.14 + k * 0.14, 3.9 - k * 0.42]);
+      for (const x of [-1.25, 1.25]) {
+        pb.add(new THREE.CylinderGeometry(0.06, 0.06, 1.1, 6), M.gold, [x, 1.05, 2.9]);
+        pb.add(new THREE.SphereGeometry(0.1, 8, 6), M.bulbY, [x, 1.66, 2.9]);
+      }
+      pb.add(new THREE.BoxGeometry(2.4, 0.06, 0.06), M.gold, [0, 1.5, 2.3]);
+      root.add(pb.build(true));
+
       const cabins: THREE.Group[] = [];
       const cabMats = [M.red, M.green, M.gold, M.white];
       for (let k = 0; k < 8; k++) {
@@ -232,13 +246,20 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
         cabins.push(cab);
       }
       addGlow(world(f, hub), 0xffe7a3);
+      ferris = { cabins, hub: world(f, hub), radius: R };
+      // ไฟบนล้อวิ่งไล่เป็นจังหวะ ใช้วัสดุชุดของชิงช้าเอง ไม่ไปกระทบไฟของจุดอื่นในลาน
+      const chase = wheelBulbs.map((m) => m as THREE.MeshStandardMaterial);
       updates.push((t, r) => {
         const rot = r ? 0 : t * 0.12;
         wheel.rotation.z = rot;
         cabins.forEach((c, k) => {
           const th = rot + (k / 8) * Math.PI * 2;
           c.position.set(Math.cos(th) * R, hub.y + Math.sin(th) * R, 0);
+          // กระเช้าตั้งตรงเสมอ แต่แกว่งเบา ๆ เหมือนโดนลม
+          c.rotation.z = r ? 0 : Math.sin(t * 1.1 + k * 1.7) * 0.055;
         });
+        if (r) return;
+        for (let i = 0; i < chase.length; i++) chase[i].emissiveIntensity = 1.1 + Math.max(0, Math.sin(t * 2.4 - i * 1.4)) * 1.9;
       });
     } else if (f.kind === "carousel") {
       // ม้าหมุน: หลังคาลายแดงขาว ขอบไฟ ม้าขาวขึ้นลงตามจังหวะ
@@ -566,5 +587,5 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
     bulbs.forEach((m, i) => (m.emissiveIntensity = r ? 1.5 : 1.1 + 0.7 * Math.max(0, Math.sin(t * 2.2 + i * 1.6))));
   });
 
-  return { group, update: (t: number, r: boolean) => updates.forEach((u) => u(t, r)), rinkNpc };
+  return { group, update: (t: number, r: boolean) => updates.forEach((u) => u(t, r)), rinkNpc, ferris: () => ferris };
 }
