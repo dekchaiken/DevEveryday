@@ -8,7 +8,12 @@ import type { GiantLook } from "@/lib/christmas/giant";
 export const ORNAMENT_COLORS = ["gold", "red", "blue", "pink", "white", "green", "silver", "rose", "champagne", "orange", "wine", "purple", "navy", "teal", "mint", "black"] as const;
 export type OrnamentColor = (typeof ORNAMENT_COLORS)[number];
 
-export const ORNAMENT_SHAPES = ["ball", "star", "bell", "gift", "heart", "snowflake", "cane", "drop", "tree", "crystal"] as const;
+export const ORNAMENT_SHAPES = ["ball", "star", "bell", "gift", "heart", "snowflake", "cane", "drop", "tree", "crystal", "lantern", "comet", "wreath"] as const;
+// รูปทรงพิเศษ: ไม่มีให้เลือกตั้งแต่แรก ต้องแลกด้วยเหรียญเทศกาลที่ตลาดคริสต์มาสก่อน
+// ปลดล็อกครั้งเดียวใช้ได้ทุกห้องตลอดงาน และคนอื่นเห็นด้วยเพราะเก็บไปกับตัวลูกบอล
+export const SPECIAL_SHAPES = ["lantern", "comet", "wreath"] as const;
+export const SPECIAL_PRICE: Record<(typeof SPECIAL_SHAPES)[number], number> = { lantern: 200, comet: 260, wreath: 220 };
+export const isSpecialShape = (s: string): s is (typeof SPECIAL_SHAPES)[number] => (SPECIAL_SHAPES as readonly string[]).includes(s);
 // ผิวลูกบอล: เงาเคลือบแก้ว ด้านแบบกำมะหยี่ และกากเพชรระยิบระยับ
 export const ORNAMENT_FINISHES = ["gloss", "matte", "glitter"] as const;
 export type OrnamentFinish = (typeof ORNAMENT_FINISHES)[number];

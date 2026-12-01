@@ -5,6 +5,9 @@
 // เพดานนี้สำคัญ: ถ้าแลกได้ไม่อั้น คนขยันคนเดียวจะแขวนจนเต็มต้น ขัดกับจุดขาย "ทั้งจังหวัดช่วยกัน"
 import { cmd, storeConfigured } from "@/lib/redis";
 import { todayKey } from "./coins";
+import { SPECIAL_PRICE, SPECIAL_SHAPES, isSpecialShape } from "./types";
+
+export { SPECIAL_PRICE, SPECIAL_SHAPES, isSpecialShape };
 
 export const PACKS = [
   { slots: 1, price: 120, off: 0 },
@@ -17,6 +20,8 @@ export const DAILY_SLOT_CAP = 5; // ซื้อได้วันละกี�
 const K = {
   bought: (room: string, c: string) => `xmas:${room}:obought:${c}`,
   today: (room: string, c: string, d: string) => `xmas:${room}:obuy:${c}:${d}`,
+  // รูปทรงพิเศษปลดล็อกครั้งเดียวใช้ได้ทุกห้อง จึงไม่ผูกกับห้อง
+  shapes: (c: string) => `xmas:shapes:${c}`,
 };
 const mem = new Map<string, number>();
 const num = async (k: string) => (storeConfigured() ? Number((await cmd<string | null>("GET", k)) ?? 0) || 0 : (mem.get(k) ?? 0));
@@ -43,4 +48,32 @@ export async function addSlots(room: string, clientId: string, slots: number) {
   await cmd("INCRBY", kb, slots);
   await cmd("INCRBY", kt, slots);
   await cmd("EXPIRE", kt, 172800);
+}
+
+// ---------- รูปทรงพิเศษที่ปลดล็อกแล้ว ----------
+// เก็บเป็นแฮชของรหัสเครื่อง ปลดล็อกครั้งเดียวใช้ได้ทุกห้องตลอดงาน
+const memShapes = new Map<string, Set<string>>();
+
+export async function ownedShapes(clientId: string): Promise<string[]> {
+  if (!clientId) return [];
+  if (!storeConfigured()) return [...(memShapes.get(clientId) ?? [])];
+  const raw = (await cmd<string[]>("HKEYS", K.shapes(clientId))) ?? [];
+  return raw.filter((k) => isSpecialShape(k));
+}
+
+export async function ownsShape(clientId: string, shape: string): Promise<boolean> {
+  if (!isSpecialShape(shape)) return true; // รูปทรงปกติใช้ได้อยู่แล้ว
+  if (!clientId) return false;
+  if (!storeConfigured()) return memShapes.get(clientId)?.has(shape) ?? false;
+  return Boolean(await cmd<string | null>("HGET", K.shapes(clientId), shape));
+}
+
+export async function unlockShape(clientId: string, shape: string) {
+  if (!storeConfigured()) {
+    const set = memShapes.get(clientId) ?? new Set<string>();
+    set.add(shape);
+    memShapes.set(clientId, set);
+    return;
+  }
+  await cmd("HSET", K.shapes(clientId), shape, String(Date.now()));
 }

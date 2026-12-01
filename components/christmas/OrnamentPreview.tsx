@@ -111,6 +111,28 @@ function Body({ shape, fill }: { shape: OrnamentShape; fill: string }) {
       return <path d="M100 48 L126 92 L114 92 L144 134 L126 134 L156 174 L44 174 L74 134 L56 134 L86 92 L74 92 Z" fill={fill} strokeLinejoin="round" />;
     case "crystal":
       return <path d="M100 48 L140 112 L100 180 L60 112 Z M100 48 L118 112 L100 180 L82 112 Z" fill={fill} fillRule="nonzero" />;
+    case "lantern":
+      return (
+        <>
+          <path d="M100 52 C 142 62, 156 96, 156 114 C 156 132, 142 166, 100 176 C 58 166, 44 132, 44 114 C 44 96, 58 62, 100 52 Z" fill={fill} />
+          <rect x="74" y="46" width="52" height="12" rx="4" fill={fill} />
+          <rect x="74" y="170" width="52" height="12" rx="4" fill={fill} />
+        </>
+      );
+    case "comet":
+      return (
+        <>
+          <path d="M100 160 L74 96 L126 96 Z" fill={fill} opacity="0.55" />
+          <circle cx="100" cy="84" r="36" fill={fill} />
+        </>
+      );
+    case "wreath":
+      return (
+        <>
+          <circle cx="100" cy="108" r="54" fill="none" stroke={fill} strokeWidth="26" />
+          <path d="M100 168 l-22 16 6-22 -18-12 22-2 12-20 12 20 22 2 -18 12 6 22z" fill={fill} />
+        </>
+      );
   }
 }
 
@@ -129,6 +151,10 @@ function Highlight({ shape, color }: { shape: OrnamentShape; color: string }) {
       return <path d="M100 48 L82 112 L100 120 Z" fill={color} opacity="0.7" />;
     case "star":
       return <path d="M100 56 L108 90 L96 92 Z" fill={color} opacity="0.7" />;
+    case "lantern":
+      return <ellipse cx="74" cy="100" rx="9" ry="20" fill={color} transform="rotate(10 74 100)" />;
+    case "comet":
+      return <ellipse cx="86" cy="70" rx="11" ry="7" fill={color} transform="rotate(-25 86 70)" />;
     default:
       return null;
   }

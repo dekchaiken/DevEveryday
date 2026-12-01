@@ -3,7 +3,7 @@ import { clientIp } from "@/lib/clientIp";
 import { getConfig } from "@/lib/christmas/config";
 import { getRoom } from "@/lib/christmas/rooms";
 import { coinBalance, spendCoins } from "@/lib/christmas/coins";
-import { DAILY_SLOT_CAP, PACKS, addSlots, boughtSlots, boughtToday } from "@/lib/christmas/shop";
+import { DAILY_SLOT_CAP, PACKS, SPECIAL_PRICE, SPECIAL_SHAPES, addSlots, boughtSlots, boughtToday, isSpecialShape, ownedShapes, ownsShape, unlockShape } from "@/lib/christmas/shop";
 import { ornamentsLeft } from "@/lib/christmas/ornamentQuota";
 import { rateOk } from "@/lib/christmas/store";
 import { maskIp, writeLog } from "@/lib/christmas/log";
@@ -12,9 +12,20 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+const SHAPE_LIST = SPECIAL_SHAPES.map((id) => ({ id, price: SPECIAL_PRICE[id] }));
+
 async function state(room: string, clientId: string, base: number) {
-  const [coins, bought, today] = await Promise.all([coinBalance(clientId), boughtSlots(room, clientId), boughtToday(room, clientId)]);
-  return { coins, bought, todayLeft: Math.max(0, DAILY_SLOT_CAP - today), left: await ornamentsLeft(room, clientId, base + bought), limit: base + bought, packs: PACKS };
+  const [coins, bought, today, shapes] = await Promise.all([coinBalance(clientId), boughtSlots(room, clientId), boughtToday(room, clientId), ownedShapes(clientId)]);
+  return {
+    coins,
+    bought,
+    todayLeft: Math.max(0, DAILY_SLOT_CAP - today),
+    left: await ornamentsLeft(room, clientId, base + bought),
+    limit: base + bought,
+    packs: PACKS,
+    shapes: SHAPE_LIST,
+    owned: shapes,
+  };
 }
 
 // สถานะร้าน: เหรียญที่มี สิทธิ์ที่ซื้อไว้ และวันนี้ซื้อได้อีกกี่สิทธิ์
@@ -42,10 +53,28 @@ export async function POST(req: Request) {
   if (!(await rateOk(clientIp(req), "shop", 12, Date.now()))) {
     return NextResponse.json({ error: "ทำรายการบ่อยเกินไป ลองใหม่อีกสักครู่" }, { status: 429 });
   }
+  const base = (await getConfig()).activities.ornamentQuota;
+
+  // ซื้อรูปทรงพิเศษ: ปลดล็อกครั้งเดียว ซื้อซ้ำไม่ได้
+  const shape = typeof body.shape === "string" ? body.shape : "";
+  if (shape) {
+    if (!isSpecialShape(shape)) return NextResponse.json({ error: "ไม่มีรูปทรงนี้ในร้าน" }, { status: 400 });
+    if (await ownsShape(clientId, shape)) {
+      return NextResponse.json({ error: "มีรูปทรงนี้อยู่แล้ว", ...(await state(room.id, clientId, base)) }, { status: 409 });
+    }
+    const price = SPECIAL_PRICE[shape];
+    const paidShape = await spendCoins(clientId, price);
+    if (!paidShape.ok) {
+      return NextResponse.json({ error: `เหรียญไม่พอ ต้องใช้ ${price} เหรียญ`, ...(await state(room.id, clientId, base)) }, { status: 409 });
+    }
+    await unlockShape(clientId, shape);
+    await writeLog({ type: "order", room: room.id, actor: maskIp(clientIp(req)), text: `ปลดล็อกรูปทรง ${shape} · ${price} เหรียญ` });
+    return NextResponse.json({ ok: true, shape, ...(await state(room.id, clientId, base)) });
+  }
+
   const pack = PACKS.find((p) => p.slots === Number(body.slots));
   if (!pack) return NextResponse.json({ error: "ไม่มีแพ็คนี้" }, { status: 400 });
 
-  const base = (await getConfig()).activities.ornamentQuota;
   const today = await boughtToday(room.id, clientId);
   if (today + pack.slots > DAILY_SLOT_CAP) {
     const leftToday = Math.max(0, DAILY_SLOT_CAP - today);

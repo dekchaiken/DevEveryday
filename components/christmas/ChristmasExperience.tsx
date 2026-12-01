@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import type { ChristmasState, Ornament, OrnamentColor, OrnamentShape, ShowEvent } from "@/lib/christmas/types";
-import { MAX_TREES, ORNAMENT_COLORS, ORNAMENT_FINISHES, ORNAMENT_SHAPES, TREE_CAPACITY, treesOf, type OrnamentFinish } from "@/lib/christmas/types";
+import { MAX_TREES, ORNAMENT_COLORS, ORNAMENT_FINISHES, ORNAMENT_SHAPES, SPECIAL_PRICE, TREE_CAPACITY, isSpecialShape, treesOf, type OrnamentFinish } from "@/lib/christmas/types";
 import { COLOR_INFO, colorLabel, FINISH_LABEL, isHex, ornamentHex, SHAPE_LABEL } from "@/lib/christmas/ornamentStyle";
 import type { HuntHint, Preview, ScenePlay, TreeSceneHandle } from "./TreeScene";
 import { DEFAULT_ACTIVITIES, type ActivityConfig } from "@/lib/christmas/activities";
@@ -360,6 +360,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   // เหรียญเทศกาลและร้านแลกสิทธิ์แขวนที่ตลาด
   const [coins, setCoins] = useState(0);
   const [shopOpen, setShopOpen] = useState(false);
+  const [ownedShapes, setOwnedShapes] = useState<string[]>([]);
   const [meteorSeen, setMeteorSeen] = useState(0); // ดาวตกที่เห็นในรอบส่องกล้องนี้
   const [splatN, setSplatN] = useState(0);
   const coarse = useCoarsePointer();
@@ -1084,6 +1085,11 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const [cardLimit, setCardLimit] = useState(3);
   const refreshQuota = useCallback(() => {
     const cid = getClientId();
+    // รูปทรงพิเศษที่เครื่องนี้แลกไว้แล้ว (เซิร์ฟเวอร์เป็นคนบอก ไม่เชื่อค่าในเครื่อง)
+    fetch(`/api/christmas/shop?room=${roomId}&clientId=${encodeURIComponent(cid)}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: { owned?: string[] }) => Array.isArray(d.owned) && setOwnedShapes(d.owned))
+      .catch(() => {});
     fetch(`/api/christmas/ornament?room=${roomId}&clientId=${encodeURIComponent(cid)}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((d: { left?: number; limit?: number }) => {
@@ -2724,16 +2730,24 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               <>
                 <div className="xow-shapes" aria-label="รูปทรงลูกบอล">
                   {ORNAMENT_SHAPES.map((sh) => {
+                    // รูปทรงพิเศษที่ยังไม่ได้แลก: กดแล้วพาไปร้านแทนที่จะเลือกไม่ได้เฉย ๆ
+                    const locked = isSpecialShape(sh) && !ownedShapes.includes(sh);
                     return (
                       <button
                         type="button"
                         key={sh}
-                        className={`xow-shape ${form.shape === sh ? "is-on" : ""}`}
+                        className={`xow-shape ${form.shape === sh ? "is-on" : ""} ${locked ? "is-locked" : ""}`}
                         aria-pressed={form.shape === sh}
-                        onClick={() => setForm({ ...form, shape: sh })}
+                        title={locked ? `${SHAPE_LABEL[sh]} · แลกที่ตลาดคริสต์มาส ${SPECIAL_PRICE[sh]} เหรียญ` : SHAPE_LABEL[sh]}
+                        onClick={() => (locked ? setShopOpen(true) : setForm({ ...form, shape: sh }))}
                       >
                         <OrnamentPreview color={form.color} hex={form.hex} shape={sh} finish={form.finish} mini />
                         <span>{SHAPE_LABEL[sh]}</span>
+                        {locked && (
+                          <i className="xow-lock" aria-hidden>
+                            ★
+                          </i>
+                        )}
                       </button>
                     );
                   })}
