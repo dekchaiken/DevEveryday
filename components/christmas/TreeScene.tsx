@@ -67,6 +67,8 @@ export type TreeSceneHandle = {
   scope: (on: boolean) => void; // มุมกล้องโทรทรรศน์บนหอดูดาว
   scopeLock: (on: boolean) => void; // ล็อกกล้องโทรทรรศน์ตามซานต้า/ดวงจันทร์ หรือปล่อยให้ส่ายเอง
   ride: (on: boolean) => void; // ขึ้น/ลงกระเช้าชิงช้าสวรรค์
+  spin: (on: boolean) => void; // ขึ้น/ลงม้าหมุน
+  grabRing: () => boolean; // คว้าห่วงทองตอนหมุนผ่านแขนจ่ายห่วง
   snapshot: () => string; // ภาพหน้าจอฉากสามมิติตอนนี้ (PNG data URL)
   dropGift: (g: GiftRecord) => void; // ของขวัญใหม่ตกลงใต้ต้น พร้อมกล้องหันไปดู
   highlightDecor: (slot: number) => void;
@@ -125,7 +127,9 @@ type Props = {
   onSnowLock?: (state: "off" | "locked" | "unlocked") => void;
   onMeteor?: () => void; // ดาวตกวิ่งผ่านกล้องโทรทรรศน์
   onScopeLock?: (locked: boolean) => void; // กล้องโทรทรรศน์ล็อกเป้าอยู่หรือไม่ (ลากจอเองแล้วจะปลดล็อก)
-  onRide?: (s: { riding: boolean; height: number; atTop: boolean; turns: number }) => void;
+  onRide?: (s: { riding: boolean; height: number; atTop: boolean; turns: number; boarding: boolean }) => void;
+  // ม้าหมุน: กำลังนั่งอยู่ไหม เก็บห่วงได้กี่ห่วง และตอนนี้เอื้อมถึงห่วงหรือยัง
+  onSpin?: (s: { spinning: boolean; rings: number; reach: boolean; boarding: boolean }) => void;
   gifts?: GiftRecord[]; // ของขวัญที่ผู้เล่นห่อแล้ววางใต้ต้น
   onZoneTap?: (kind: ZoneKind) => void;
   onPileGift?: (g: GiftRecord) => void;
@@ -141,7 +145,7 @@ export type ScenePlay = {
   snow: false | { targets: boolean; throwBack: boolean }; // เปิดโหมดปาหิมะอยู่หรือไม่
   zones?: Record<ZoneKind, boolean>; // สถานที่ที่เปิดให้เข้า
 };
-const DEFAULT_PLAY: ScenePlay = { crowdMax: 40, greet: true, huntCount: 5, snow: false, zones: { santa: true, rink: true, observatory: true, ferris: true, market: true } };
+const DEFAULT_PLAY: ScenePlay = { crowdMax: 40, greet: true, huntCount: 5, snow: false, zones: { santa: true, rink: true, observatory: true, ferris: true, carousel: true, market: true } };
 
 // รวมเมชที่ไม่เคลื่อนไหวภายในกลุ่มเป็นไม่กี่ชิ้นต่อวัสดุ
 // ทุกเมชเป็นคำสั่งวาดแยกกันบน GPU ของที่นิ่งหลายร้อยชิ้นจึงกินเฟรมไปมาก การรวมแล้วจำนวนคำสั่งวาดลดลงมาก
@@ -213,7 +217,7 @@ function mergeStaticMeshes(root: THREE.Group, keep: Set<THREE.Object3D>) {
 const TREE_VARIANT: TreeVariant = "classic";
 
 // ฉากต้นคริสต์มาสด้วย Three.js: ใบไม้แบบจุดระยิบ ไฟประดับ ลูกบอลโลหะ หิมะ และพลุ
-export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
+export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onSpin, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
   const snowingRef = useRef(snowing);
   snowingRef.current = snowing;
   const mountRef = useRef<HTMLDivElement>(null);
@@ -237,8 +241,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     setMarker: (slot: number | null) => void;
     setPickMode: (mode: false | "doll" | "giant", taken: number[], giant?: { taken: number[]; held: number[]; spot: number | null } | null) => void;
   } | null>(null);
-  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onZoneTap, onPileGift, onSkateStar, onSkateSpin });
-  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onZoneTap, onPileGift, onSkateStar, onSkateSpin };
+  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onSpin, onZoneTap, onPileGift, onSkateStar, onSkateSpin });
+  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onSpin, onZoneTap, onPileGift, onSkateStar, onSkateSpin };
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   // ค่าล่าสุดของข้อมูลห้อง: ฉากสร้างแบบแบ่งช่วง ข้อมูลที่มาระหว่างนั้นจะถูกใส่ให้ครบตอนฉากพร้อม
@@ -735,6 +739,14 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const rideSeat = new THREE.Vector3();
     const rideOut = new THREE.Vector3();
     const rideQ = new THREE.Quaternion();
+    const rideSeatOffset = new THREE.Vector3(); // จุดนั่งในกระเช้า (ตัวโมเดลเป็นคนบอก)
+    let rideDockId = 0;
+    // นั่งม้าหมุน: กล้องเกาะไปกับตัวที่นั่ง และคว้าห่วงทองตอนหมุนผ่านแขนจ่ายห่วง
+    let spinning = false;
+    let spinRings = 0;
+    let spinTimer = 0;
+    let spinWasReach = false;
+    const spinSeat = new THREE.Vector3();
     let scopeLockOn = false;
     const SCOPE_FOV_MIN = 7;
     const SCOPE_FOV_MAX = 32;
@@ -1392,14 +1404,12 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         // โหมดปาหิมะ: กล้องระดับสายตาเดินตามจอย/ปุ่ม
         walker.update(stepDt, t);
       } else if (riding && rideCabin) {
-        // กล้องนั่งอยู่ในกระเช้า (ซ่อนตัวกระเช้าไว้ไม่ให้บังจอ) หันมองไปตามมุมที่ผู้เล่นเล็งไว้
+        // กล้องนั่งอยู่ "ในตู้" จริง ๆ (จุดนั่งมาจากตัวโมเดลกระเช้า ไม่ใช่เดาเอา)
+        // ของเดิมดันกล้องออกไปข้างหน้าตู้ 1.25 หน่วย เลยรู้สึกเหมือนลอยอยู่ข้างนอก
         rideCabin.updateWorldMatrix(true, false);
         rideCabin.getWorldPosition(rideSeat);
-        // เยื้องออกนอกระนาบวงล้อเล็กน้อย ไม่งั้นขอบล้อกับซี่ล้อที่อยู่ห่างไม่ถึงครึ่งเมตรจะบังจอครึ่งหนึ่ง
         rideCabin.getWorldQuaternion(rideQ);
-        rideOut.set(0, 0, 1).applyQuaternion(rideQ);
-        rideSeat.addScaledVector(rideOut, 1.25);
-        rideSeat.y -= 0.3;
+        rideSeat.add(rideOut.copy(rideSeatOffset).applyQuaternion(rideQ));
         camera.position.copy(rideSeat);
         const rp = Math.cos(aimPitch);
         scopeAim.set(rideSeat.x + Math.sin(aimYaw) * rp * 20, rideSeat.y + Math.sin(aimPitch) * 20, rideSeat.z + Math.cos(aimYaw) * rp * 20);
@@ -1414,7 +1424,26 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         rideTimer += stepDt;
         if (rideTimer > 0.25) {
           rideTimer = 0;
-          callbacks.current.onRide?.({ riding: true, height: Math.max(0, rideSeat.y), atTop: up, turns: rideTurns });
+          callbacks.current.onRide?.({ riding: true, height: Math.max(0, rideSeat.y), atTop: up, turns: rideTurns, boarding: false });
+        }
+      } else if (spinning) {
+        // นั่งอยู่บนหลังกวาง: กล้องเกาะที่นั่งไปทั้งขึ้นลงและหมุน หันมองเองได้
+        const ca = festival.carousel();
+        if (ca) {
+          ca.seat(spinSeat);
+          camera.position.copy(spinSeat);
+          const sp = Math.cos(aimPitch);
+          scopeAim.set(spinSeat.x + Math.sin(aimYaw) * sp * 20, spinSeat.y + Math.sin(aimPitch) * 20, spinSeat.z + Math.cos(aimYaw) * sp * 20);
+          controls.target.copy(scopeAim);
+          camera.lookAt(scopeAim);
+          // เอื้อมถึงห่วงเมื่อหมุนมาใกล้แขนจ่ายห่วงพอ และห่วงยังอยู่
+          const reach = Math.abs(ca.reachOffset()) < 0.42 && ca.ringReady();
+          spinTimer += stepDt;
+          if (reach !== spinWasReach || spinTimer > 0.25) {
+            spinWasReach = reach;
+            spinTimer = 0;
+            callbacks.current.onSpin?.({ spinning: true, rings: spinRings, reach, boarding: false });
+          }
         }
       } else if (scoping) {
         // ล็อกเป้า: ค่อย ๆ หมุนกล้องไปหาซานต้าหรือดวงจันทร์ · ไม่ล็อก: ค้างมุมที่ผู้เล่นส่ายไว้
@@ -1996,8 +2025,10 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       // จอแนวตั้ง: ถอยกล้องไกลขึ้นและมองต่ำลง ให้สถานที่อยู่ครึ่งบนของจอเหนือแผงด้านล่าง
       const tall = camera.aspect < 0.8;
       if (kind === "santa") return { pos: c.clone().addScaledVector(d, tall ? 12.5 : 8.6).addScaledVector(side, tall ? 1.4 : 2.2).setY(tall ? 3.6 : 2.5), tgt: c.clone().addScaledVector(d, tall ? -0.6 : 0.2).setY(tall ? 0.2 : 1.55) };
-      // ชิงช้าสูงสิบหน่วย ต้องถอยไกลและเงยขึ้นจึงเห็นทั้งวง
-      if (kind === "ferris") return { pos: c.clone().addScaledVector(d, tall ? 20 : 16).setY(tall ? 9 : 7.2), tgt: c.clone().setY(5.4) };
+      // ชิงช้าสูงสิบสองหน่วย ต้องถอยไกลและเงยขึ้นจึงเห็นทั้งวง
+      if (kind === "ferris") return { pos: c.clone().addScaledVector(d, tall ? 27 : 22).setY(tall ? 12 : 9.6), tgt: c.clone().setY(6.4) };
+      // ม้าหมุนเตี้ยกว่า แต่ต้องเห็นทั้งหลังคาและแขนจ่ายห่วง
+      if (kind === "carousel") return { pos: c.clone().addScaledVector(d, tall ? 17.5 : 13).setY(tall ? 7.6 : 5.6), tgt: c.clone().setY(tall ? 2.2 : 2.9) };
       // ลานสเก็ตกว้างกว่าสถานที่อื่น ต้องถอยกล้องออกให้เห็นทั้งลาน
       const far = kind === "rink" ? 1.65 : 1;
       return { pos: c.clone().addScaledVector(d, (tall ? 12 : 9.5) * far).setY((tall ? 6.2 : 4.6) * (kind === "rink" ? 1.5 : 1)), tgt: c.clone().addScaledVector(d, tall ? -1.5 : 0).setY(tall ? -0.8 : 0.4) };
@@ -2010,13 +2041,21 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         observatory.sky.visible = false;
         controls.enabled = true;
       }
+      if (spinning) {
+        // ออกจากโซนระหว่างนั่งม้าหมุนอยู่: ลงให้เรียบร้อยก่อน
+        window.clearTimeout(spinTimerId);
+        spinning = false;
+        festival.carousel()?.setRiding(false);
+        callbacks.current.onSpin?.({ spinning: false, rings: spinRings, reach: false, boarding: false });
+        controls.enabled = true;
+      }
       if (riding) {
         // ออกจากโซนระหว่างนั่งอยู่: ลงจากกระเช้าให้เรียบร้อยก่อน
         window.clearTimeout(rideTimerId);
         riding = false;
         rideCabin = null;
         controls.enabled = true;
-        callbacks.current.onRide?.({ riding: false, height: 0, atTop: false, turns: rideTurns });
+        callbacks.current.onRide?.({ riding: false, height: 0, atTop: false, turns: rideTurns, boarding: false });
       }
       if (kind === null) {
         atZone = null;
@@ -2073,6 +2112,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ส่องกล้อง: ขึ้นไปเหนือโดม ซูมแคบ เล็งดวงจันทร์ ถ้าซานต้ากำลังบินอยู่จะติดตามรถเลื่อนแทน
     let scopeTimer = 0;
     let rideTimerId = 0;
+    let spinTimerId = 0;
     const tmpRide = new THREE.Vector3();
     function scopeTarget(out: THREE.Vector3) {
       const rig = flight.group.children[0];
@@ -2110,52 +2150,103 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         scopeTimer = window.setTimeout(() => (controls.enabled = true), 1120);
       }
     }
-    // ขึ้นชิงช้า: เลือกกระเช้าที่อยู่ต่ำสุด (ตรงชานชาลาพอดี) แล้วพากล้องเข้าไปนั่ง
+    // ขึ้นชิงช้า
+    // ลำดับ: วงล้อชะลอจนกระเช้ามาจอดตรงชานชาลา -> กล้องเดินเข้าไปนั่งในตู้ -> วงล้อออกตัว
+    // ตอนลง: ชะลอกลับมาจอดที่ชานชาลาก่อน แล้วกล้องค่อยออกมา (ไม่ใช่วาร์ปลงกลางอากาศ)
     function setRide(on: boolean) {
       const fr = festival.ferris();
       if (!fr || (on && atZone !== "ferris")) return;
       window.clearTimeout(rideTimerId);
+      window.clearTimeout(rideDockId);
       riding = false;
       if (on) {
-        let best = fr.cabins[0];
-        let bestY = Infinity;
-        for (const c of fr.cabins) {
-          c.updateWorldMatrix(true, false);
-          const y = c.getWorldPosition(tmpRide).y;
-          if (y < bestY) {
-            bestY = y;
-            best = c;
-          }
-        }
-        rideCabin = best;
-        best.getWorldPosition(tmpRide);
-        best.getWorldQuaternion(rideQ);
-        tmpRide.addScaledVector(rideOut.set(0, 0, 1).applyQuaternion(rideQ), 1.25);
-        tmpRide.y -= 0.3;
-        // เริ่มหันเข้าหาต้นคริสต์มาสกลางลาน (วิวที่คนอยากเห็น) ไม่ใช่หันออกนอกลาน
-        aimYaw = Math.atan2(-tmpRide.x, -tmpRide.z);
-        aimPitch = 0.08;
-        rideTurns = 0;
-        rideWasUp = false;
+        rideSeatOffset.copy(fr.seatOffset);
+        callbacks.current.onRide?.({ riding: false, height: 0, atTop: false, turns: 0, boarding: true });
         controls.enabled = false;
         camera.fov = baseFov();
         camera.updateProjectionMatrix();
-        animateCam(tmpRide.clone(), tmpRide.clone().add(new THREE.Vector3(Math.sin(aimYaw) * 12, 1, Math.cos(aimYaw) * 12)), reduced ? 1 : 1200);
-        rideTimerId = window.setTimeout(
+        fr.dock(() => {
+          const cab = fr.dockedCabin();
+          if (!cab) return;
+          rideCabin = cab;
+          cab.updateWorldMatrix(true, false);
+          cab.getWorldPosition(tmpRide);
+          cab.getWorldQuaternion(rideQ);
+          tmpRide.add(rideOut.copy(fr.seatOffset).applyQuaternion(rideQ));
+          // เริ่มหันเข้าหาต้นคริสต์มาสกลางลาน (วิวที่คนอยากเห็น) ไม่ใช่หันออกนอกลาน
+          aimYaw = Math.atan2(-tmpRide.x, -tmpRide.z);
+          aimPitch = 0.08;
+          rideTurns = 0;
+          rideWasUp = false;
+          animateCam(tmpRide.clone(), tmpRide.clone().add(new THREE.Vector3(Math.sin(aimYaw) * 12, 1, Math.cos(aimYaw) * 12)), reduced ? 1 : 1100);
+          rideTimerId = window.setTimeout(
+            () => {
+              camAnim = null;
+              riding = true;
+              fr.startRide();
+              callbacks.current.onRide?.({ riding: true, height: tmpRide.y, atTop: false, turns: 0, boarding: false });
+            },
+            reduced ? 10 : 1120,
+          );
+        });
+      } else {
+        // ยังนั่งอยู่จนกว่าวงล้อจะจอด กล้องจึงไม่กระโดดออกกลางอากาศ
+        callbacks.current.onRide?.({ riding: true, height: Math.max(0, rideSeat.y), atTop: false, turns: rideTurns, boarding: true });
+        fr.endRide(() => {
+          riding = false;
+          rideCabin = null;
+          fr.idle();
+          callbacks.current.onRide?.({ riding: false, height: 0, atTop: false, turns: rideTurns, boarding: false });
+          const v = zoneView("ferris");
+          animateCam(v.pos, v.tgt, reduced ? 1 : 1000);
+          rideTimerId = window.setTimeout(() => (controls.enabled = true), 1020);
+        });
+      }
+    }
+    // ขึ้นม้าหมุน: กล้องเข้าไปนั่งบนที่นั่งคันแรก แล้วม้าหมุนออกตัวเร็วขึ้นเป็นรอบเล่น
+    function setSpin(on: boolean) {
+      const ca = festival.carousel();
+      if (!ca || (on && atZone !== "carousel")) return;
+      window.clearTimeout(spinTimerId);
+      spinning = false;
+      if (on) {
+        spinRings = 0;
+        spinWasReach = false;
+        controls.enabled = false;
+        camera.fov = baseFov();
+        camera.updateProjectionMatrix();
+        callbacks.current.onSpin?.({ spinning: false, rings: 0, reach: false, boarding: true });
+        ca.seat(tmpRide);
+        // เริ่มหันไปทางที่กำลังเคลื่อนที่ (เหมือนนั่งอยู่บนหลังกวางจริง ๆ)
+        aimYaw = ca.facing();
+        aimPitch = 0.02;
+        animateCam(tmpRide.clone(), tmpRide.clone().add(new THREE.Vector3(Math.sin(aimYaw) * 12, 0.6, Math.cos(aimYaw) * 12)), reduced ? 1 : 1000);
+        spinTimerId = window.setTimeout(
           () => {
             camAnim = null;
-            riding = true;
-            callbacks.current.onRide?.({ riding: true, height: tmpRide.y, atTop: false, turns: 0 });
+            spinning = true;
+            ca.setRiding(true);
+            callbacks.current.onSpin?.({ spinning: true, rings: 0, reach: false, boarding: false });
           },
-          reduced ? 10 : 1220,
+          reduced ? 10 : 1020,
         );
       } else {
-        rideCabin = null;
-        callbacks.current.onRide?.({ riding: false, height: 0, atTop: false, turns: rideTurns });
-        const v = zoneView("ferris");
-        animateCam(v.pos, v.tgt, reduced ? 1 : 1100);
-        rideTimerId = window.setTimeout(() => (controls.enabled = true), 1120);
+        ca.setRiding(false);
+        callbacks.current.onSpin?.({ spinning: false, rings: spinRings, reach: false, boarding: false });
+        const v = zoneView("carousel");
+        animateCam(v.pos, v.tgt, reduced ? 1 : 1000);
+        spinTimerId = window.setTimeout(() => (controls.enabled = true), 1020);
       }
+    }
+    // คว้าห่วง: ได้ก็ต่อเมื่อหมุนมาอยู่ในระยะเอื้อมและห่วงยังไม่ถูกคว้าไป
+    function grabRing() {
+      const ca = festival.carousel();
+      if (!ca || !spinning) return false;
+      if (Math.abs(ca.reachOffset()) > 0.42) return false;
+      if (!ca.grab()) return false;
+      spinRings += 1;
+      callbacks.current.onSpin?.({ spinning: true, rings: spinRings, reach: false, boarding: false });
+      return true;
     }
     function setScopeLock(on: boolean) {
       scopeLockOn = on && scoping;
@@ -2779,7 +2870,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       },
       setGifts: (list, dropId) => giftPile.set(list, dropId),
       setPlay: (p) => {
-        const z = p.zones ?? { santa: true, rink: true, observatory: true, ferris: true, market: true };
+        const z = p.zones ?? { santa: true, rink: true, observatory: true, ferris: true, carousel: true, market: true };
         markers.setEnabled(z);
         observatory.group.visible = z.observatory;
         people.setLimit(p.crowdMax);
@@ -2909,6 +3000,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       scope: (on: boolean) => setScope(on),
       scopeLock: (on: boolean) => setScopeLock(on),
       ride: (on: boolean) => setRide(on),
+      spin: (on: boolean) => setSpin(on),
+      grabRing: () => grabRing(),
       snapshot: () => {
         // วาดเฟรมใหม่แล้วอ่านภาพทันทีในจังหวะเดียวกัน (ไม่งั้นบัฟเฟอร์ถูกล้างไปแล้ว)
         renderer.render(scene, camera);

@@ -59,6 +59,14 @@ function PlaceIcon({ kind }: { kind: ZoneKind }) {
         <path d="M18 28v8M30 28v8" stroke="currentColor" strokeWidth="3" />
       </svg>
     );
+  if (kind === "carousel")
+    return (
+      <svg viewBox="0 0 48 48" aria-hidden>
+        <path d="M24 7 41 20H7z" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+        <path d="M24 4v36M14 24v12M34 24v12M13 40h22" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        <circle cx="24" cy="24" r="3" fill="currentColor" />
+      </svg>
+    );
   if (kind === "ferris")
     return (
       <svg viewBox="0 0 48 48" aria-hidden>
@@ -92,6 +100,7 @@ export function PlacesMenu({
   giftTotal,
   skateBest,
   ridesTaken,
+  ringsTaken,
   coins,
   showAt,
   now,
@@ -101,6 +110,7 @@ export function PlacesMenu({
   giftTotal: number;
   skateBest: number;
   ridesTaken: number; // ขึ้นชิงช้าไปกี่รอบแล้ว (เก็บในเครื่อง)
+  ringsTaken: number; // คว้าห่วงทองที่ม้าหมุนไปแล้วกี่ห่วง (เก็บในเครื่อง)
   coins: number; // เหรียญเทศกาลที่มีตอนนี้
   showAt: number;
   now: () => number;
@@ -108,7 +118,7 @@ export function PlacesMenu({
 }) {
   const [open, setOpen] = useState(false);
   useTick(open ? 1000 : 60000);
-  const list = (["santa", "rink", "ferris", "market", "observatory"] as ZoneKind[]).filter((k) => zones[k]);
+  const list = (["santa", "rink", "ferris", "carousel", "market", "observatory"] as ZoneKind[]).filter((k) => zones[k]);
   if (!list.length) return null;
   const left = split(showAt - now());
   const meta: Record<ZoneKind, { title: string; sub: string; stat: string }> = {
@@ -116,6 +126,7 @@ export function PlacesMenu({
     rink: { title: "ลานสเก็ตน้ำแข็ง", sub: "ไถลบนน้ำแข็ง เก็บดาวทอง หมุนตัวโชว์", stat: skateBest ? `สถิติของคุณ ${skateBest} ดาว` : "ยังไม่เคยลอง" },
     market: { title: "ตลาดคริสต์มาส", sub: "เอาเหรียญจากเกมในลานมาแลกสิทธิ์แขวนลูกบอลเพิ่ม", stat: coins > 0 ? `มี ${coins.toLocaleString("th-TH")} เหรียญ` : "เล่นเกมในลานเพื่อเก็บเหรียญ" },
     ferris: { title: "ชิงช้าสวรรค์", sub: "นั่งกระเช้าขึ้นไปชมวิวลานทั้งลานจากที่สูง", stat: ridesTaken ? `ขึ้นไปแล้ว ${ridesTaken} รอบ` : "ยังไม่เคยขึ้น" },
+    carousel: { title: "ม้าหมุน", sub: "นั่งกวางเรนเดียร์ คว้าห่วงทองตอนหมุนผ่าน", stat: ringsTaken ? `คว้าห่วงได้แล้ว ${ringsTaken.toLocaleString("th-TH")} ห่วง` : "ห่วงละ 3 เหรียญ ยังไม่เคยคว้า" },
     observatory: {
       title: "หอดูดาวบนเนิน",
       sub: "นับถอยหลังคืนคริสต์มาส พลุขึ้นพร้อมกันทุกจังหวัด",
@@ -138,7 +149,7 @@ export function PlacesMenu({
           </button>
           <span className="xmas-mission-kicker">สถานที่ในลาน</span>
           <b className="xmas-mission-title">อยากไปเที่ยวไหนดี</b>
-          <small className="xpl-pop-sub">ห้าจุดในลาน เลือกไปดูได้เลย</small>
+          <small className="xpl-pop-sub">{list.length} จุดในลาน เลือกไปดูได้เลย</small>
           <div className="xpl-list">
             {list.map((k) => (
               <button
@@ -377,8 +388,79 @@ export function ObservatoryPanel({
 
 // ---------- ชิงช้าสวรรค์ ----------
 // ก่อนขึ้น: การ์ดชวนขึ้นพร้อมบอกว่าจะได้เห็นอะไร · ระหว่างนั่ง: แถบความสูงกับปุ่มถ่ายรูป/ลง
+// ---------- ม้าหมุน ----------
+// ตอนยังไม่ขึ้น: การ์ดแนะนำกับปุ่มขึ้น · ตอนนั่งอยู่: ปุ่มคว้าห่วงใหญ่ ๆ (นิ้วโป้งเอื้อมถึงบนมือถือ)
+export function CarouselPanel({
+  spinning,
+  boarding,
+  rings,
+  reach,
+  total,
+  coarse,
+  onSpin,
+  onGrab,
+  onBack,
+}: {
+  spinning: boolean;
+  boarding: boolean;
+  rings: number; // ห่วงที่คว้าได้ในรอบนี้
+  reach: boolean; // ตอนนี้เอื้อมถึงห่วงหรือยัง
+  total: number; // ห่วงสะสมทั้งหมดของเครื่องนี้
+  coarse: boolean;
+  onSpin: (on: boolean) => void;
+  onGrab: () => void;
+  onBack: () => void;
+}) {
+  // เดสก์ท็อป: เคาะเว้นวรรคคว้าได้ ไม่ต้องละมือจากการหันกล้อง
+  useEffect(() => {
+    if (!spinning) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space" && e.key !== " ") return;
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return;
+      e.preventDefault();
+      onGrab();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [spinning, onGrab]);
+  if (spinning || boarding) {
+    return (
+      <>
+        <div className="xcr-hud" aria-live="polite">
+          <span className="xcr-ring" aria-hidden />
+          <b>{rings}</b>
+          <small>ห่วง · {rings * 3} เหรียญ</small>
+        </div>
+        <button type="button" className={`xcr-grab ${reach ? "is-on" : ""}`} disabled={!spinning} onClick={onGrab} aria-label="คว้าห่วงทอง">
+          <span className="xcr-grab-ring" aria-hidden />
+          {boarding ? "กำลังขึ้น…" : reach ? "คว้าเลย!" : "รอให้ถึงห่วง"}
+        </button>
+        <div className="xpl-scope-bar">
+          <button type="button" className="xpl-cta is-ghost" data-esc-home onClick={() => onSpin(false)}>
+            ลงจากม้าหมุน
+          </button>
+        </div>
+      </>
+    );
+  }
+  return (
+    <Sheet kind="carousel" kicker="ม้าหมุน" title="คว้าห่วงทองให้ทัน" onBack={onBack}>
+      <p>นั่งบนหลังกวางเรนเดียร์หรือในเลื่อนซานต้า พอหมุนผ่านแขนจ่ายห่วงให้กด{coarse ? "ปุ่มคว้า" : "ปุ่มคว้าหรือเคาะเว้นวรรค"}ให้ทันจังหวะ ได้ห่วงละ 3 เหรียญเทศกาล เอาไปแลกสิทธิ์แขวนกับลูกบอลพิเศษที่ตลาดได้</p>
+      <div className="xpl-row">
+        <small>{total > 0 ? `คว้าห่วงไปแล้วทั้งหมด ${total.toLocaleString("th-TH")} ห่วง` : "ยังไม่เคยคว้าห่วง ลองสักรอบ"}</small>
+      </div>
+      <button type="button" className="xpl-cta" onClick={() => onSpin(true)}>
+        ขึ้นม้าหมุน
+      </button>
+      <p className="xpl-hint">ห่วงจะกลับมาใหม่ทุก ๆ สองวินาทีกว่า ๆ หมุนไปเรื่อย ๆ ก็เก็บได้เรื่อย ๆ</p>
+    </Sheet>
+  );
+}
+
 export function FerrisPanel({
   riding,
+  boarding,
   height,
   atTop,
   turns,
@@ -390,6 +472,7 @@ export function FerrisPanel({
   onBack,
 }: {
   riding: boolean;
+  boarding: boolean; // วงล้อกำลังชะลอเข้าจอดหรือกำลังออกตัว
   height: number; // ความสูงของกระเช้าตอนนี้ (เมตร)
   atTop: boolean;
   turns: number;
@@ -400,8 +483,8 @@ export function FerrisPanel({
   onPhoto: () => void;
   onBack: () => void;
 }) {
-  const TOP = 9.9; // ยอดสูงสุดของวงล้อ
-  if (riding) {
+  const TOP = 11.6; // ยอดสูงสุดของวงล้อ
+  if (riding || boarding) {
     const pct = Math.max(0, Math.min(100, Math.round((height / TOP) * 100)));
     return (
       <>
@@ -411,13 +494,21 @@ export function FerrisPanel({
           <small>เมตร</small>
         </div>
         <div className="xfr-chip" aria-live="polite">
-          {atTop ? "ถึงจุดสูงสุดแล้ว! เห็นลานทั้งลานเลย" : turns > 0 ? `รอบที่ ${turns + 1} · ${coarse ? "ลากนิ้ว" : "ลากเมาส์หรือกดลูกศร"}เพื่อหันมอง` : `${coarse ? "ลากนิ้ว" : "ลากเมาส์หรือกดลูกศร"}เพื่อหันมองรอบตัว`}
+          {boarding && !riding
+            ? "วงล้อกำลังชะลอเข้าจอด รอสักครู่…"
+            : boarding
+              ? "กำลังพากลับลงมาที่ชานชาลา…"
+              : atTop
+                ? "ถึงจุดสูงสุดแล้ว! เห็นลานทั้งลานเลย"
+                : turns > 0
+                  ? `รอบที่ ${turns + 1} · ${coarse ? "ลากนิ้ว" : "ลากเมาส์หรือกดลูกศร"}เพื่อหันมอง`
+                  : `${coarse ? "ลากนิ้ว" : "ลากเมาส์หรือกดลูกศร"}เพื่อหันมองรอบตัว`}
         </div>
         <div className="xpl-scope-bar">
-          <button type="button" className="xpl-cta is-ghost" disabled={busy} onClick={onPhoto}>
+          <button type="button" className="xpl-cta is-ghost" disabled={busy || !riding} onClick={onPhoto}>
             {busy ? "กำลังทำรูป…" : "ถ่ายรูปวิวนี้"}
           </button>
-          <button type="button" className="xpl-cta is-ghost" data-esc-home onClick={() => onRide(false)}>
+          <button type="button" className="xpl-cta is-ghost" disabled={boarding} data-esc-home onClick={() => onRide(false)}>
             ลงจากกระเช้า
           </button>
         </div>
