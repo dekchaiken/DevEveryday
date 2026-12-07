@@ -15,7 +15,7 @@ import { ORNAMENT_HEX, ornamentPosition, pointToHeightAngle, surfaceNormal, TREE
 import { buildTreeModel, type TreeVariant } from "./treeModel";
 import { createOrnamentLayer } from "./ornamentLayer";
 import { createTreeAura } from "./treeAura";
-import { createTreeGrove } from "./treeGrove";
+import { createTreeGrove, GROVE_SPOTS } from "./treeGrove";
 import { buildPlaza } from "./plazaScenery";
 import { drawGiantBoard, type BoardStyle } from "./skyArt";
 import { DEFAULT_GIANT_LOOK, parseGiantLook, type GiantLook } from "@/lib/christmas/giant";
@@ -409,8 +409,9 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const tree = buildTreeModel({ variant: TREE_VARIANT, small: isSmall, glowTex, starLight: false });
     tree.group.name ||= "tree";
     scene.add(tree.group);
-    // ต้นที่แขวนเต็มไปแล้วยืนเรียงอยู่ด้านหลัง (สร้างเมื่อมีจริงเท่านั้น)
-    const grove = createTreeGrove();
+    // ต้นที่แขวนเต็มไปแล้วยืนเรียงอยู่ด้านหลัง เป็นต้นจริงต้นเดียวกันที่ย่อและอบไว้
+    // (สร้างจริงเมื่อห้องมีต้นที่ครบ 999 แล้วเท่านั้น)
+    const grove = createTreeGrove({ variant: TREE_VARIANT, glowTex, small: isSmall });
     scene.add(grove.group);
     if (await stage()) return abort();
     const hitCone = tree.hitMesh;
@@ -655,13 +656,15 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       people.setOnline(count);
     }
     setCrowd(crowd.count, crowd.seed);
-    // สิ่งกีดขวางที่ผู้คนต้องเดินอ้อม: ตุ๊กตาหิมะที่วางแล้วและบ้าน Exclusive
+    // สิ่งกีดขวางที่ผู้คนต้องเดินอ้อม: ตุ๊กตาหิมะที่วางแล้ว บ้าน Exclusive และต้นอนุสรณ์
+    // (ต้นอนุสรณ์เกิดทีหลังแผนที่เดิน จึงต้องบอกเป็นสิ่งกีดขวางเพิ่ม ไม่งั้นคนเดินทะลุต้น)
+    let groveRounds = 0;
     function syncCrowdObstacles() {
       const snow: { x: number; z: number }[] = [];
       for (const c of decorGroup.children) snow.push({ x: c.position.x, z: c.position.z });
       const homes: { x: number; z: number }[] = [];
       for (const { grp } of giantGroups.values()) homes.push({ x: grp.position.x, z: grp.position.z });
-      people.setObstacles(snow, homes);
+      people.setObstacles(snow, homes, GROVE_SPOTS.slice(0, groveRounds));
     }
 
     // ---------- เนินเขาเป็นวงรอบฉากในโลก 3 มิติ จึงหมุนไปพร้อมกับพื้นหิมะและต้นไม้ ----------
@@ -1286,6 +1289,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
           return { id: c.userData.decorId, x: Math.round(r.left + ((v.x + 1) / 2) * r.width), y: Math.round(r.top + ((1 - v.y) / 2) * r.height), front: v.z < 1 };
         });
       };
+      // ตั้งจำนวนต้นอนุสรณ์ด้านหลังเอง (ห้องจริงต้องแขวนครบ 999 ถึงจะเพิ่มทีละต้น)
+      (window as unknown as { __xmasRounds?: unknown }).__xmasRounds = (n: number) => grove.setRounds(n);
       (window as unknown as { __xmasCam?: unknown }).__xmasCam = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {
         controls.maxDistance = 200;
         camera.position.set(x, y, z);
@@ -2729,7 +2734,13 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       setGiants: api_setGiants,
       setPickMode,
       setZoneCards: api_setZoneCards,
-      setRounds: (n: number) => grove.setRounds(n),
+      setRounds: (n: number) => {
+        grove.setRounds(n);
+        if (n !== groveRounds) {
+          groveRounds = n;
+          syncCrowdObstacles();
+        }
+      },
       setOrnaments: (list) => {
         // โหลดครั้งแรกไม่ต้องเล่นแอนิเมชัน ที่เหลือให้ลูกบอลใหม่ค่อย ๆ หล่นลงมาจากกิ่ง
         ornLayer.set(list, loadedOnce);
