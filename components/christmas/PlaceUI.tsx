@@ -507,7 +507,7 @@ export function FerrisPanel({
   onPhoto: () => void;
   onBack: () => void;
 }) {
-  const TOP = 11.6; // ยอดสูงสุดของวงล้อ
+  const TOP = 15.3; // ความสูงสูงสุดของที่นั่ง (ดุม 9.9 + รัศมี 6.6 ลบระยะที่ตู้ห้อยลงมา)
   if (riding || boarding) {
     const pct = Math.max(0, Math.min(100, Math.round((height / TOP) * 100)));
     return (
@@ -541,7 +541,7 @@ export function FerrisPanel({
   }
   return (
     <Sheet kind="ferris" kicker="ชิงช้าสวรรค์" title="ขึ้นไปชมวิวทั้งลาน" onBack={onBack}>
-      <p>นั่งกระเช้าขึ้นไปสูงเกือบสิบเมตร เห็นต้นคริสต์มาสเต็มต้น ลานทั้งลาน ตลาด ม้าหมุน และหอดูดาวบนเนินไกล ๆ หันกล้องมองเองได้ตลอดทาง</p>
+      <p>วงล้อจะชะลอลงมาจอดรับที่ชานชาลาก่อน แล้วพาขึ้นไปสูงราวสิบห้าเมตร เห็นต้นคริสต์มาสเต็มต้น ลานทั้งลาน ตลาด ม้าหมุน และหอดูดาวบนเนินไกล ๆ หันกล้องมองเองได้ตลอดทาง</p>
       <div className="xpl-row">
         <small>{rides > 0 ? `คุณขึ้นไปแล้ว ${rides.toLocaleString("th-TH")} รอบ` : "ยังไม่เคยขึ้น ลองดูสักรอบ"}</small>
       </div>

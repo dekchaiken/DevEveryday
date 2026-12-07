@@ -196,8 +196,8 @@ export function buildZoneMarkers(): ZoneMarkers {
     carousel: new THREE.Vector3(carousel.x, 0, carousel.z),
     market: new THREE.Vector3(market.x, 0, market.z),
   };
-  const labelY: Record<ZoneKind, number> = { santa: 5.2, rink: 5.2, observatory: OBS_TOP + 9.5, ferris: 13.2, carousel: 8.2, market: 5.0 }; // ลานสเก็ตใหญ่ขึ้น ป้ายต้องลอยสูงขึ้นตาม
-  const scale: Record<ZoneKind, number> = { santa: 1, rink: 1, observatory: 3.2, ferris: 1.5, carousel: 1.2, market: 1 };
+  const labelY: Record<ZoneKind, number> = { santa: 5.2, rink: 5.2, observatory: OBS_TOP + 9.5, ferris: 18.6, carousel: 10.4, market: 5.0 }; // ลานสเก็ตใหญ่ขึ้น ป้ายต้องลอยสูงขึ้นตาม
+  const scale: Record<ZoneKind, number> = { santa: 1, rink: 1, observatory: 3.2, ferris: 1.8, carousel: 1.4, market: 1 };
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   const items = (Object.keys(centers) as ZoneKind[]).map((k) => {
     const info = ZONE_INFO[k];
@@ -217,9 +217,9 @@ export function buildZoneMarkers(): ZoneMarkers {
           : k === "market"
             ? new THREE.CylinderGeometry(4.6, 4.6, 3.2, 16).translate(0, 1.6, 0)
             : k === "ferris"
-            ? new THREE.CylinderGeometry(5.4, 5.4, 12, 16).translate(0, 6, 0) // ชิงช้าสูง ต้องแตะที่ตัวล้อได้ด้วย
+            ? new THREE.CylinderGeometry(7.2, 7.2, 17, 16).translate(0, 8.5, 0) // ชิงช้าสูง ต้องแตะที่ตัวล้อได้ด้วย
             : k === "carousel"
-            ? new THREE.CylinderGeometry(4.4, 4.4, 6.5, 16).translate(0, 3.2, 0)
+            ? new THREE.CylinderGeometry(6.2, 6.2, 8.5, 16).translate(0, 4.2, 0)
             : new THREE.CylinderGeometry(5.3, 5.3, 1.4, 20).translate(0, 0.7, 0);
       vol = new THREE.Mesh(vg, hitMat);
       vol.position.copy(centers[k]);
