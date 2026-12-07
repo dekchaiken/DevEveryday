@@ -57,8 +57,11 @@ const memShapes = new Map<string, Set<string>>();
 export async function ownedShapes(clientId: string): Promise<string[]> {
   if (!clientId) return [];
   if (!storeConfigured()) return [...(memShapes.get(clientId) ?? [])];
-  const raw = (await cmd<string[]>("HKEYS", K.shapes(clientId))) ?? [];
-  return raw.filter((k) => isSpecialShape(k));
+  // ใช้ HGETALL ไม่ใช่ HKEYS: ฝั่ง Supabase เพิ่งรองรับ HKEYS
+  // ถ้าฐานข้อมูลยังไม่ได้อัปเดต ร้านจะพังทั้งร้าน จึงเลี่ยงไปใช้คำสั่งที่รองรับมานานแล้ว
+  // (HGETALL คืนมาเป็น [ชื่อฟิลด์, ค่า, ชื่อฟิลด์, ค่า, ...])
+  const flat = (await cmd<string[]>("HGETALL", K.shapes(clientId))) ?? [];
+  return flat.filter((_, i) => i % 2 === 0).filter((k) => isSpecialShape(k));
 }
 
 export async function ownsShape(clientId: string, shape: string): Promise<boolean> {

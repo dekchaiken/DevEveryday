@@ -1701,7 +1701,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const zx = ZONE.x;
     const zz = ZONE.z;
     function api_setZoneCards(list: CardListItem[]) {
-      village.setCards(list.slice(0, ZONE_CAPACITY).map((c) => ({ id: c.id, envelope: c.envelope, name: c.name, color: c.envColor, pattern: c.envPattern, ink: c.envInk })));
+      village.setCards(list.slice(0, ZONE_CAPACITY).map((c) => ({ id: c.id, envelope: c.envelope, name: c.name, color: c.envColor, pattern: c.envPattern, ink: c.envInk, props: c.envProps })));
     }
     const sceneryUpdaters: ((t: number, reduced: boolean) => void)[] = [];
     // พลุในโซนเป็นจังหวะเบา ๆ เหนือลาน (ปิดเมื่อผู้ใช้ตั้งค่าลดการเคลื่อนไหว)

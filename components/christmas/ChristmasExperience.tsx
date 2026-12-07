@@ -1622,9 +1622,9 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               {xmasDays !== null && (
                 <span className="xmas-countdown">{xmasDays > 0 ? ` · อีก ${xmasDays} วันถึงคริสต์มาส` : xmasDays === 0 ? " · สุขสันต์วันคริสต์มาส" : ""}</span>
               )}{" "}
-              ·{" "}
-              <a href="/Christmas?pick=1" className="xmas-switch-link" onClick={(e) => { e.preventDefault(); if (doorGo) return; markInternalNav(); markJourney({ from: room.name }); treeRef.current?.depart(); setDoorGo(true); }}>
-                เปลี่ยนห้อง
+              <a href="/Christmas?pick=1" className="xmas-switch-link" title="ไปหน้าเลือกจังหวัด" onClick={(e) => { e.preventDefault(); if (doorGo) return; markInternalNav(); markJourney({ from: room.name }); treeRef.current?.depart(); setDoorGo(true); }}>
+                <Icon name="swapPlace" size={14} />
+                เปลี่ยนจังหวัด
               </a>
             </small>
           </div>

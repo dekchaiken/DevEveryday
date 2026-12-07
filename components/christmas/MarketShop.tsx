@@ -34,14 +34,22 @@ export function MarketShop({ roomId, onClose, onBought }: { roomId: string; onCl
   const [busy, setBusy] = useState(0);
   const [note, setNote] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
+  const [failed, setFailed] = useState(false);
+
   const load = useCallback(async () => {
+    setFailed(false);
     try {
       const res = await fetch(`/api/christmas/shop?room=${roomId}&clientId=${encodeURIComponent(getClientId())}`, { cache: "no-store" });
+      // ของเดิมไม่ได้ดูสถานะตอบกลับ ถ้าเซิร์ฟเวอร์ตอบ 500 (ตัวหน้าไม่ใช่ JSON)
+      // จะไปตกที่ catch แล้วหน้าร้านว่างเปล่าโดยไม่มีปุ่มให้ลองใหม่
+      if (!res.ok) throw new Error(String(res.status));
       const d = (await res.json()) as ShopState & { packs?: Pack[]; shapes?: ShapeItem[] };
       setS(d);
       if (d.packs) setPacks(d.packs);
       if (d.shapes) setShapes(d.shapes);
+      setNote((n) => (n?.kind === "err" ? null : n)); // โหลดใหม่สำเร็จแล้ว เก็บข้อความแจ้งพลาดเดิมออก
     } catch {
+      setFailed(true);
       setNote({ kind: "err", text: "โหลดข้อมูลร้านไม่ได้ ลองใหม่อีกครั้ง" });
     }
   }, [roomId]);
@@ -113,7 +121,7 @@ export function MarketShop({ roomId, onClose, onBought }: { roomId: string; onCl
 
   const coins = s?.coins ?? 0;
   const owned = s?.owned ?? [];
-  const capped = (s?.todayLeft ?? 0) <= 0;
+  const capped = !!s && s.todayLeft <= 0;
   return (
     <div className="xmas-modal-back" role="presentation" onClick={onClose}>
       <div className="xmk" role="dialog" aria-modal="true" aria-labelledby="xmk-title" onClick={(e) => e.stopPropagation()}>
@@ -135,9 +143,11 @@ export function MarketShop({ roomId, onClose, onBought }: { roomId: string; onCl
               แขวนได้อีก {s.left} จาก {s.limit} ลูก{s.bought > 0 ? ` (แลกมาแล้ว ${s.bought})` : ""}
             </em>
           )}
+          {failed && <em className="xmk-wallet-err">ยังอ่านยอดเหรียญไม่ได้</em>}
         </div>
 
         <div className="xmk-packs">
+          {!packs.length && <p className="xmk-empty">{failed ? "ยังต่อกับร้านไม่ได้ กดลองใหม่ด้านล่าง" : "กำลังเปิดร้าน…"}</p>}
           {packs.map((p) => {
             const can = coins >= p.price && !capped && p.slots <= (s?.todayLeft ?? 0);
             return (
@@ -155,8 +165,17 @@ export function MarketShop({ roomId, onClose, onBought }: { roomId: string; onCl
           })}
         </div>
 
-        {note && <p className={`xmas-msg ${note.kind}`}>{note.text}</p>}
-        <p className="xmk-cap">{capped ? "วันนี้แลกครบ 5 สิทธิ์แล้ว พรุ่งนี้มาใหม่ได้" : `วันนี้แลกได้อีก ${s?.todayLeft ?? 0} สิทธิ์ (จำกัดวันละ 5 เพื่อให้ต้นเป็นของทุกคน)`}</p>
+        {note && (
+          <p className={`xmas-msg ${note.kind}`}>
+            {note.text}
+            {failed && (
+              <button type="button" className="xmk-retry" onClick={() => void load()}>
+                ลองใหม่
+              </button>
+            )}
+          </p>
+        )}
+        <p className="xmk-cap">{!s ? "จำกัดวันละ 5 สิทธิ์ต่อห้อง เพื่อให้ต้นเป็นของทุกคน" : capped ? "วันนี้แลกครบ 5 สิทธิ์แล้ว พรุ่งนี้มาใหม่ได้" : `วันนี้แลกได้อีก ${s.todayLeft} สิทธิ์ (จำกัดวันละ 5 เพื่อให้ต้นเป็นของทุกคน)`}</p>
 
         {shapes.length > 0 && (
           <div className="xmk-shapes">

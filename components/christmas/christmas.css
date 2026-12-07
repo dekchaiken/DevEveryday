@@ -356,10 +356,26 @@
   letter-spacing: 0.01em;}
 .xmas-brand .xmas-countdown {
   color: var(--foil-soft);}
+/* เปลี่ยนจังหวัด: ทำเป็นปุ่มเล็กมีขอบและไอคอน จะได้อ่านออกว่ากดได้ ไม่ใช่ข้อความขีดเส้นใต้ */
 .xmas-switch-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 2px 9px 2px 7px;
+  border: 1px solid rgba(232, 209, 154, 0.4);
+  border-radius: 999px;
+  background: rgba(16, 30, 22, 0.5);
   color: var(--foil-soft);
-  text-decoration: underline;
-  text-underline-offset: 3px;}
+  text-decoration: none;
+  vertical-align: middle;
+  white-space: nowrap;
+  transition: border-color 0.2s ease, background 0.2s ease;}
+.xmas-switch-link svg {
+  flex: none;}
+.xmas-switch-link:hover {
+  border-color: rgba(242, 217, 140, 0.95);
+  background: rgba(16, 30, 22, 0.78);}
 .xmas-top-right {
   display: flex;
   align-items: center;

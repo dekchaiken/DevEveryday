@@ -204,6 +204,17 @@ begin
       returning (t.v)::numeric into num_res;
       val := to_jsonb(num_res);
 
+    -- เพิ่ม/ลดทีละหลายหน่วย (เหรียญเทศกาลและสิทธิ์แขวนใช้คำสั่งนี้)
+    when 'INCRBY', 'DECRBY' then
+      delete from kv.s where k = key and exp is not null and exp <= now();
+      num_res := kv.num(a -> 1) * case when op = 'INCRBY' then 1 else -1 end;
+      insert into kv.s as t (k, v)
+      values (key, num_res::text)
+      on conflict (k) do update
+        set v = ((t.v)::numeric + num_res)::text
+      returning (t.v)::numeric into num_res;
+      val := to_jsonb(num_res);
+
     when 'DEL' then
       cnt := 0;
       for i in 0 .. n - 1 loop
@@ -287,6 +298,10 @@ begin
       );
       delete from kv.h where k = key and f in (select kv.t(j) from jsonb_array_elements(a - 0) j);
       val := to_jsonb(cnt);
+
+    when 'HKEYS' then
+      select coalesce(jsonb_agg(to_jsonb(f) order by f), '[]'::jsonb) into val
+      from kv.h where k = key and (exp is null or exp > now());
 
     when 'HLEN' then
       select count(*) into cnt from kv.h where k = key and (exp is null or exp > now());

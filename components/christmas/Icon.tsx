@@ -1,5 +1,5 @@
 // ไอคอนแบบ flat ของธีมคริสต์มาส วาดด้วย SVG ล้วน ไม่ใช้ emoji
-type Name = "clock" | "trophy" | "bauble" | "crown" | "music" | "plus" | "minus" | "reset" | "firework" | "sleigh" | "snow" | "tree" | "snowman" | "users" | "gift" | "sparkle" | "heart" | "star" | "check" | "close" | "copy" | "share" | "cross";
+type Name = "clock" | "trophy" | "bauble" | "crown" | "music" | "plus" | "minus" | "reset" | "firework" | "sleigh" | "snow" | "tree" | "snowman" | "users" | "gift" | "sparkle" | "heart" | "star" | "check" | "close" | "copy" | "share" | "cross" | "swapPlace";
 
 export function Icon({ name, size = 20, className }: { name: Name; size?: number; className?: string }) {
   const common = { width: size, height: size, viewBox: "0 0 24 24", "aria-hidden": true, className: `xicon ${className ?? ""}` };
@@ -177,6 +177,15 @@ export function Icon({ name, size = 20, className }: { name: Name; size?: number
           <circle cx="6" cy="12" r="2.6" fill="currentColor" />
           <circle cx="18" cy="18.5" r="2.6" fill="currentColor" />
           <path d="M8.3 10.8l7.4-4M8.3 13.2l7.4 4" stroke="currentColor" strokeWidth="1.8" />
+        </svg>
+      );
+    // ย้ายไปจังหวัดอื่น: หมุดแผนที่กับลูกศรสลับที่ฐาน
+    case "swapPlace":
+      return (
+        <svg {...common}>
+          <path d="M9.5 12.8C8 11.3 7.2 10 7.2 8.6a3.3 3.3 0 0 1 6.6 0c0 1.4-.8 2.7-2.3 4.2l-1 1z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+          <circle cx="10.5" cy="8.5" r="1.25" fill="currentColor" />
+          <path d="M4 17.5h11l-2.2-2.2M20 20.5H9l2.2 2.2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
   }
