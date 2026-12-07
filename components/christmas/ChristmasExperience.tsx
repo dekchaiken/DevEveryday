@@ -11,7 +11,7 @@ import type { GiftRecord } from "@/lib/christmas/giftSpec";
 import type { ZoneKind } from "./zoneMarkers";
 import { CoinChip, MarketShop } from "./MarketShop";
 import { earnCoins, flushCoins, onCoins, refreshCoins } from "./coins";
-import { MarketPanel, FerrisPanel, FireworksShow, GiftTag, SceneLoader, ObservatoryPanel, PlacesMenu, PlaceTutorial, RinkPanel, SantaPanel, SkateArt, SkateHud, tutorialSeen } from "./PlaceUI";
+import { CarouselPanel, MarketPanel, FerrisPanel, FireworksShow, GiftTag, SceneLoader, ObservatoryPanel, PlacesMenu, PlaceTutorial, RinkPanel, SantaPanel, SkateArt, SkateHud, tutorialSeen } from "./PlaceUI";
 import { GiftWrap } from "./GiftWrap";
 import { SnowAim, SnowballHud, SnowballTutorial, SnowJoystick, SnowSplat, snowTutorialSeen, useCoarsePointer, useSnowScore } from "./SnowballHud";
 import { getRoom, type RoomTheme } from "@/lib/christmas/rooms";
@@ -301,6 +301,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     try {
       setSkateBest(Number(localStorage.getItem("xmas-skate-best") ?? 0) || 0);
       setRidesTaken(Number(localStorage.getItem("xmas-ferris-rides") ?? 0) || 0);
+      setRingsTaken(Number(localStorage.getItem("xmas-carousel-rings") ?? 0) || 0);
     } catch {
       /* ไม่เป็นไร */
     }
@@ -344,7 +345,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   }, []);
   // แอดมินปิดสถานที่ระหว่างที่อยู่ข้างใน: พากลับลาน
   useEffect(() => {
-    if (place && !{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris, market: acts.market }[place]) leavePlace();
+    if (place && !{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris, carousel: acts.carousel, market: acts.market }[place]) leavePlace();
   }, [acts.santa, acts.rink, acts.observatory, place, leavePlace]);
   // ---------- เกมปาก้อนหิมะ ----------
   const [snowPlay, setSnowPlay] = useState(false);
@@ -353,8 +354,10 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const [snowLock, setSnowLock] = useState<"off" | "locked" | "unlocked">("off");
   const [scopeLocked, setScopeLocked] = useState(false); // กล้องโทรทรรศน์ล็อกตามเป้าอยู่หรือไม่
   // ชิงช้าสวรรค์
-  const [ride, setRide] = useState({ riding: false, height: 0, atTop: false, turns: 0 });
+  const [ride, setRide] = useState({ riding: false, height: 0, atTop: false, turns: 0, boarding: false });
   const [ridesTaken, setRidesTaken] = useState(0);
+  const [spin, setSpin] = useState({ spinning: false, rings: 0, reach: false, boarding: false });
+  const [ringsTaken, setRingsTaken] = useState(0);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   // เหรียญเทศกาลและร้านแลกสิทธิ์แขวนที่ตลาด
@@ -385,7 +388,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       greet: acts.crowd && acts.greet,
       huntCount: huntTotal,
       snow: acts.snowball && snowPlay ? { targets: acts.snowTargets, throwBack: acts.snowThrowBack && acts.crowd } : false,
-      zones: { santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris, market: acts.market },
+      zones: { santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris, carousel: acts.carousel, market: acts.market },
     }),
     [acts, snowPlay, huntTotal],
   );
@@ -1448,6 +1451,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           onMeteor={() => setMeteorSeen((n) => n + 1)}
           onScopeLock={setScopeLocked}
           onRide={setRide}
+          onSpin={setSpin}
           key={room.id}
         />
       ) : (
@@ -1752,9 +1756,36 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       {place === "rink" && skating && <SkateHud stars={skateStars} best={skateBest} coarse={coarse} onSpin={() => treeRef.current?.skateSpin()} onExit={stopSkating} />}
       {skating && coarse && <SnowJoystick onMove={snowMove} />}
       {place === "market" && <MarketPanel coins={coins} left={ornLeft} limit={ornLimit} onShop={() => setShopOpen(true)} onBack={leavePlace} />}
+      {place === "carousel" && (
+        <CarouselPanel
+          spinning={spin.spinning}
+          boarding={spin.boarding}
+          rings={spin.rings}
+          reach={spin.reach}
+          total={ringsTaken}
+          coarse={coarse}
+          onSpin={(on) => treeRef.current?.spin(on)}
+          onGrab={() => {
+            if (!treeRef.current?.grabRing()) return;
+            // ห่วงละ 3 เหรียญ (อัตราเดียวกับที่เซิร์ฟเวอร์ตั้งไว้ใน lib/christmas/coins.ts)
+            earnCoins("ring", 1);
+            setRingsTaken((n) => {
+              const next = n + 1;
+              try {
+                localStorage.setItem("xmas-carousel-rings", String(next));
+              } catch {
+                /* โหมดส่วนตัว: จำได้เฉพาะรอบนี้ */
+              }
+              return next;
+            });
+          }}
+          onBack={leavePlace}
+        />
+      )}
       {place === "ferris" && (
         <FerrisPanel
           riding={ride.riding}
+          boarding={ride.boarding}
           height={ride.height}
           atTop={ride.atTop}
           turns={ride.turns}
@@ -1948,12 +1979,13 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             </button>
           )}
           {!missionOpen && <CoinChip coins={coins} onOpen={() => setShopOpen(true)} />}
-          {!missionOpen && (acts.santa || acts.rink || acts.observatory || acts.ferris || acts.market) && (
+          {!missionOpen && (acts.santa || acts.rink || acts.observatory || acts.ferris || acts.carousel || acts.market) && (
             <PlacesMenu
-              zones={{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris, market: acts.market }}
+              zones={{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris, carousel: acts.carousel, market: acts.market }}
               giftTotal={giftTotal}
               skateBest={skateBest}
               ridesTaken={ridesTaken}
+              ringsTaken={ringsTaken}
               coins={coins}
               showAt={acts.fireworksAt}
               now={serverNow}

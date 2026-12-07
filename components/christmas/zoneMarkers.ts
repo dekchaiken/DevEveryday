@@ -4,12 +4,13 @@ import * as THREE from "three";
 import { PLAZA_FEATURES } from "@/lib/christmas/layout";
 import { OBS_POS, OBS_TOP } from "./observatory";
 
-export type ZoneKind = "santa" | "rink" | "observatory" | "ferris" | "market";
+export type ZoneKind = "santa" | "rink" | "observatory" | "ferris" | "carousel" | "market";
 export const ZONE_INFO: Record<ZoneKind, { title: string; sub: string; icon: string }> = {
   santa: { title: "บ้านซานต้า", sub: "ห่อของขวัญวางใต้ต้น", icon: "gift" },
   rink: { title: "ลานสเก็ต", sub: "ไถลเล่น เก็บดาว", icon: "skate" },
   observatory: { title: "หอดูดาว", sub: "นับถอยหลังคืนคริสต์มาส", icon: "scope" },
   ferris: { title: "ชิงช้าสวรรค์", sub: "ขึ้นไปชมวิวทั้งลาน", icon: "ferris" },
+  carousel: { title: "ม้าหมุน", sub: "คว้าห่วงทองแลกเหรียญ", icon: "carousel" },
   market: { title: "ตลาดคริสต์มาส", sub: "แลกสิทธิ์แขวนด้วยเหรียญ", icon: "market" },
 };
 
@@ -64,6 +65,31 @@ function drawIcon(g: CanvasRenderingContext2D, kind: string, cx: number, cy: num
     g.stroke();
     g.beginPath();
     g.arc(0, -6, 4, 0, Math.PI * 2);
+    g.fill();
+  } else if (kind === "carousel") {
+    // ไอคอนม้าหมุน: หลังคาทรงกรวย เสากลาง และห่วงทองที่คว้า
+    g.beginPath();
+    g.moveTo(-22, -4);
+    g.lineTo(0, -26);
+    g.lineTo(22, -4);
+    g.closePath();
+    g.stroke();
+    g.beginPath();
+    g.moveTo(-22, -4);
+    g.lineTo(22, -4);
+    g.moveTo(0, -26);
+    g.lineTo(0, 22);
+    g.moveTo(-16, 22);
+    g.lineTo(16, 22);
+    g.stroke();
+    for (const x of [-11, 11]) {
+      g.beginPath();
+      g.moveTo(x, -4);
+      g.lineTo(x, 16);
+      g.stroke();
+    }
+    g.beginPath();
+    g.arc(0, -30, 4, 0, Math.PI * 2);
     g.fill();
   } else if (kind === "skate") {
     g.beginPath();
@@ -160,16 +186,18 @@ export function buildZoneMarkers(): ZoneMarkers {
   const stable = PLAZA_FEATURES.find((f) => f.kind === "stable")!;
   const rink = PLAZA_FEATURES.find((f) => f.kind === "rink")!;
   const ferris = PLAZA_FEATURES.find((f) => f.kind === "ferris")!;
+  const carousel = PLAZA_FEATURES.find((f) => f.kind === "carousel")!;
   const market = PLAZA_FEATURES.find((f) => f.kind === "market")!;
   const centers: Record<ZoneKind, THREE.Vector3> = {
     santa: new THREE.Vector3(stable.x, 0, stable.z),
     rink: new THREE.Vector3(rink.x, 0, rink.z),
     observatory: OBS_POS.clone(),
     ferris: new THREE.Vector3(ferris.x, 0, ferris.z),
+    carousel: new THREE.Vector3(carousel.x, 0, carousel.z),
     market: new THREE.Vector3(market.x, 0, market.z),
   };
-  const labelY: Record<ZoneKind, number> = { santa: 5.2, rink: 5.2, observatory: OBS_TOP + 9.5, ferris: 11.6, market: 5.0 }; // ลานสเก็ตใหญ่ขึ้น ป้ายต้องลอยสูงขึ้นตาม
-  const scale: Record<ZoneKind, number> = { santa: 1, rink: 1, observatory: 3.2, ferris: 1.5, market: 1 };
+  const labelY: Record<ZoneKind, number> = { santa: 5.2, rink: 5.2, observatory: OBS_TOP + 9.5, ferris: 13.2, carousel: 8.2, market: 5.0 }; // ลานสเก็ตใหญ่ขึ้น ป้ายต้องลอยสูงขึ้นตาม
+  const scale: Record<ZoneKind, number> = { santa: 1, rink: 1, observatory: 3.2, ferris: 1.5, carousel: 1.2, market: 1 };
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   const items = (Object.keys(centers) as ZoneKind[]).map((k) => {
     const info = ZONE_INFO[k];
@@ -189,7 +217,9 @@ export function buildZoneMarkers(): ZoneMarkers {
           : k === "market"
             ? new THREE.CylinderGeometry(4.6, 4.6, 3.2, 16).translate(0, 1.6, 0)
             : k === "ferris"
-            ? new THREE.CylinderGeometry(4.6, 4.6, 10, 16).translate(0, 5, 0) // ชิงช้าสูง ต้องแตะที่ตัวล้อได้ด้วย
+            ? new THREE.CylinderGeometry(5.4, 5.4, 12, 16).translate(0, 6, 0) // ชิงช้าสูง ต้องแตะที่ตัวล้อได้ด้วย
+            : k === "carousel"
+            ? new THREE.CylinderGeometry(4.4, 4.4, 6.5, 16).translate(0, 3.2, 0)
             : new THREE.CylinderGeometry(5.3, 5.3, 1.4, 20).translate(0, 0.7, 0);
       vol = new THREE.Mesh(vg, hitMat);
       vol.position.copy(centers[k]);
