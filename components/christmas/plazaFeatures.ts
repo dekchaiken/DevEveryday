@@ -514,9 +514,9 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
       //      กดตรงกลางพอดี = เป๊ะ (ได้คอมโบ) · กดเฉียด = ได้ห่วงแต่คอมโบไม่ขึ้น · กดพลาด = คอมโบหลุด
       //      ยิ่งเล่นนานวงยิ่งหมุนเร็ว จังหวะยิ่งแคบ
       // ที่ต้องมีแขนหลายต้น เพราะต้นเดียวต้องรอเกือบสิบวินาทีต่อครั้ง เล่นแล้วเหมือนไม่ได้ทำอะไร
-      const DECK_R = 4.1;
-      const MOUNT_R = 2.9;
-      const N_MOUNT = 8;
+      const DECK_R = 8.2;
+      const MOUNT_R = 5.8;
+      const N_MOUNT = 12;
       const N_ARM = 4;
       const ARM_TH = Array.from({ length: N_ARM }, (_, i) => (i / N_ARM) * Math.PI * 2 + Math.PI * 0.25);
       const WINDOW = 0.4; // ครึ่งความกว้างของจังหวะที่กดได้ (เรเดียน)
@@ -524,15 +524,15 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
 
       const b = new Bake();
       // ฐานหินแปดเหลี่ยมกับขอบหิมะ
-      b.add(new THREE.CylinderGeometry(DECK_R + 0.3, DECK_R + 0.45, 0.42, 8), M.darkWood, [0, 0.21, 0], [0, Math.PI / 8, 0]);
-      b.add(new THREE.CylinderGeometry(DECK_R + 0.36, DECK_R + 0.36, 0.1, 8), M.snow, [0, 0.44, 0], [0, Math.PI / 8, 0]);
-      for (let k = 0; k < 2; k++) b.add(new THREE.BoxGeometry(2.6, 0.17, 0.52), M.wood, [0, 0.13 + k * 0.17, DECK_R + 0.85 - k * 0.52]);
+      b.add(new THREE.CylinderGeometry(DECK_R + 0.4, DECK_R + 0.62, 0.52, 8), M.darkWood, [0, 0.26, 0], [0, Math.PI / 8, 0]);
+      b.add(new THREE.CylinderGeometry(DECK_R + 0.48, DECK_R + 0.48, 0.11, 8), M.snow, [0, 0.54, 0], [0, Math.PI / 8, 0]);
+      for (let k = 0; k < 3; k++) b.add(new THREE.BoxGeometry(3.6, 0.18, 0.56), M.wood, [0, 0.14 + k * 0.18, DECK_R + 1.6 - k * 0.56]);
       // รั้วเตี้ยรอบฐาน เว้นช่องทางขึ้น
-      for (let k = 0; k < 16; k++) {
-        const th = (k / 16) * Math.PI * 2;
-        if (Math.abs(((th - Math.PI / 2 + Math.PI) % (Math.PI * 2)) - Math.PI) < 0.45) continue;
-        b.add(new THREE.CylinderGeometry(0.06, 0.06, 0.78, 6), M.gold, [Math.cos(th) * (DECK_R + 0.7), 0.39, Math.sin(th) * (DECK_R + 0.7)]);
-        b.add(new THREE.SphereGeometry(0.1, 7, 6), M.red, [Math.cos(th) * (DECK_R + 0.7), 0.84, Math.sin(th) * (DECK_R + 0.7)]);
+      for (let k = 0; k < 26; k++) {
+        const th = (k / 26) * Math.PI * 2;
+        if (Math.abs(((th - Math.PI / 2 + Math.PI) % (Math.PI * 2)) - Math.PI) < 0.34) continue;
+        b.add(new THREE.CylinderGeometry(0.065, 0.065, 0.96, 6), M.gold, [Math.cos(th) * (DECK_R + 0.92), 0.48, Math.sin(th) * (DECK_R + 0.92)]);
+        b.add(new THREE.SphereGeometry(0.11, 7, 6), M.red, [Math.cos(th) * (DECK_R + 0.92), 1.02, Math.sin(th) * (DECK_R + 0.92)]);
       }
       root.add(b.build(true));
 
@@ -540,35 +540,35 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
       root.add(spin);
       const sb = new Bake();
       // พื้นหมุน: ไม้ขัดเงากับลายดาวทองตรงกลาง
-      sb.add(new THREE.CylinderGeometry(DECK_R, DECK_R, 0.2, 40), M.wood, [0, 0.56, 0]);
-      sb.add(new THREE.TorusGeometry(DECK_R, 0.1, 7, 52), M.gold, [0, 0.63, 0], [Math.PI / 2, 0, 0]);
-      sb.add(new THREE.TorusGeometry(DECK_R * 0.62, 0.05, 6, 40), M.gold, [0, 0.64, 0], [Math.PI / 2, 0, 0]);
+      sb.add(new THREE.CylinderGeometry(DECK_R, DECK_R, 0.22, 48), M.wood, [0, 0.62, 0]);
+      sb.add(new THREE.TorusGeometry(DECK_R, 0.11, 7, 60), M.gold, [0, 0.69, 0], [Math.PI / 2, 0, 0]);
+      sb.add(new THREE.TorusGeometry(DECK_R * 0.62, 0.06, 6, 48), M.gold, [0, 0.74, 0], [Math.PI / 2, 0, 0]);
       // เสากลางเป็นแผงกระจกเงาสลับแดง มีวงแหวนทองคั่น (เหมือนม้าหมุนจริงที่แกนกลางเป็นกระจก)
       for (let k = 0; k < 10; k++) {
         const th = (k / 10) * Math.PI * 2;
-        sb.add(new THREE.BoxGeometry(0.3, 3.9, 0.07), k % 2 ? M.red : M.white, [Math.cos(th) * 0.46, 2.55, Math.sin(th) * 0.46], [0, -th, 0]);
+        sb.add(new THREE.BoxGeometry(0.48, 6.4, 0.1), k % 2 ? M.red : M.white, [Math.cos(th) * 0.74, 3.95, Math.sin(th) * 0.74], [0, -th, 0]);
       }
-      for (let k = 0; k < 7; k++) sb.add(new THREE.TorusGeometry(0.52, 0.055, 6, 20), M.gold, [0, 0.8 + k * 0.6, 0], [Math.PI / 2, 0, 0]);
+      for (let k = 0; k < 10; k++) sb.add(new THREE.TorusGeometry(0.82, 0.07, 6, 22), M.gold, [0, 1.05 + k * 0.72, 0], [Math.PI / 2, 0, 0]);
       // หลังคาสองชั้นลายแดงขาว ชายระบายหยัก และดาวทองบนยอด
       const roofMat = new THREE.MeshStandardMaterial({ map: stripeTex("#c8102e", "#fff6ea", 20), roughness: 0.45, side: THREE.DoubleSide });
-      sb.add(new THREE.ConeGeometry(DECK_R + 0.4, 1.5, 36, 1, true), roofMat, [0, 5.0, 0]);
-      sb.add(new THREE.ConeGeometry(2.5, 1.0, 28, 1, true), roofMat, [0, 6.0, 0]);
-      sb.add(new THREE.CylinderGeometry(DECK_R + 0.4, DECK_R + 0.4, 0.55, 36, 1, true), roofMat, [0, 3.95, 0]);
-      sb.add(new THREE.TorusGeometry(DECK_R + 0.4, 0.09, 7, 44), M.gold, [0, 4.24, 0], [Math.PI / 2, 0, 0]);
-      sb.add(new THREE.SphereGeometry(0.32, 12, 9), M.gold, [0, 6.6, 0]);
-      sb.add(new THREE.OctahedronGeometry(0.46, 0), M.gold, [0, 7.15, 0], [0, 0, 0], [1, 1.25, 0.4]);
+      sb.add(new THREE.ConeGeometry(DECK_R + 0.6, 2.5, 44, 1, true), roofMat, [0, 8.1, 0]);
+      sb.add(new THREE.ConeGeometry(4.0, 1.7, 32, 1, true), roofMat, [0, 9.7, 0]);
+      sb.add(new THREE.CylinderGeometry(DECK_R + 0.6, DECK_R + 0.6, 0.78, 44, 1, true), roofMat, [0, 6.44, 0]);
+      sb.add(new THREE.TorusGeometry(DECK_R + 0.6, 0.11, 7, 56), M.gold, [0, 6.84, 0], [Math.PI / 2, 0, 0]);
+      sb.add(new THREE.SphereGeometry(0.46, 12, 9), M.gold, [0, 10.6, 0]);
+      sb.add(new THREE.OctahedronGeometry(0.72, 0), M.gold, [0, 11.45, 0], [0, 0, 0], [1, 1.25, 0.4]);
       // ชายระบายหยักโค้งรอบหลังคา พร้อมลูกบอลห้อย
-      for (let k = 0; k < 24; k++) {
-        const th = (k / 24) * Math.PI * 2;
-        const x = Math.cos(th) * (DECK_R + 0.38);
-        const z = Math.sin(th) * (DECK_R + 0.38);
-        sb.add(new THREE.SphereGeometry(0.19, 9, 7, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.white, [x, 3.82, z], [0, 0, 0], [1, 0.85, 1]);
-        sb.add(new THREE.SphereGeometry(0.078, 7, 6), k % 3 === 0 ? M.red : k % 3 === 1 ? M.gold : M.green, [x, 3.63, z]);
+      for (let k = 0; k < 40; k++) {
+        const th = (k / 40) * Math.PI * 2;
+        const x = Math.cos(th) * (DECK_R + 0.58);
+        const z = Math.sin(th) * (DECK_R + 0.58);
+        sb.add(new THREE.SphereGeometry(0.25, 9, 7, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.white, [x, 6.22, z], [0, 0, 0], [1, 0.85, 1]);
+        sb.add(new THREE.SphereGeometry(0.1, 7, 6), k % 3 === 0 ? M.red : k % 3 === 1 ? M.gold : M.green, [x, 5.96, z]);
       }
       const carBulbs = bulbs.map((m) => (m as THREE.MeshStandardMaterial).clone());
-      for (let k = 0; k < 36; k++) {
-        const th = (k / 36) * Math.PI * 2;
-        sb.add(new THREE.SphereGeometry(0.09, 6, 5), carBulbs[k % 4], [Math.cos(th) * (DECK_R + 0.42), 4.05, Math.sin(th) * (DECK_R + 0.42)]);
+      for (let k = 0; k < 56; k++) {
+        const th = (k / 56) * Math.PI * 2;
+        sb.add(new THREE.SphereGeometry(0.1, 6, 5), carBulbs[k % 4], [Math.cos(th) * (DECK_R + 0.62), 6.56, Math.sin(th) * (DECK_R + 0.62)]);
       }
       // มาลัยเขียวพาดระหว่างเสาที่นั่ง
       for (let k = 0; k < N_MOUNT; k++) {
@@ -578,8 +578,8 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
           const p = j / 7;
           const a = th + (th2 - th) * p;
           const sag = Math.sin(p * Math.PI) * 0.36;
-          sb.add(new THREE.SphereGeometry(0.15, 6, 5), M.leaf, [Math.cos(a) * (DECK_R - 0.15), 3.12 - sag, Math.sin(a) * (DECK_R - 0.15)]);
-          if (j % 3 === 1) sb.add(new THREE.SphereGeometry(0.075, 6, 5), j % 2 ? M.red : M.bulbY, [Math.cos(a) * (DECK_R - 0.15), 2.98 - sag, Math.sin(a) * (DECK_R - 0.15)]);
+          sb.add(new THREE.SphereGeometry(0.18, 6, 5), M.leaf, [Math.cos(a) * (DECK_R - 0.22), 5.15 - sag, Math.sin(a) * (DECK_R - 0.22)]);
+          if (j % 3 === 1) sb.add(new THREE.SphereGeometry(0.09, 6, 5), j % 2 ? M.red : M.bulbY, [Math.cos(a) * (DECK_R - 0.22), 4.97 - sag, Math.sin(a) * (DECK_R - 0.22)]);
         }
       }
       spin.add(sb.build(true));
@@ -644,15 +644,16 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
           hb.add(new THREE.SphereGeometry(0.1, 8, 6), M.gold, [-0.34, 0.62, 0.05]);
         }
         // เสาเกลียวทองร้อยจากพื้นถึงหลังคา พร้อมริบบิ้นแดงพัน
-        hb.add(new THREE.CylinderGeometry(0.055, 0.055, 3.6, 8), M.gold, [0, 0.8, 0]);
-        for (let j = 0; j < 14; j++) {
-          const yy = -0.7 + j * 0.23;
+        hb.add(new THREE.CylinderGeometry(0.07, 0.07, 5.3, 8), M.gold, [0, 1.5, 0]);
+        for (let j = 0; j < 18; j++) {
+          const yy = -0.9 + j * 0.28;
           const a = j * 0.9;
           hb.add(new THREE.SphereGeometry(0.052, 6, 5), j % 2 ? M.red : M.white, [Math.cos(a) * 0.075, yy, Math.sin(a) * 0.075]);
         }
-        hb.add(new THREE.SphereGeometry(0.11, 8, 6), M.gold, [0, 2.58, 0]);
+        hb.add(new THREE.SphereGeometry(0.13, 8, 6), M.gold, [0, 4.1, 0]);
         const h = hb.build(true);
         h.rotation.y = -th + Math.PI;
+        h.scale.setScalar(1.24); // ขยายตามพื้นหมุนที่กว้างขึ้น ไม่งั้นที่นั่งจะดูจิ๋ว
         h.userData.th = th;
         spin.add(h);
         mounts.push(h);
@@ -661,24 +662,24 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
       // ---------- แขนจ่ายห่วงสี่ต้น ----------
       const ringMeshes: THREE.Mesh[] = [];
       const ringGlow: THREE.Mesh[] = [];
-      const ringGeo = new THREE.TorusGeometry(0.28, 0.06, 8, 24);
+      const ringGeo = new THREE.TorusGeometry(0.34, 0.07, 8, 24);
       const ringMat = new THREE.MeshStandardMaterial({ color: 0xffd76a, roughness: 0.2, metalness: 0.9, emissive: 0x6a4a00, emissiveIntensity: 0.6 });
-      const haloGeo = new THREE.TorusGeometry(0.42, 0.035, 6, 24);
+      const haloGeo = new THREE.TorusGeometry(0.52, 0.042, 6, 24);
       const haloMat = new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0, depthWrite: false });
       const ab = new Bake();
       for (const th of ARM_TH) {
-        const ax = Math.cos(th) * (DECK_R + 1.5);
-        const az = Math.sin(th) * (DECK_R + 1.5);
-        const ix = Math.cos(th) * (DECK_R + 0.45);
-        const iz = Math.sin(th) * (DECK_R + 0.45);
-        ab.add(new THREE.CylinderGeometry(0.12, 0.17, 2.98, 10), M.darkWood, [ax, 1.49, az]);
-        ab.add(rod(V(ax, 2.78, az), V(ix, 2.72, iz), 0.07, 6), M.gold);
-        ab.add(rod(V(ix, 2.72, iz), V(ix, 2.56, iz), 0.035, 5), M.gold);
-        ab.add(new THREE.SphereGeometry(0.15, 9, 7), M.bulbY, [ax, 3.02, az]);
-        ab.add(new THREE.TorusGeometry(0.33, 0.075, 6, 16), M.leaf, [ax, 2.05, az], [Math.PI / 2, 0, 0]);
-        ab.add(new THREE.SphereGeometry(0.08, 6, 5), M.red, [ax + 0.2, 1.95, az]);
+        const ax = Math.cos(th) * (DECK_R + 2.0);
+        const az = Math.sin(th) * (DECK_R + 2.0);
+        const ix = Math.cos(th) * (DECK_R + 0.62);
+        const iz = Math.sin(th) * (DECK_R + 0.62);
+        ab.add(new THREE.CylinderGeometry(0.15, 0.22, 4.0, 10), M.darkWood, [ax, 2.0, az]);
+        ab.add(rod(V(ax, 3.78, az), V(ix, 3.66, iz), 0.085, 6), M.gold);
+        ab.add(rod(V(ix, 3.66, iz), V(ix, 3.44, iz), 0.04, 5), M.gold);
+        ab.add(new THREE.SphereGeometry(0.18, 9, 7), M.bulbY, [ax, 4.08, az]);
+        ab.add(new THREE.TorusGeometry(0.4, 0.09, 6, 16), M.leaf, [ax, 2.8, az], [Math.PI / 2, 0, 0]);
+        ab.add(new THREE.SphereGeometry(0.095, 6, 5), M.red, [ax + 0.25, 2.66, az]);
         const rm = new THREE.Mesh(ringGeo, ringMat);
-        rm.position.set(ix, 2.5, iz);
+        rm.position.set(ix, 3.3, iz);
         rm.rotation.y = -th;
         rm.castShadow = true;
         root.add(rm);
@@ -689,11 +690,11 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
         gm.renderOrder = 3;
         root.add(gm);
         ringGlow.push(gm);
-        addGlow(world(f, V(ax, 3.02, az)), 0xffd36a);
+        addGlow(world(f, V(ax, 4.08, az)), 0xffd36a);
       }
       root.add(ab.build(true));
-      addGlow(world(f, V(0, 3.6, 0)), 0xffd38a);
-      addGlow(world(f, V(0, 7.15, 0)), 0xffd36a);
+      addGlow(world(f, V(0, 5.8, 0)), 0xffd38a);
+      addGlow(world(f, V(0, 11.45, 0)), 0xffd36a);
 
       const cCenter = world(f, V(0, 0, 0));
       const tmpSeat = V(0, 0, 0);
@@ -767,9 +768,9 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
           const rx = out.x - cCenter.x;
           const rz = out.z - cCenter.z;
           const rl = Math.hypot(rx, rz) || 1;
-          out.x += (rx / rl) * 0.62;
-          out.z += (rz / rl) * 0.62;
-          out.y += 1.06; // ความสูงสายตาคนที่นั่งอยู่บนหลังกวางหรือในเลื่อน
+          out.x += (rx / rl) * 0.8;
+          out.z += (rz / rl) * 0.8;
+          out.y += 1.26; // ความสูงสายตาคนที่นั่งอยู่บนหลังกวางหรือในเลื่อน
           return out;
         },
         // หันหน้าไปตามทิศที่กำลังเคลื่อนที่ (ตั้งฉากกับรัศมี) คิดจากพิกัดโลกจริง
@@ -791,7 +792,7 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
         }
         mounts.forEach((h, k) => {
           const th = h.userData.th as number;
-          h.position.set(Math.cos(th) * MOUNT_R, 1.5 + (r ? 0 : Math.sin(t * 2.1 + k * (Math.PI / 2)) * 0.36), Math.sin(th) * MOUNT_R);
+          h.position.set(Math.cos(th) * MOUNT_R, 1.95 + (r ? 0 : Math.sin(t * 2.1 + k * (Math.PI / 2)) * 0.46), Math.sin(th) * MOUNT_R);
           // ที่นั่งเอนตามแรงเหวี่ยงนิดหน่อย ดูมีน้ำหนัก
           h.rotation.z = r ? 0 : -cSpeed * 0.16;
         });
@@ -805,7 +806,7 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
           }
           const rm = ringMeshes[i];
           rm.rotation.z = r ? 0 : t * 1.6 + i;
-          rm.position.y = 2.5 + (r ? 0 : Math.sin(t * 2 + i) * 0.05);
+          rm.position.y = 3.3 + (r ? 0 : Math.sin(t * 2 + i) * 0.055);
           // วงเรืองรอบห่วงสว่างขึ้นตอนที่นั่งเข้าใกล้ บอกจังหวะให้ดูจากในฉากได้ด้วย
           const gm = ringGlow[i];
           gm.position.copy(rm.position);
