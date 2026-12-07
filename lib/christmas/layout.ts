@@ -111,9 +111,9 @@ export const AVENUE_HALF = 1.4;
 export type PlazaFeature = { kind: "ferris" | "carousel" | "rink" | "market" | "gifts" | "globe" | "stable" | "garden"; x: number; z: number; r: number; a: number };
 export const PLAZA_FEATURES: PlazaFeature[] = (
   [
-    ["ferris", 53, 35, 5.6],
+    ["ferris", 53, 35, 7.6], // ชิงช้าใหญ่ขึ้นและมีชานชาลายื่นออกมา
     ["globe", 38, 20, 3],
-    ["carousel", 122, 30, 4.6],
+    ["carousel", 122, 30, 9.6], // ม้าหมุนกว้างขึ้นมาก ต้องกันพื้นที่ให้พอ ไม่งั้นมีของไปวางทับ
     ["gifts", 140, 18.5, 3],
     ["stable", 150, 41, 3.8],
     ["market", 193, 38, 4.8],

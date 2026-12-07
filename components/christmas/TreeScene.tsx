@@ -2062,7 +2062,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       // ชิงช้าสูงสิบหกหน่วยครึ่ง ต้องถอยไกลและเงยขึ้นจึงเห็นทั้งวง
       if (kind === "ferris") return { pos: c.clone().addScaledVector(d, tall ? 36 : 29).setY(tall ? 16 : 13), tgt: c.clone().setY(9) };
       // ม้าหมุนเตี้ยกว่า แต่ต้องเห็นทั้งหลังคาและแขนจ่ายห่วง
-      if (kind === "carousel") return { pos: c.clone().addScaledVector(d, tall ? 23 : 17.5).setY(tall ? 9.6 : 7.2), tgt: c.clone().setY(tall ? 3 : 3.8) };
+      if (kind === "carousel") return { pos: c.clone().addScaledVector(d, tall ? 31 : 24).setY(tall ? 13 : 10), tgt: c.clone().setY(tall ? 4 : 5) };
       // ลานสเก็ตกว้างกว่าสถานที่อื่น ต้องถอยกล้องออกให้เห็นทั้งลาน
       const far = kind === "rink" ? 1.65 : 1;
       return { pos: c.clone().addScaledVector(d, (tall ? 12 : 9.5) * far).setY((tall ? 6.2 : 4.6) * (kind === "rink" ? 1.5 : 1)), tgt: c.clone().addScaledVector(d, tall ? -1.5 : 0).setY(tall ? -0.8 : 0.4) };
