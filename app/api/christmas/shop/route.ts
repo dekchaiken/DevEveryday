@@ -5,6 +5,9 @@ import { getRoom } from "@/lib/christmas/rooms";
 import { coinBalance, spendCoins } from "@/lib/christmas/coins";
 import { DAILY_SLOT_CAP, PACKS, SPECIAL_PRICE, SPECIAL_SHAPES, addSlots, boughtSlots, boughtToday, isSpecialShape, ownedShapes, ownsShape, unlockShape } from "@/lib/christmas/shop";
 import { ornamentsLeft } from "@/lib/christmas/ornamentQuota";
+
+// ใช้เมื่ออ่านค่าตั้งค่าระบบไม่ได้ ร้านจะได้ยังเปิดดูได้
+const DEFAULT_QUOTA = 3;
 import { rateOk } from "@/lib/christmas/store";
 import { maskIp, writeLog } from "@/lib/christmas/log";
 
@@ -14,13 +17,30 @@ export const maxDuration = 60;
 
 const SHAPE_LIST = SPECIAL_SHAPES.map((id) => ({ id, price: SPECIAL_PRICE[id] }));
 
+// ตัวเลขในหน้าร้านเป็นแค่ข้อมูลแสดงผล ถ้าอ่านจากฐานข้อมูลไม่ได้สักตัว
+// ไม่ควรทำให้ทั้งร้านเปิดไม่ขึ้น (ของเดิมพังทั้งร้านเพราะอ่านรูปทรงที่ปลดล็อกไม่ได้)
+// จึงคืนค่าเท่าที่อ่านได้ แล้วบันทึกตัวที่อ่านไม่ได้ไว้ดูทีหลัง
+async function safe<T>(p: Promise<T>, fallback: T, what: string): Promise<T> {
+  try {
+    return await p;
+  } catch (e) {
+    console.error(`[shop] อ่าน ${what} ไม่ได้`, e);
+    return fallback;
+  }
+}
+
 async function state(room: string, clientId: string, base: number) {
-  const [coins, bought, today, shapes] = await Promise.all([coinBalance(clientId), boughtSlots(room, clientId), boughtToday(room, clientId), ownedShapes(clientId)]);
+  const [coins, bought, today, shapes] = await Promise.all([
+    safe(coinBalance(clientId), 0, "ยอดเหรียญ"),
+    safe(boughtSlots(room, clientId), 0, "สิทธิ์ที่ซื้อไว้"),
+    safe(boughtToday(room, clientId), 0, "สิทธิ์ที่ซื้อวันนี้"),
+    safe(ownedShapes(clientId), [] as string[], "รูปทรงที่ปลดล็อก"),
+  ]);
   return {
     coins,
     bought,
     todayLeft: Math.max(0, DAILY_SLOT_CAP - today),
-    left: await ornamentsLeft(room, clientId, base + bought),
+    left: await safe(ornamentsLeft(room, clientId, base + bought), base + bought, "สิทธิ์แขวนที่เหลือ"),
     limit: base + bought,
     packs: PACKS,
     shapes: SHAPE_LIST,
@@ -34,7 +54,8 @@ export async function GET(req: Request) {
   const room = getRoom(q.get("room"));
   if (!room) return NextResponse.json({ error: "ไม่พบห้องนี้" }, { status: 400 });
   const clientId = q.get("clientId") ?? "";
-  const base = (await getConfig()).activities.ornamentQuota;
+  const cfg = await safe(getConfig(), null, "ตั้งค่าระบบ");
+  const base = cfg?.activities.ornamentQuota ?? DEFAULT_QUOTA;
   return NextResponse.json(await state(room.id, clientId, base), { headers: { "Cache-Control": "no-store" } });
 }
 

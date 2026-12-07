@@ -349,11 +349,12 @@ function stickerImage(kind: StickerKind): Promise<HTMLImageElement> {
     }
   });
 }
-async function preloadStickers(props: CardProp[]) {
+export async function preloadStickers(props: CardProp[]) {
   await Promise.all([...new Set(props.map((p) => p.kind))].map(stickerImage));
 }
 
-function drawProps(g: CanvasRenderingContext2D, props: CardProp[], w: number, h: number) {
+// วาดสติ๊กเกอร์ลงบนกรอบขนาด w x h โดยนับพิกัดเป็นสัดส่วน (เรียกหลัง preloadStickers แล้วเท่านั้น)
+export function drawProps(g: CanvasRenderingContext2D, props: CardProp[], w: number, h: number) {
   const size = w * 0.15; // .xc-prop { width: 15%; aspect-ratio: 1 }
   for (const p of props) {
     const img = stickerCache.get(p.kind);

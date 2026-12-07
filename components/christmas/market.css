@@ -301,3 +301,34 @@
   color: #ffe6ad;
   font-size: 10px;
 }
+
+/* ตอนโหลดข้อมูลร้านไม่ได้: บอกให้ชัดว่าอ่านยอดไม่ได้ และมีปุ่มลองใหม่ในบรรทัดเดียวกัน */
+.xmk-wallet-err {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  color: #c8323f;
+}
+.xmk-retry {
+  margin-left: 8px;
+  padding: 3px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: #c8323f;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.xmk-retry:hover {
+  background: #a82732;
+}
+.xmk-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 18px 0;
+  text-align: center;
+  font-size: 13px;
+  color: #6b6a5a;
+}

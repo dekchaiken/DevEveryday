@@ -7,11 +7,13 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ZONE, ZONE_CARD_SLOTS, ZONE_GATE_ANGLE, ZONE_RAIL_Y, ZONE_RINGS, ZONE_WALL_R, ZONE_WALL_TOP, ZONE_WALKWAYS, ZONE_WALLS, type ZoneCardSlot } from "@/lib/christmas/layout";
 import { buildTreeModel } from "./treeModel";
+import { drawProps, preloadStickers } from "./cardCanvas";
+import type { CardProp } from "@/lib/christmas/cardSpec";
 import { buildCottage, candyStripes, giftBox, miniPine, woodMaterial } from "./zoneScenery";
 import { buildZoneSign, ZONE_SIGN_H } from "./giantSign";
 import { glowPoints } from "./glowPoints";
 
-export type VillageCard = { id: string; envelope: string; name: string; color?: string; pattern?: string; ink?: string };
+export type VillageCard = { id: string; envelope: string; name: string; color?: string; pattern?: string; ink?: string; props?: CardProp[] };
 export type CardEntry = { id: string; pos: THREE.Vector3; normal: THREE.Vector3; stop: number };
 export type WishVillage = {
   group: THREE.Group; // วางไว้ที่จุดกลางโซน
@@ -42,8 +44,9 @@ const ENV_HEX: Record<string, [string, string, string]> = {
 // ---------- แผ่นรวมลายซอง: ช่องละ 128×80 พิกเซล 16 คอลัมน์ × 25 แถว ----------
 const ATLAS_W = 2048;
 const ATLAS_H = 2048;
-const CELL_W = 128;
-const CELL_H = 80;
+// ช่องหนึ่งซองในผืนรวม: ใหญ่พอให้สติ๊กเกอร์ที่เจ้าของแปะไว้ยังอ่านออกตอนเดินเข้าไปดูใกล้ ๆ
+const CELL_W = 192;
+const CELL_H = 120;
 const COLS = ATLAS_W / CELL_W;
 const ROWS = Math.floor(ATLAS_H / CELL_H);
 const PER_ATLAS = COLS * ROWS;
@@ -54,7 +57,7 @@ function darken(hex: string, k: number) {
   const f = (v: number) => Math.max(0, Math.round(v * (1 - k)));
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
-function drawEnvelope(g: CanvasRenderingContext2D, x0: number, y0: number, env: string, name: string, custom?: { color?: string; pattern?: string; ink?: string }) {
+function drawEnvelope(g: CanvasRenderingContext2D, x0: number, y0: number, env: string, name: string, custom?: { color?: string; pattern?: string; ink?: string; props?: CardProp[] }) {
   const w = CELL_W - 4;
   const h = CELL_H - 4;
   const x = x0 + 2;
@@ -74,8 +77,8 @@ function drawEnvelope(g: CanvasRenderingContext2D, x0: number, y0: number, env: 
     g.fillStyle = custom.ink ?? "rgba(255,255,255,0.55)";
     g.strokeStyle = custom.ink ?? "rgba(255,255,255,0.55)";
     g.globalAlpha = 0.55;
-    g.lineWidth = 2;
-    const step = 12;
+    g.lineWidth = 2 * (w / 124);
+    const step = 12 * (w / 124);
     if (custom.pattern === "stripes" || custom.pattern === "candy") {
       for (let k = -h; k < w; k += step) {
         g.beginPath();
@@ -84,10 +87,12 @@ function drawEnvelope(g: CanvasRenderingContext2D, x0: number, y0: number, env: 
         g.stroke();
       }
     } else if (custom.pattern === "gingham") {
-      for (let k = 0; k < w; k += step) g.fillRect(x + k, y, 4, h);
-      for (let k = 0; k < h; k += step) g.fillRect(x, y + k, w, 4);
+      const bar = 4 * (w / 124);
+      for (let k = 0; k < w; k += step) g.fillRect(x + k, y, bar, h);
+      for (let k = 0; k < h; k += step) g.fillRect(x, y + k, w, bar);
     } else {
-      for (let yy = 4; yy < h; yy += step) for (let xx = 4 + ((yy / step) % 2) * 6; xx < w; xx += step) g.fillRect(x + xx, y + yy, 2.5, 2.5);
+      const dot = 2.5 * (w / 124);
+      for (let yy = step / 3; yy < h; yy += step) for (let xx = step / 3 + ((Math.round(yy / step) % 2) * step) / 2; xx < w; xx += step) g.fillRect(x + xx, y + yy, dot, dot);
     }
     g.restore();
   }
@@ -105,24 +110,36 @@ function drawEnvelope(g: CanvasRenderingContext2D, x0: number, y0: number, env: 
   g.lineTo(x + w, y);
   g.closePath();
   g.fill();
+  const k = w / 124; // ขนาดอ้างอิงเดิมของช่อง ใช้ย่อ/ขยายรายละเอียดตามขนาดช่องจริง
   g.strokeStyle = "rgba(255,215,106,0.85)";
-  g.lineWidth = 2;
-  g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  g.lineWidth = 2 * k;
+  g.strokeRect(x + k, y + k, w - 2 * k, h - 2 * k);
   g.fillStyle = "#ffd76a";
   g.beginPath();
-  g.arc(x + w / 2, y + h * 0.56, 6.5, 0, Math.PI * 2);
+  g.arc(x + w / 2, y + h * 0.56, 6.5 * k, 0, Math.PI * 2);
   g.fill();
   g.fillStyle = "#b3261e";
   g.beginPath();
-  g.arc(x + w / 2, y + h * 0.56, 3, 0, Math.PI * 2);
+  g.arc(x + w / 2, y + h * 0.56, 3 * k, 0, Math.PI * 2);
   g.fill();
+  // ของตกแต่งที่เจ้าของแปะไว้บนซอง พิกัดเป็นสัดส่วนเหมือนกับที่หน้าออกแบบใช้
+  // (เรียกได้ต่อเมื่อโหลดรูปสติ๊กเกอร์ไว้แล้ว ถ้ายังไม่โหลดฟังก์ชันจะข้ามให้เอง)
+  if (custom?.props?.length) {
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip();
+    g.translate(x, y);
+    drawProps(g, custom.props, w, h);
+    g.restore();
+  }
   g.fillStyle = ink;
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.font = "700 10px 'IBM Plex Sans Thai', sans-serif";
-  g.fillText("✦ อวยพร ✦", x + w / 2, y + 11);
-  g.font = "600 13px 'IBM Plex Sans Thai', sans-serif";
-  g.fillText(name.slice(0, 14), x + w / 2, y + h - 12, w - 8);
+  g.font = `700 ${10 * k}px 'IBM Plex Sans Thai', sans-serif`;
+  g.fillText("✦ อวยพร ✦", x + w / 2, y + 11 * k);
+  g.font = `600 ${13 * k}px 'IBM Plex Sans Thai', sans-serif`;
+  g.fillText(name.slice(0, 14), x + w / 2, y + h - 12 * k, w - 8 * k);
 }
 
 // ---------- พื้นหมู่บ้าน: หิมะ ลานหินกลาง ทางเดินวงแหวนสองวง และทางจากประตู ----------
@@ -570,7 +587,7 @@ export function buildWishVillage(opts: { glowTex: THREE.Texture; small: boolean 
   };
   function setCards(list: VillageCard[]) {
     const shown = list.slice(0, ZONE_CARD_SLOTS.length);
-    const key = shown.map((c) => `${c.id}:${c.envelope}:${c.name}:${c.color ?? ""}:${c.pattern ?? ""}`).join("|");
+    const key = shown.map((c) => `${c.id}:${c.envelope}:${c.name}:${c.color ?? ""}:${c.pattern ?? ""}:${c.ink ?? ""}:${(c.props ?? []).map((p) => `${p.kind}${p.x.toFixed(2)}${p.y.toFixed(2)}${p.r}${p.s}`).join(",")}`).join("|");
     if (key === lastKey) return;
     lastKey = key;
     clearCards();
@@ -587,16 +604,30 @@ export function buildWishVillage(opts: { glowTex: THREE.Texture; small: boolean 
       const pos = new THREE.Vector3(slot.x, slot.y - CARD_DROP, slot.z).addScaledVector(normal, CARD_OUT);
       entries.push({ id: c.id, pos, normal, stop: slot.stop, slot, atlas: a, local: i % PER_ATLAS });
     });
-    for (let a = 0; a < need; a++) {
+    // วาดซองทุกใบลงผืนรวม (แยกไว้เพราะต้องวาดซ้ำอีกรอบหลังรูปสติ๊กเกอร์โหลดเสร็จ)
+    const paint = (a: number) => {
       const at = atlases[a];
       const g = at.canvas.getContext("2d");
-      if (g) {
-        g.clearRect(0, 0, ATLAS_W, ATLAS_H);
-        entries.forEach((en, i) => {
-          if (en.atlas === a) drawEnvelope(g, (en.local % COLS) * CELL_W, Math.floor(en.local / COLS) * CELL_H, shown[i].envelope, shown[i].name, shown[i]);
-        });
-      }
+      if (!g) return;
+      g.clearRect(0, 0, ATLAS_W, ATLAS_H);
+      entries.forEach((en, i) => {
+        if (en.atlas === a) drawEnvelope(g, (en.local % COLS) * CELL_W, Math.floor(en.local / COLS) * CELL_H, shown[i].envelope, shown[i].name, shown[i]);
+      });
       at.tex.needsUpdate = true;
+    };
+    // สติ๊กเกอร์เป็นรูป SVG ที่ต้องโหลดก่อนถึงจะวาดลงผ้าใบได้
+    // จึงวาดซองรอบแรกไปก่อน (ยังไม่มีสติ๊กเกอร์) แล้วค่อยวาดทับเมื่อรูปพร้อม กำแพงจะได้ไม่ว่างระหว่างรอ
+    const allProps = shown.flatMap((c) => c.props ?? []);
+    if (allProps.length) {
+      const mine = key;
+      void preloadStickers(allProps).then(() => {
+        if (mine !== lastKey) return; // รายการเปลี่ยนไปแล้วระหว่างรอโหลด
+        for (let a = 0; a < atlases.length; a++) paint(a);
+      });
+    }
+    for (let a = 0; a < need; a++) {
+      const at = atlases[a];
+      paint(a);
       const geo = cardGeo.clone();
       const cell = new Float32Array(counts[a] * 4);
       const mesh = new THREE.InstancedMesh(geo, at.mat, counts[a]);
