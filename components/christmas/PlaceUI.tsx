@@ -389,12 +389,18 @@ export function ObservatoryPanel({
 // ---------- ชิงช้าสวรรค์ ----------
 // ก่อนขึ้น: การ์ดชวนขึ้นพร้อมบอกว่าจะได้เห็นอะไร · ระหว่างนั่ง: แถบความสูงกับปุ่มถ่ายรูป/ลง
 // ---------- ม้าหมุน ----------
-// ตอนยังไม่ขึ้น: การ์ดแนะนำกับปุ่มขึ้น · ตอนนั่งอยู่: ปุ่มคว้าห่วงใหญ่ ๆ (นิ้วโป้งเอื้อมถึงบนมือถือ)
+// เกมจับจังหวะ: วงแหวนบนปุ่มจะหดเข้าหาวงกลางเมื่อใกล้ถึงห่วง
+// กดตอนวงซ้อนกันพอดี = เป๊ะ ได้คอมโบ · เฉียด = ได้ห่วงแต่คอมโบคงเดิม · นอกจังหวะ = คอมโบหลุด
 export function CarouselPanel({
   spinning,
   boarding,
   rings,
-  reach,
+  combo,
+  best,
+  laps,
+  aim,
+  ready,
+  hit,
   total,
   coarse,
   onSpin,
@@ -403,9 +409,14 @@ export function CarouselPanel({
 }: {
   spinning: boolean;
   boarding: boolean;
-  rings: number; // ห่วงที่คว้าได้ในรอบนี้
-  reach: boolean; // ตอนนี้เอื้อมถึงห่วงหรือยัง
-  total: number; // ห่วงสะสมทั้งหมดของเครื่องนี้
+  rings: number;
+  combo: number;
+  best: number;
+  laps: number;
+  aim: number; // 0 = ยังไกล, 1 = ตรงจังหวะพอดี
+  ready: boolean;
+  hit: "perfect" | "good" | "miss" | null;
+  total: number;
   coarse: boolean;
   onSpin: (on: boolean) => void;
   onGrab: () => void;
@@ -424,36 +435,49 @@ export function CarouselPanel({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [spinning, onGrab]);
+
   if (spinning || boarding) {
+    // วงนำจะหดจาก 2.1 เท่าลงมาซ้อนวงกลางพอดีเมื่อถึงจังหวะ
+    const guide = 1 + (1 - aim) * 1.1;
     return (
       <>
-        <div className="xcr-hud" aria-live="polite">
+        <div className="xcr-hud" aria-live="off">
           <span className="xcr-ring" aria-hidden />
           <b>{rings}</b>
-          <small>ห่วง · {rings * 3} เหรียญ</small>
+          <small>ห่วง</small>
+          <i className={`xcr-combo ${combo > 1 ? "is-hot" : ""}`}>{combo > 1 ? `คอมโบ ×${combo}` : `รอบที่ ${laps + 1}`}</i>
         </div>
-        <button type="button" className={`xcr-grab ${reach ? "is-on" : ""}`} disabled={!spinning} onClick={onGrab} aria-label="คว้าห่วงทอง">
+        {hit && (
+          <div className={`xcr-pop is-${hit}`} key={`${rings}-${combo}-${hit}`} aria-live="polite">
+            {hit === "perfect" ? `เป๊ะ! +${3 * Math.min(Math.max(combo, 1), 3)} เหรียญ` : hit === "good" ? "ได้! +3 เหรียญ" : "พลาด…"}
+          </div>
+        )}
+        <button type="button" className={`xcr-grab ${ready ? "is-on" : ""}`} disabled={!spinning} onClick={onGrab} aria-label="คว้าห่วงทอง">
+          <span className="xcr-guide" style={{ transform: `translate(-50%, -50%) scale(${guide.toFixed(3)})`, opacity: aim > 0.02 ? 1 : 0 }} aria-hidden />
           <span className="xcr-grab-ring" aria-hidden />
-          {boarding ? "กำลังขึ้น…" : reach ? "คว้าเลย!" : "รอให้ถึงห่วง"}
+          <em>{boarding ? "กำลังขึ้น…" : ready ? "คว้า!" : "จับจังหวะ"}</em>
         </button>
         <div className="xpl-scope-bar">
           <button type="button" className="xpl-cta is-ghost" data-esc-home onClick={() => onSpin(false)}>
-            ลงจากม้าหมุน
+            ลงจากม้าหมุน{rings > 0 ? ` · ${rings} ห่วง` : ""}
           </button>
         </div>
       </>
     );
   }
   return (
-    <Sheet kind="carousel" kicker="ม้าหมุน" title="คว้าห่วงทองให้ทัน" onBack={onBack}>
-      <p>นั่งบนหลังกวางเรนเดียร์หรือในเลื่อนซานต้า พอหมุนผ่านแขนจ่ายห่วงให้กด{coarse ? "ปุ่มคว้า" : "ปุ่มคว้าหรือเคาะเว้นวรรค"}ให้ทันจังหวะ ได้ห่วงละ 3 เหรียญเทศกาล เอาไปแลกสิทธิ์แขวนกับลูกบอลพิเศษที่ตลาดได้</p>
+    <Sheet kind="carousel" kicker="ม้าหมุน" title="คว้าห่วงทองให้ตรงจังหวะ" onBack={onBack}>
+      <p>
+        นั่งบนหลังกวางเรนเดียร์หรือในเลื่อนซานต้า รอบลานมีแขนจ่ายห่วงสี่ต้น พอหมุนเข้าใกล้ต้นไหนวงแหวนบนปุ่มจะหดเข้ามา
+        กดตอนวงซ้อนกันพอดีได้ <b>เป๊ะ</b> คอมโบขึ้นและได้เหรียญมากขึ้นเรื่อย ๆ กดเฉียดก็ยังได้ห่วง แต่กดนอกจังหวะคอมโบหลุด
+      </p>
       <div className="xpl-row">
-        <small>{total > 0 ? `คว้าห่วงไปแล้วทั้งหมด ${total.toLocaleString("th-TH")} ห่วง` : "ยังไม่เคยคว้าห่วง ลองสักรอบ"}</small>
+        <small>{total > 0 ? `คว้าห่วงไปแล้วทั้งหมด ${total.toLocaleString("th-TH")} ห่วง${best > 0 ? ` · คอมโบดีสุด ×${best}` : ""}` : "ยังไม่เคยคว้าห่วง ลองสักรอบ"}</small>
       </div>
       <button type="button" className="xpl-cta" onClick={() => onSpin(true)}>
         ขึ้นม้าหมุน
       </button>
-      <p className="xpl-hint">ห่วงจะกลับมาใหม่ทุก ๆ สองวินาทีกว่า ๆ หมุนไปเรื่อย ๆ ก็เก็บได้เรื่อย ๆ</p>
+      <p className="xpl-hint">ยิ่งหมุนหลายรอบวงยิ่งเร็ว จังหวะยิ่งแคบ · {coarse ? "ลากนิ้วเพื่อหันมองรอบตัว" : "ลากเมาส์หรือกดลูกศรเพื่อหันมอง เคาะเว้นวรรคเพื่อคว้า"}</p>
     </Sheet>
   );
 }

@@ -356,7 +356,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   // ชิงช้าสวรรค์
   const [ride, setRide] = useState({ riding: false, height: 0, atTop: false, turns: 0, boarding: false });
   const [ridesTaken, setRidesTaken] = useState(0);
-  const [spin, setSpin] = useState({ spinning: false, rings: 0, reach: false, boarding: false });
+  const [spin, setSpin] = useState<{ spinning: boolean; rings: number; combo: number; best: number; laps: number; aim: number; ready: boolean; hit: "perfect" | "good" | "miss" | null; boarding: boolean }>({ spinning: false, rings: 0, combo: 0, best: 0, laps: 0, aim: 0, ready: false, hit: null, boarding: false });
   const [ringsTaken, setRingsTaken] = useState(0);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
@@ -1761,14 +1761,20 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           spinning={spin.spinning}
           boarding={spin.boarding}
           rings={spin.rings}
-          reach={spin.reach}
+          combo={spin.combo}
+          best={spin.best}
+          laps={spin.laps}
+          aim={spin.aim}
+          ready={spin.ready}
+          hit={spin.hit}
           total={ringsTaken}
           coarse={coarse}
           onSpin={(on) => treeRef.current?.spin(on)}
           onGrab={() => {
-            if (!treeRef.current?.grabRing()) return;
-            // ห่วงละ 3 เหรียญ (อัตราเดียวกับที่เซิร์ฟเวอร์ตั้งไว้ใน lib/christmas/coins.ts)
-            earnCoins("ring", 1);
+            const r = treeRef.current?.grabRing();
+            if (!r || !r.units) return;
+            // หนึ่งหน่วย = 3 เหรียญ (อัตรา ring ในเซิร์ฟเวอร์) กดเป๊ะแล้วคอมโบคูณเพิ่มได้ถึงสามหน่วย
+            earnCoins("ring", r.units);
             setRingsTaken((n) => {
               const next = n + 1;
               try {
