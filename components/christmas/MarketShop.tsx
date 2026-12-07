@@ -136,8 +136,8 @@ export function MarketShop({ roomId, onClose, onBought }: { roomId: string; onCl
 
         <div className="xmk-wallet">
           <span className="xmk-coin is-big" aria-hidden />
-          <b>{coins.toLocaleString("th-TH")}</b>
-          <small>เหรียญที่มี</small>
+          {s ? <b>{coins.toLocaleString("th-TH")}</b> : <span className="xmk-sk xmk-sk-coins" aria-hidden />}
+          <small>{s ? "เหรียญที่มี" : "กำลังเปิดร้าน"}</small>
           {s && (
             <em>
               แขวนได้อีก {s.left} จาก {s.limit} ลูก{s.bought > 0 ? ` (แลกมาแล้ว ${s.bought})` : ""}
@@ -146,8 +146,17 @@ export function MarketShop({ roomId, onClose, onBought }: { roomId: string; onCl
           {failed && <em className="xmk-wallet-err">ยังอ่านยอดเหรียญไม่ได้</em>}
         </div>
 
-        <div className="xmk-packs">
-          {!packs.length && <p className="xmk-empty">{failed ? "ยังต่อกับร้านไม่ได้ กดลองใหม่ด้านล่าง" : "กำลังเปิดร้าน…"}</p>}
+        <div className="xmk-packs" aria-busy={!s && !failed}>
+          {!packs.length && failed && <p className="xmk-empty">ยังต่อกับร้านไม่ได้ กดลองใหม่ด้านล่าง</p>}
+          {!packs.length &&
+            !failed &&
+            [0, 1, 2].map((i) => (
+              <div key={i} className="xmk-pack is-sk" aria-hidden>
+                <span className="xmk-sk xmk-sk-title" />
+                <span className="xmk-sk xmk-sk-price" />
+                <span className="xmk-sk xmk-sk-note" />
+              </div>
+            ))}
           {packs.map((p) => {
             const can = coins >= p.price && !capped && p.slots <= (s?.todayLeft ?? 0);
             return (
@@ -177,6 +186,20 @@ export function MarketShop({ roomId, onClose, onBought }: { roomId: string; onCl
         )}
         <p className="xmk-cap">{!s ? "จำกัดวันละ 5 สิทธิ์ต่อห้อง เพื่อให้ต้นเป็นของทุกคน" : capped ? "วันนี้แลกครบ 5 สิทธิ์แล้ว พรุ่งนี้มาใหม่ได้" : `วันนี้แลกได้อีก ${s.todayLeft} สิทธิ์ (จำกัดวันละ 5 เพื่อให้ต้นเป็นของทุกคน)`}</p>
 
+        {!shapes.length && !failed && (
+          <div className="xmk-shapes" aria-hidden>
+            <span className="xmk-sk xmk-sk-kicker" />
+            <span className="xmk-sk xmk-sk-line" />
+            <div className="xmk-shape-row">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="xmk-shape is-sk">
+                  <span className="xmk-sk xmk-sk-orb" />
+                  <span className="xmk-sk xmk-sk-title" />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {shapes.length > 0 && (
           <div className="xmk-shapes">
             <span className="xmas-mission-kicker">ลูกบอลพิเศษ · แลกที่นี่เท่านั้น</span>
@@ -217,6 +240,9 @@ export function MarketShop({ roomId, onClose, onBought }: { roomId: string; onCl
             </li>
             <li>
               <b>ลานสเก็ต</b> 1 ดาว = 3 เหรียญ
+            </li>
+            <li>
+              <b>ม้าหมุน</b> คว้าห่วง 1 ห่วง = 3 เหรียญ (กดเป๊ะติดกันได้ถึง 9)
             </li>
             <li>
               <b>ล่าของขวัญ</b> 1 กล่อง = 10 เหรียญ

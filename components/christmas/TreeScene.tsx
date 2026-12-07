@@ -68,7 +68,7 @@ export type TreeSceneHandle = {
   scopeLock: (on: boolean) => void; // ล็อกกล้องโทรทรรศน์ตามซานต้า/ดวงจันทร์ หรือปล่อยให้ส่ายเอง
   ride: (on: boolean) => void; // ขึ้น/ลงกระเช้าชิงช้าสวรรค์
   spin: (on: boolean) => void; // ขึ้น/ลงม้าหมุน
-  grabRing: () => boolean; // คว้าห่วงทองตอนหมุนผ่านแขนจ่ายห่วง
+  grabRing: () => { hit: "perfect" | "good" | "miss"; units: number }; // คว้าห่วงทอง + จำนวนหน่วยเหรียญที่ได้
   snapshot: () => string; // ภาพหน้าจอฉากสามมิติตอนนี้ (PNG data URL)
   dropGift: (g: GiftRecord) => void; // ของขวัญใหม่ตกลงใต้ต้น พร้อมกล้องหันไปดู
   highlightDecor: (slot: number) => void;
@@ -128,8 +128,8 @@ type Props = {
   onMeteor?: () => void; // ดาวตกวิ่งผ่านกล้องโทรทรรศน์
   onScopeLock?: (locked: boolean) => void; // กล้องโทรทรรศน์ล็อกเป้าอยู่หรือไม่ (ลากจอเองแล้วจะปลดล็อก)
   onRide?: (s: { riding: boolean; height: number; atTop: boolean; turns: number; boarding: boolean }) => void;
-  // ม้าหมุน: กำลังนั่งอยู่ไหม เก็บห่วงได้กี่ห่วง และตอนนี้เอื้อมถึงห่วงหรือยัง
-  onSpin?: (s: { spinning: boolean; rings: number; reach: boolean; boarding: boolean }) => void;
+  // ม้าหมุน: สถานะเกมคว้าห่วง (aim = ความใกล้จังหวะ 0..1 ใช้วาดวงแหวนย่อบนปุ่ม)
+  onSpin?: (s: { spinning: boolean; rings: number; combo: number; best: number; laps: number; aim: number; ready: boolean; hit: "perfect" | "good" | "miss" | null; boarding: boolean }) => void;
   gifts?: GiftRecord[]; // ของขวัญที่ผู้เล่นห่อแล้ววางใต้ต้น
   onZoneTap?: (kind: ZoneKind) => void;
   onPileGift?: (g: GiftRecord) => void;
@@ -579,11 +579,11 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         dropLock();
       }
       // ส่องกล้องโทรทรรศน์: ลูกศรส่ายกล้อง · + / - ซูมเข้าออก (ใช้ได้ทั้งเมาส์และคีย์บอร์ด)
-      if (!scoping && !riding) return;
+      if (!scoping && !riding && !spinning) return;
       const step = (camera.fov / 14) * 0.075;
       let used = true;
-      if (e.code === "ArrowLeft") aimYaw += step;
-      else if (e.code === "ArrowRight") aimYaw -= step;
+      if (e.code === "ArrowLeft") spinning ? (spinLook += step) : (aimYaw += step);
+      else if (e.code === "ArrowRight") spinning ? (spinLook -= step) : (aimYaw -= step);
       else if (e.code === "ArrowUp") aimPitch = Math.min(1.45, aimPitch + step);
       else if (e.code === "ArrowDown") aimPitch = Math.max(-0.1, aimPitch - step);
       else if (e.code === "Equal" || e.code === "NumpadAdd") camera.fov = Math.max(SCOPE_FOV_MIN, camera.fov * 0.88);
@@ -744,8 +744,14 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // นั่งม้าหมุน: กล้องเกาะไปกับตัวที่นั่ง และคว้าห่วงทองตอนหมุนผ่านแขนจ่ายห่วง
     let spinning = false;
     let spinRings = 0;
+    let spinCombo = 0;
+    let spinBest = 0;
     let spinTimer = 0;
-    let spinWasReach = false;
+    let spinHit: "perfect" | "good" | "miss" | null = null;
+    let spinHitT = 0;
+    // มุมที่ผู้เล่นหันเอง วัดเทียบกับทิศที่ที่นั่งมุ่งไป (ไม่ใช่มุมโลก)
+    // ที่ต้องเก็บแบบนี้เพราะที่นั่งหมุนอยู่ตลอด ถ้าเก็บเป็นมุมโลกหน้าจะค่อย ๆ หันออกเอง
+    let spinLook = 0;
     const spinSeat = new THREE.Vector3();
     let scopeLockOn = false;
     const SCOPE_FOV_MIN = 7;
@@ -980,7 +986,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const onDown = (e: PointerEvent) => {
       down = { x: e.clientX, y: e.clientY };
       touching.add(e.pointerId);
-      if (scoping || riding) {
+      if (scoping || riding || spinning) {
         scopeDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
         try {
           renderer.domElement.setPointerCapture(e.pointerId);
@@ -1197,7 +1203,9 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         // ยิ่งซูมแคบยิ่งขยับละเอียด (เหมือนกล้องจริง) และลากเองถือว่าเลิกล็อกเป้า
         const s = (camera.fov / 14) * 0.0022;
         // ทิศทางเดียวกับการลากในโหมดปาหิมะ: ลากลง = ก้มลง ลากขวา = หันขวา
-        aimYaw -= (e.clientX - scopeDrag.x) * s;
+        // ตอนนั่งม้าหมุนเก็บเป็นมุมเทียบกับที่นั่ง (ที่นั่งหมุนอยู่ตลอด)
+        if (spinning) spinLook -= (e.clientX - scopeDrag.x) * s;
+        else aimYaw -= (e.clientX - scopeDrag.x) * s;
         aimPitch = Math.max(-0.1, Math.min(1.45, aimPitch - (e.clientY - scopeDrag.y) * s));
         scopeDrag.x = e.clientX;
         scopeDrag.y = e.clientY;
@@ -1427,22 +1435,26 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
           callbacks.current.onRide?.({ riding: true, height: Math.max(0, rideSeat.y), atTop: up, turns: rideTurns, boarding: false });
         }
       } else if (spinning) {
-        // นั่งอยู่บนหลังกวาง: กล้องเกาะที่นั่งไปทั้งขึ้นลงและหมุน หันมองเองได้
+        // นั่งอยู่บนหลังกวาง: กล้องเกาะที่นั่งไปทั้งขึ้นลงและหมุน
+        // ทิศมองติดไปกับที่นั่ง (facing + มุมที่ผู้เล่นหันเอง) จึงหันหน้าไปทางที่วิ่งเสมอ
+        // และลากนิ้วหันไปมองข้าง ๆ หรือข้างหลังได้โดยมุมไม่ไหลกลับ
         const ca = festival.carousel();
         if (ca) {
           ca.seat(spinSeat);
           camera.position.copy(spinSeat);
+          aimYaw = ca.facing() + spinLook;
           const sp = Math.cos(aimPitch);
           scopeAim.set(spinSeat.x + Math.sin(aimYaw) * sp * 20, spinSeat.y + Math.sin(aimPitch) * 20, spinSeat.z + Math.cos(aimYaw) * sp * 20);
           controls.target.copy(scopeAim);
           camera.lookAt(scopeAim);
-          // เอื้อมถึงห่วงเมื่อหมุนมาใกล้แขนจ่ายห่วงพอ และห่วงยังอยู่
-          const reach = Math.abs(ca.reachOffset()) < 0.42 && ca.ringReady();
+          if (spinHitT > 0) {
+            spinHitT -= stepDt;
+            if (spinHitT <= 0) spinHit = null;
+          }
           spinTimer += stepDt;
-          if (reach !== spinWasReach || spinTimer > 0.25) {
-            spinWasReach = reach;
+          if (spinTimer > 0.08) {
             spinTimer = 0;
-            callbacks.current.onSpin?.({ spinning: true, rings: spinRings, reach, boarding: false });
+            callbacks.current.onSpin?.({ spinning: true, rings: spinRings, combo: spinCombo, best: spinBest, laps: ca.laps(), aim: ca.aim(), ready: ca.ready(), hit: spinHit, boarding: false });
           }
         }
       } else if (scoping) {
@@ -2046,7 +2058,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         window.clearTimeout(spinTimerId);
         spinning = false;
         festival.carousel()?.setRiding(false);
-        callbacks.current.onSpin?.({ spinning: false, rings: spinRings, reach: false, boarding: false });
+        callbacks.current.onSpin?.({ spinning: false, rings: spinRings, combo: spinCombo, best: spinBest, laps: 0, aim: 0, ready: false, hit: null, boarding: false });
         controls.enabled = true;
       }
       if (riding) {
@@ -2211,42 +2223,57 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       spinning = false;
       if (on) {
         spinRings = 0;
-        spinWasReach = false;
+        spinCombo = 0;
+        spinBest = 0;
+        spinHit = null;
+        spinHitT = 0;
+        spinLook = 0; // เริ่มหันไปทางที่กำลังวิ่ง แล้วค่อยลากหันเองทีหลัง
         controls.enabled = false;
         camera.fov = baseFov();
         camera.updateProjectionMatrix();
-        callbacks.current.onSpin?.({ spinning: false, rings: 0, reach: false, boarding: true });
+        callbacks.current.onSpin?.({ spinning: false, rings: 0, combo: 0, best: 0, laps: 0, aim: 0, ready: false, hit: null, boarding: true });
         ca.seat(tmpRide);
-        // เริ่มหันไปทางที่กำลังเคลื่อนที่ (เหมือนนั่งอยู่บนหลังกวางจริง ๆ)
         aimYaw = ca.facing();
         aimPitch = 0.02;
-        animateCam(tmpRide.clone(), tmpRide.clone().add(new THREE.Vector3(Math.sin(aimYaw) * 12, 0.6, Math.cos(aimYaw) * 12)), reduced ? 1 : 1000);
+        animateCam(tmpRide.clone(), tmpRide.clone().add(new THREE.Vector3(Math.sin(aimYaw) * 12, 0.5, Math.cos(aimYaw) * 12)), reduced ? 1 : 1000);
         spinTimerId = window.setTimeout(
           () => {
             camAnim = null;
             spinning = true;
             ca.setRiding(true);
-            callbacks.current.onSpin?.({ spinning: true, rings: 0, reach: false, boarding: false });
+            callbacks.current.onSpin?.({ spinning: true, rings: 0, combo: 0, best: 0, laps: 0, aim: 0, ready: false, hit: null, boarding: false });
           },
           reduced ? 10 : 1020,
         );
       } else {
         ca.setRiding(false);
-        callbacks.current.onSpin?.({ spinning: false, rings: spinRings, reach: false, boarding: false });
+        callbacks.current.onSpin?.({ spinning: false, rings: spinRings, combo: spinCombo, best: spinBest, laps: 0, aim: 0, ready: false, hit: null, boarding: false });
         const v = zoneView("carousel");
         animateCam(v.pos, v.tgt, reduced ? 1 : 1000);
         spinTimerId = window.setTimeout(() => (controls.enabled = true), 1020);
       }
     }
-    // คว้าห่วง: ได้ก็ต่อเมื่อหมุนมาอยู่ในระยะเอื้อมและห่วงยังไม่ถูกคว้าไป
-    function grabRing() {
+    // คว้าห่วง: กดตรงกลางจังหวะ = เป๊ะ (คอมโบขึ้น) · เฉียด = ได้ห่วงแต่คอมโบคงเดิม · นอกจังหวะ = คอมโบหลุด
+    function grabRing(): { hit: "perfect" | "good" | "miss"; units: number } {
       const ca = festival.carousel();
-      if (!ca || !spinning) return false;
-      if (Math.abs(ca.reachOffset()) > 0.42) return false;
-      if (!ca.grab()) return false;
-      spinRings += 1;
-      callbacks.current.onSpin?.({ spinning: true, rings: spinRings, reach: false, boarding: false });
-      return true;
+      if (!ca || !spinning) return { hit: "miss", units: 0 };
+      const r = ca.grab();
+      let units = 0;
+      if (r === "perfect") {
+        spinRings += 1;
+        spinCombo += 1;
+        spinBest = Math.max(spinBest, spinCombo);
+        units = Math.min(spinCombo, 3); // คอมโบคูณเหรียญได้สูงสุดสามเท่า
+      } else if (r === "good") {
+        spinRings += 1;
+        units = 1;
+      } else {
+        spinCombo = 0;
+      }
+      spinHit = r ?? "miss";
+      spinHitT = 0.75;
+      callbacks.current.onSpin?.({ spinning: true, rings: spinRings, combo: spinCombo, best: spinBest, laps: ca.laps(), aim: ca.aim(), ready: ca.ready(), hit: spinHit, boarding: false });
+      return { hit: spinHit, units };
     }
     function setScopeLock(on: boolean) {
       scopeLockOn = on && scoping;

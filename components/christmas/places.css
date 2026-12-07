@@ -1442,7 +1442,7 @@
 }
 
 /* ---------- ม้าหมุน: แผงตอนนั่งอยู่ ---------- */
-/* ปุ่มคว้าห่วงต้องใหญ่และอยู่ล่างขวา นิ้วโป้งเอื้อมถึงตอนถือมือถือมือเดียว */
+/* ปุ่มคว้าอยู่ล่างขวาให้นิ้วโป้งเอื้อมถึง มีวงนำหดเข้ามาบอกจังหวะ กดตอนวงซ้อนกันพอดี */
 .xcr-hud {
   position: absolute;
   left: 50%;
@@ -1451,7 +1451,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 15px 7px 11px;
+  padding: 7px 14px 7px 11px;
   border-radius: 999px;
   border: 1px solid rgba(242, 217, 140, 0.55);
   background: rgba(16, 30, 22, 0.72);
@@ -1459,6 +1459,7 @@
   backdrop-filter: blur(10px);
   color: #fbf3dc;
   pointer-events: none;
+  white-space: nowrap;
   z-index: 6;
 }
 .xcr-hud b {
@@ -1469,16 +1470,72 @@
   font-size: 12px;
   color: #e8d79a;
 }
-.xcr-ring,
-.xcr-grab-ring {
-  display: block;
-  border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, #fff3c4, #e0a93c 62%, #9a6c16);
+.xcr-combo {
+  margin-left: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(242, 217, 140, 0.16);
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e8d79a;
+}
+.xcr-combo.is-hot {
+  background: #c8323f;
+  color: #fff3dc;
 }
 .xcr-ring {
+  display: block;
   width: 18px;
   height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #fff3c4, #e0a93c 62%, #9a6c16);
   box-shadow: inset 0 0 0 4px rgba(16, 30, 22, 0.85);
+}
+/* ข้อความผลการกด เด้งขึ้นกลางจอบน */
+.xcr-pop {
+  position: absolute;
+  left: 50%;
+  top: calc(190px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 15px;
+  pointer-events: none;
+  white-space: nowrap;
+  animation: xcr-pop 0.75s ease-out forwards;
+  z-index: 7;
+}
+.xcr-pop.is-perfect {
+  background: #1f7a4d;
+  color: #eafff2;
+}
+.xcr-pop.is-good {
+  background: #b8904a;
+  color: #fff8e8;
+}
+.xcr-pop.is-miss {
+  background: rgba(40, 40, 46, 0.85);
+  color: #ddd4c4;
+}
+@keyframes xcr-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.9);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.06);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(1);
+  }
 }
 .xcr-grab {
   position: absolute;
@@ -1487,44 +1544,61 @@
   bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   display: grid;
   place-items: center;
-  gap: 3px;
-  width: 104px;
-  height: 104px;
+  width: 106px;
+  height: 106px;
   padding: 0;
-  border: 2px solid rgba(242, 217, 140, 0.45);
+  border: 2px solid rgba(242, 217, 140, 0.4);
   border-radius: 50%;
-  background: rgba(16, 30, 22, 0.68);
+  background: rgba(16, 30, 22, 0.66);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   color: #cfc5a6;
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 700;
-  line-height: 1.1;
-  text-align: center;
   cursor: pointer;
   pointer-events: auto;
   touch-action: manipulation;
-  transition: transform 0.12s ease, border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+  transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
   z-index: 7;
 }
-.xcr-grab .xcr-grab-ring {
-  width: 34px;
-  height: 34px;
-  box-shadow: inset 0 0 0 8px rgba(16, 30, 22, 0.85);
-  opacity: 0.55;
-  transition: opacity 0.18s ease, transform 0.18s ease;
+.xcr-grab > * {
+  grid-area: 1 / 1;
 }
-/* เอื้อมถึงแล้ว: ปุ่มสว่างขึ้นและเต้นเบา ๆ เป็นสัญญาณว่ากดได้ตอนนี้ */
+/* วงนำ: เริ่มกว้างแล้วหดเข้ามาซ้อนวงกลางตอนถึงจังหวะ */
+.xcr-guide {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  border: 2.5px solid #ffd76a;
+  border-radius: 50%;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+.xcr-grab-ring {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #fff3c4, #e0a93c 62%, #9a6c16);
+  box-shadow: inset 0 0 0 9px rgba(16, 30, 22, 0.85);
+  opacity: 0.5;
+  transition: opacity 0.15s ease;
+}
+.xcr-grab em {
+  align-self: end;
+  margin-bottom: 10px;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 800;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
 .xcr-grab.is-on {
   border-color: #ffd76a;
-  background: rgba(160, 30, 50, 0.9);
+  background: rgba(150, 26, 44, 0.86);
   color: #fff6e2;
-  animation: xcr-pulse 0.5s ease-in-out infinite alternate;
 }
 .xcr-grab.is-on .xcr-grab-ring {
   opacity: 1;
-  transform: scale(1.12);
 }
 .xcr-grab:active {
   transform: scale(0.94);
@@ -1533,30 +1607,24 @@
   opacity: 0.55;
   cursor: default;
 }
-@keyframes xcr-pulse {
-  from {
-    box-shadow: 0 0 0 0 rgba(255, 215, 106, 0.45);
+@media (max-width: 420px) {
+  .xcr-grab {
+    width: 92px;
+    height: 92px;
+    bottom: calc(112px + env(safe-area-inset-bottom, 0px));
   }
-  to {
-    box-shadow: 0 0 0 14px rgba(255, 215, 106, 0);
+  .xcr-guide {
+    width: 40px;
+    height: 40px;
+  }
+  .xcr-grab-ring {
+    width: 32px;
+    height: 32px;
+    box-shadow: inset 0 0 0 8px rgba(16, 30, 22, 0.85);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .xcr-grab.is-on {
-    animation: none;
-  }
-}
-/* จอเล็ก: ย่อปุ่มลงหน่อยไม่ให้ทับแผงล่าง */
-@media (max-width: 420px) {
-  .xcr-grab {
-    width: 86px;
-    height: 86px;
-    bottom: calc(112px + env(safe-area-inset-bottom, 0px));
-    font-size: 11.5px;
-  }
-  .xcr-grab .xcr-grab-ring {
-    width: 28px;
-    height: 28px;
-    box-shadow: inset 0 0 0 7px rgba(16, 30, 22, 0.85);
+  .xcr-pop {
+    animation-duration: 0.01s;
   }
 }

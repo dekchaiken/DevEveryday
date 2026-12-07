@@ -107,19 +107,17 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
     endRide: (onDocked: () => void) => void;
     idle: () => void;
   } | null = null;
-  // ม้าหมุน: ที่นั่ง จังหวะหมุน และห่วงทองที่คว้าได้
+  // ม้าหมุน: ที่นั่ง จังหวะหมุน และเกมคว้าห่วงทอง
   let carousel: {
-    mountCount: number;
     mounts: THREE.Object3D[];
-    deckR: number;
-    mountR: number;
     center: THREE.Vector3;
-    reachOffset: () => number; // ระยะเชิงมุมจากแขนจ่ายห่วง (0 = คว้าได้พอดี)
-    ringReady: () => boolean;
-    grab: () => boolean;
+    laps: () => number; // หมุนไปกี่รอบแล้วในการเล่นรอบนี้ (ยิ่งมากยิ่งเร็ว)
+    aim: () => number; // 0 = ยังไกลจากห่วง, 1 = ตรงจังหวะพอดี
+    ready: () => boolean; // กดคว้าได้แล้ว
+    grab: () => "perfect" | "good" | null;
     setRiding: (on: boolean) => void;
     seat: (out: THREE.Vector3) => THREE.Vector3;
-    facing: () => number;
+    facing: () => number; // ทิศที่ที่นั่งกำลังมุ่งไป (เรเดียน)
   } | null = null;
   const glowTex = opts.glowTex;
   const M = {
@@ -317,6 +315,25 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
       pb.add(new THREE.BoxGeometry(3.6, 0.1, 2.0), awning, [0, 2.66, 3.3], [-0.14, 0, 0]);
       pb.add(new THREE.BoxGeometry(3.2, 0.5, 0.1), M.green, [0, 3.0, 2.5]);
       pb.add(new THREE.TorusGeometry(0.46, 0.1, 7, 20), M.leaf, [0, 3.0, 2.42]);
+      // ธงราวสามเหลี่ยมพาดจากยอดโครงลงมาสองข้าง และต้นสนกระถางขนาบชานชาลา
+      for (const side of [-1, 1]) {
+        const tip = V(0, HUB_Y + 0.2, side * 0.63);
+        const peg = V(side * 4.6, 1.5, 3.2);
+        for (let k = 1; k < 13; k++) {
+          const p = k / 13;
+          const sag = Math.sin(p * Math.PI) * 0.75;
+          const x = tip.x + (peg.x - tip.x) * p;
+          const y = tip.y + (peg.y - tip.y) * p - sag;
+          const z = tip.z + (peg.z - tip.z) * p;
+          pb.add(new THREE.ConeGeometry(0.15, 0.34, 3), [M.red, M.white, M.green][k % 3], [x, y - 0.2, z], [Math.PI, 0, 0]);
+        }
+        pb.add(new THREE.CylinderGeometry(0.07, 0.07, 1.4, 6), M.darkWood, [side * 4.6, 0.7, 3.2]);
+        // ต้นสนกระถางข้างทางขึ้น
+        pb.add(new THREE.CylinderGeometry(0.34, 0.28, 0.44, 10), M.red, [side * 2.4, 0.22, 4.5]);
+        pb.add(new THREE.ConeGeometry(0.52, 1.5, 10), M.leaf, [side * 2.4, 1.18, 4.5]);
+        pb.add(new THREE.ConeGeometry(0.36, 0.9, 10), M.leaf, [side * 2.4, 1.8, 4.5]);
+        pb.add(new THREE.SphereGeometry(0.11, 7, 6), M.bulbY, [side * 2.4, 2.32, 4.5]);
+      }
       root.add(pb.build(true));
 
       // ---------- กระเช้า ----------
@@ -458,101 +475,164 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
           const sway = mode === "docked" ? 0 : Math.sin(t * 1.3 + k * 1.7) * 0.045 + speed * 0.42 * Math.cos(th);
           c.rotation.z = sway;
         });
-        for (let i = 0; i < chase.length; i++) chase[i].emissiveIntensity = 1.1 + Math.max(0, Math.sin(t * 2.4 - i * 1.4)) * 1.9;
+        // ไฟรอบวงเล่นสลับสามแบบวนไป: วิ่งไล่ -> กะพริบพร้อมกัน -> ไล่ทีละสี
+        // (ไฟทั้งวงใช้วัสดุแค่สี่ตัว เปลี่ยนความสว่างต่อเฟรมจึงแทบไม่มีต้นทุน)
+        const phase = Math.floor(t / 7) % 3;
+        for (let i = 0; i < chase.length; i++) {
+          chase[i].emissiveIntensity =
+            phase === 0
+              ? 1.1 + Math.max(0, Math.sin(t * 2.4 - i * 1.4)) * 1.9
+              : phase === 1
+                ? 0.5 + Math.max(0, Math.sin(t * 3.1)) * 2.6
+                : i === Math.floor(t * 1.6) % chase.length
+                  ? 3.2
+                  : 0.5;
+        }
       });
     } else if (f.kind === "carousel") {
-      // ม้าหมุนคริสต์มาส: นั่งกวางเรนเดียร์หรือเลื่อนซานต้า หมุนไปคว้าห่วงทองที่แขนจ่ายห่วง
+      // ม้าหมุนคริสต์มาส + เกมคว้าห่วงทองแบบจับจังหวะ
       //
-      // แขนจ่ายห่วงอยู่นอกวง ตรงมุมคงที่ ผู้เล่นต้องกดคว้าตอนที่ตัวเองหมุนผ่านพอดี
-      // (เกมห่วงทองของม้าหมุนจริงในยุโรป เข้ากับระบบเหรียญเทศกาลที่มีอยู่แล้ว)
-      const DECK_R = 3.9;
-      const MOUNT_R = 2.75;
+      // เกม: มีแขนจ่ายห่วงสี่ต้นรอบวง พอหมุนเข้าใกล้ต้นไหนปุ่มคว้าจะสว่างขึ้น
+      //      กดตรงกลางพอดี = เป๊ะ (ได้คอมโบ) · กดเฉียด = ได้ห่วงแต่คอมโบไม่ขึ้น · กดพลาด = คอมโบหลุด
+      //      ยิ่งเล่นนานวงยิ่งหมุนเร็ว จังหวะยิ่งแคบ
+      // ที่ต้องมีแขนหลายต้น เพราะต้นเดียวต้องรอเกือบสิบวินาทีต่อครั้ง เล่นแล้วเหมือนไม่ได้ทำอะไร
+      const DECK_R = 4.1;
+      const MOUNT_R = 2.9;
       const N_MOUNT = 8;
-      const RING_TH = Math.PI * 0.5; // มุมของแขนจ่ายห่วง (พิกัดภายในของม้าหมุน)
+      const N_ARM = 4;
+      const ARM_TH = Array.from({ length: N_ARM }, (_, i) => (i / N_ARM) * Math.PI * 2 + Math.PI * 0.25);
+      const WINDOW = 0.4; // ครึ่งความกว้างของจังหวะที่กดได้ (เรเดียน)
+      const PERFECT = 0.13; // กดในช่วงนี้ถือว่าเป๊ะ
+
       const b = new Bake();
-      b.add(new THREE.CylinderGeometry(DECK_R + 0.25, DECK_R + 0.35, 0.4, 36), M.darkWood, [0, 0.2, 0]);
-      b.add(new THREE.CylinderGeometry(DECK_R + 0.3, DECK_R + 0.3, 0.09, 36), M.snow, [0, 0.42, 0]);
-      // ขั้นบันไดขึ้นด้านหน้า
-      for (let k = 0; k < 2; k++) b.add(new THREE.BoxGeometry(2.4, 0.16, 0.5), M.wood, [0, 0.12 + k * 0.16, DECK_R + 0.75 - k * 0.5]);
+      // ฐานหินแปดเหลี่ยมกับขอบหิมะ
+      b.add(new THREE.CylinderGeometry(DECK_R + 0.3, DECK_R + 0.45, 0.42, 8), M.darkWood, [0, 0.21, 0], [0, Math.PI / 8, 0]);
+      b.add(new THREE.CylinderGeometry(DECK_R + 0.36, DECK_R + 0.36, 0.1, 8), M.snow, [0, 0.44, 0], [0, Math.PI / 8, 0]);
+      for (let k = 0; k < 2; k++) b.add(new THREE.BoxGeometry(2.6, 0.17, 0.52), M.wood, [0, 0.13 + k * 0.17, DECK_R + 0.85 - k * 0.52]);
+      // รั้วเตี้ยรอบฐาน เว้นช่องทางขึ้น
+      for (let k = 0; k < 16; k++) {
+        const th = (k / 16) * Math.PI * 2;
+        if (Math.abs(((th - Math.PI / 2 + Math.PI) % (Math.PI * 2)) - Math.PI) < 0.45) continue;
+        b.add(new THREE.CylinderGeometry(0.06, 0.06, 0.78, 6), M.gold, [Math.cos(th) * (DECK_R + 0.7), 0.39, Math.sin(th) * (DECK_R + 0.7)]);
+        b.add(new THREE.SphereGeometry(0.1, 7, 6), M.red, [Math.cos(th) * (DECK_R + 0.7), 0.84, Math.sin(th) * (DECK_R + 0.7)]);
+      }
       root.add(b.build(true));
 
       const spin = new THREE.Group();
       root.add(spin);
       const sb = new Bake();
-      // พื้นหมุนลายไม้กับขอบทอง
-      sb.add(new THREE.CylinderGeometry(DECK_R, DECK_R, 0.16, 36), M.wood, [0, 0.52, 0]);
-      sb.add(new THREE.TorusGeometry(DECK_R, 0.08, 7, 48), M.gold, [0, 0.58, 0], [Math.PI / 2, 0, 0]);
-      // เสากลางกับวงแหวนทอง
-      sb.add(new THREE.CylinderGeometry(0.42, 0.42, 3.9, 16), M.red, [0, 2.5, 0]);
-      for (let k = 0; k < 6; k++) sb.add(new THREE.TorusGeometry(0.44, 0.045, 6, 18), M.gold, [0, 0.9 + k * 0.62, 0], [Math.PI / 2, 0, 0]);
-      // หลังคาลายแดงขาว ชายระบาย และดาวบนยอด
-      const roofMat = new THREE.MeshStandardMaterial({ map: stripeTex("#c8102e", "#fff6ea", 18), roughness: 0.5, side: THREE.DoubleSide });
-      sb.add(new THREE.ConeGeometry(DECK_R + 0.35, 1.8, 36, 1, true), roofMat, [0, 5.1, 0]);
-      sb.add(new THREE.CylinderGeometry(DECK_R + 0.35, DECK_R + 0.35, 0.5, 36, 1, true), roofMat, [0, 3.95, 0]);
-      for (let k = 0; k < 18; k++) {
-        const th = (k / 18) * Math.PI * 2;
-        sb.add(new THREE.SphereGeometry(0.2, 8, 6), M.white, [Math.cos(th) * (DECK_R + 0.34), 3.68, Math.sin(th) * (DECK_R + 0.34)], [0, 0, 0], [1, 0.8, 1]);
+      // พื้นหมุน: ไม้ขัดเงากับลายดาวทองตรงกลาง
+      sb.add(new THREE.CylinderGeometry(DECK_R, DECK_R, 0.18, 36), M.wood, [0, 0.54, 0]);
+      sb.add(new THREE.TorusGeometry(DECK_R, 0.09, 7, 48), M.gold, [0, 0.6, 0], [Math.PI / 2, 0, 0]);
+      sb.add(new THREE.TorusGeometry(DECK_R * 0.62, 0.05, 6, 40), M.gold, [0, 0.64, 0], [Math.PI / 2, 0, 0]);
+      // เสากลางเป็นแผงกระจกเงาสลับแดง มีวงแหวนทองคั่น (เหมือนม้าหมุนจริงที่แกนกลางเป็นกระจก)
+      for (let k = 0; k < 10; k++) {
+        const th = (k / 10) * Math.PI * 2;
+        sb.add(new THREE.BoxGeometry(0.3, 3.9, 0.07), k % 2 ? M.red : M.white, [Math.cos(th) * 0.46, 2.55, Math.sin(th) * 0.46], [0, -th, 0]);
       }
-      sb.add(new THREE.SphereGeometry(0.3, 12, 9), M.gold, [0, 6.1, 0]);
-      sb.add(new THREE.OctahedronGeometry(0.42, 0), M.gold, [0, 6.6, 0], [0, 0, 0], [1, 1.2, 0.4]);
-      // ไฟรอบชายคาและเสาค้ำ
+      for (let k = 0; k < 7; k++) sb.add(new THREE.TorusGeometry(0.52, 0.055, 6, 20), M.gold, [0, 0.8 + k * 0.6, 0], [Math.PI / 2, 0, 0]);
+      // หลังคาสองชั้นลายแดงขาว ชายระบายหยัก และดาวทองบนยอด
+      const roofMat = new THREE.MeshStandardMaterial({ map: stripeTex("#c8102e", "#fff6ea", 20), roughness: 0.45, side: THREE.DoubleSide });
+      sb.add(new THREE.ConeGeometry(DECK_R + 0.4, 1.5, 36, 1, true), roofMat, [0, 5.0, 0]);
+      sb.add(new THREE.ConeGeometry(2.5, 1.0, 28, 1, true), roofMat, [0, 6.0, 0]);
+      sb.add(new THREE.CylinderGeometry(DECK_R + 0.4, DECK_R + 0.4, 0.55, 36, 1, true), roofMat, [0, 3.95, 0]);
+      sb.add(new THREE.TorusGeometry(DECK_R + 0.4, 0.09, 7, 44), M.gold, [0, 4.24, 0], [Math.PI / 2, 0, 0]);
+      sb.add(new THREE.SphereGeometry(0.32, 12, 9), M.gold, [0, 6.6, 0]);
+      sb.add(new THREE.OctahedronGeometry(0.46, 0), M.gold, [0, 7.15, 0], [0, 0, 0], [1, 1.25, 0.4]);
+      // ชายระบายหยักโค้งรอบหลังคา พร้อมลูกบอลห้อย
+      for (let k = 0; k < 24; k++) {
+        const th = (k / 24) * Math.PI * 2;
+        const x = Math.cos(th) * (DECK_R + 0.38);
+        const z = Math.sin(th) * (DECK_R + 0.38);
+        sb.add(new THREE.SphereGeometry(0.19, 9, 7, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.white, [x, 3.82, z], [0, 0, 0], [1, 0.85, 1]);
+        sb.add(new THREE.SphereGeometry(0.078, 7, 6), k % 3 === 0 ? M.red : k % 3 === 1 ? M.gold : M.green, [x, 3.63, z]);
+      }
       const carBulbs = bulbs.map((m) => (m as THREE.MeshStandardMaterial).clone());
       for (let k = 0; k < 36; k++) {
         const th = (k / 36) * Math.PI * 2;
-        sb.add(new THREE.SphereGeometry(0.085, 6, 5), carBulbs[k % 4], [Math.cos(th) * (DECK_R + 0.36), 3.42, Math.sin(th) * (DECK_R + 0.36)]);
+        sb.add(new THREE.SphereGeometry(0.09, 6, 5), carBulbs[k % 4], [Math.cos(th) * (DECK_R + 0.42), 4.05, Math.sin(th) * (DECK_R + 0.42)]);
       }
-      // มาลัยเขียวพาดระหว่างเสาค้ำหลังคา
+      // มาลัยเขียวพาดระหว่างเสาที่นั่ง
       for (let k = 0; k < N_MOUNT; k++) {
         const th = (k / N_MOUNT) * Math.PI * 2;
         const th2 = ((k + 1) / N_MOUNT) * Math.PI * 2;
-        for (let j = 0; j <= 6; j++) {
-          const p = j / 6;
+        for (let j = 0; j <= 7; j++) {
+          const p = j / 7;
           const a = th + (th2 - th) * p;
-          const sag = Math.sin(p * Math.PI) * 0.34;
-          sb.add(new THREE.SphereGeometry(0.14, 6, 5), M.leaf, [Math.cos(a) * (DECK_R - 0.1), 3.1 - sag, Math.sin(a) * (DECK_R - 0.1)]);
-          if (j % 3 === 1) sb.add(new THREE.SphereGeometry(0.07, 6, 5), j % 2 ? M.red : M.bulbY, [Math.cos(a) * (DECK_R - 0.1), 2.98 - sag, Math.sin(a) * (DECK_R - 0.1)]);
+          const sag = Math.sin(p * Math.PI) * 0.36;
+          sb.add(new THREE.SphereGeometry(0.15, 6, 5), M.leaf, [Math.cos(a) * (DECK_R - 0.15), 3.12 - sag, Math.sin(a) * (DECK_R - 0.15)]);
+          if (j % 3 === 1) sb.add(new THREE.SphereGeometry(0.075, 6, 5), j % 2 ? M.red : M.bulbY, [Math.cos(a) * (DECK_R - 0.15), 2.98 - sag, Math.sin(a) * (DECK_R - 0.15)]);
         }
       }
       spin.add(sb.build(true));
 
-      // ---------- ตัวที่นั่ง: กวางเรนเดียร์สลับเลื่อนซานต้า ----------
+      // ---------- ที่นั่ง: กวางเรนเดียร์สลับเลื่อนซานต้า ----------
       const mounts: THREE.Group[] = [];
       for (let k = 0; k < N_MOUNT; k++) {
         const th = (k / N_MOUNT) * Math.PI * 2;
         const hb = new Bake();
         const isDeer = k % 2 === 0;
         if (isDeer) {
-          // กวาง: ลำตัว คอ หัว เขา ขา อาน และผ้าคลุมแดง
-          hb.add(new THREE.SphereGeometry(0.46, 12, 9), M.wood, [0, 0, 0], [0, 0, 0], [1.5, 0.82, 0.76]);
-          hb.add(rod(V(0.42, 0.12, 0), V(0.74, 0.66, 0), 0.15), M.wood);
-          hb.add(new THREE.SphereGeometry(0.21, 10, 8), M.wood, [0.86, 0.74, 0], [0, 0, 0.5], [1.35, 0.82, 0.82]);
-          hb.add(new THREE.SphereGeometry(0.07, 7, 6), M.red, [1.06, 0.68, 0]);
-          for (const z of [-0.12, 0.12]) {
-            hb.add(rod(V(0.82, 0.9, z), V(0.74, 1.3, z * 2.4), 0.035, 4), M.darkWood);
-            hb.add(rod(V(0.78, 1.14, z * 1.7), V(1.02, 1.3, z * 2.6), 0.028, 4), M.darkWood);
-            hb.add(rod(V(0.75, 1.28, z * 2.4), V(0.58, 1.52, z * 2.8), 0.026, 4), M.darkWood);
+          // กวาง: ลำตัวยาวมน อก คอ หัวมีปาก เขา หาง ขาสี่ขางอ อานแดงขอบทอง กระดิ่งที่คอ
+          hb.add(new THREE.SphereGeometry(0.44, 14, 10), M.wood, [0, 0, 0], [0, 0, 0], [1.62, 0.86, 0.8]);
+          hb.add(new THREE.SphereGeometry(0.3, 10, 8), M.wood, [0.34, 0.08, 0], [0, 0, 0], [1, 0.95, 0.95]);
+          hb.add(rod(V(0.46, 0.16, 0), V(0.78, 0.7, 0), 0.155), M.wood);
+          hb.add(new THREE.SphereGeometry(0.2, 10, 8), M.wood, [0.9, 0.78, 0], [0, 0, 0.45], [1.3, 0.85, 0.85]);
+          hb.add(new THREE.SphereGeometry(0.1, 8, 6), M.darkWood, [1.08, 0.72, 0], [0, 0, 0], [1.1, 0.8, 0.8]);
+          hb.add(new THREE.SphereGeometry(0.062, 8, 6), M.red, [1.16, 0.73, 0]);
+          for (const z of [-0.09, 0.09]) {
+            hb.add(new THREE.SphereGeometry(0.035, 6, 5), M.black, [1.0, 0.86, z]);
+            hb.add(new THREE.SphereGeometry(0.07, 7, 6), M.wood, [0.84, 0.94, z * 1.7], [0, 0, 0], [0.7, 1.3, 0.5]);
           }
-          for (const [x, z] of [[0.38, 0.2], [0.38, -0.2], [-0.4, 0.2], [-0.4, -0.2]]) hb.add(rod(V(x, -0.16, z), V(x + (x > 0 ? 0.18 : -0.18), -0.78, z), 0.062), M.darkWood);
-          hb.add(new THREE.BoxGeometry(0.56, 0.14, 0.7), M.red, [0, 0.34, 0]);
-          hb.add(new THREE.TorusGeometry(0.2, 0.05, 6, 14), M.leaf, [0.68, 0.45, 0], [0, Math.PI / 2, 0]);
+          // เขากวางแตกกิ่ง
+          for (const z of [-0.11, 0.11]) {
+            hb.add(rod(V(0.82, 0.96, z), V(0.72, 1.36, z * 2.2), 0.036, 5), M.darkWood);
+            hb.add(rod(V(0.78, 1.16, z * 1.6), V(1.02, 1.34, z * 2.4), 0.028, 4), M.darkWood);
+            hb.add(rod(V(0.74, 1.3, z * 2.0), V(0.9, 1.6, z * 2.8), 0.026, 4), M.darkWood);
+            hb.add(rod(V(0.74, 1.3, z * 2.0), V(0.52, 1.52, z * 2.4), 0.024, 4), M.darkWood);
+          }
+          // ขางอเหมือนกำลังวิ่ง
+          for (const [x, z, f1, f2] of [[0.4, 0.21, 0.26, 0.1], [0.4, -0.21, 0.1, 0.26], [-0.42, 0.21, -0.1, -0.26], [-0.42, -0.21, -0.26, -0.1]] as [number, number, number, number][]) {
+            hb.add(rod(V(x, -0.14, z), V(x + f1, -0.5, z), 0.062), M.wood);
+            hb.add(rod(V(x + f1, -0.5, z), V(x + f1 + f2 * 0.5, -0.86, z), 0.05), M.darkWood);
+            hb.add(new THREE.SphereGeometry(0.07, 7, 6), M.black, [x + f1 + f2 * 0.5, -0.88, z]);
+          }
+          hb.add(new THREE.SphereGeometry(0.12, 8, 6), M.wood, [-0.66, 0.18, 0], [0, 0, 0], [0.8, 1.5, 0.8]);
+          // อานกับกระดิ่ง
+          hb.add(new THREE.SphereGeometry(0.34, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.red, [0, 0.3, 0], [0, 0, 0], [1.1, 0.75, 1.05]);
+          hb.add(new THREE.TorusGeometry(0.33, 0.05, 6, 18), M.gold, [0, 0.3, 0], [Math.PI / 2, 0, 0]);
+          hb.add(new THREE.TorusGeometry(0.24, 0.045, 6, 16), M.green, [0.54, 0.4, 0], [0, Math.PI / 2, 0]);
+          for (const z of [-0.14, 0.14]) hb.add(new THREE.SphereGeometry(0.075, 8, 6), M.gold, [0.6, 0.26, z]);
         } else {
-          // เลื่อนซานต้าคันเล็ก: ตัวเลื่อนโค้ง รางทอง พนักพิง และถุงของขวัญ
-          hb.add(new THREE.BoxGeometry(1.25, 0.42, 0.78), M.red, [0, -0.1, 0]);
-          hb.add(new THREE.BoxGeometry(1.1, 0.12, 0.64), M.gold, [0, 0.13, 0]);
-          hb.add(new THREE.BoxGeometry(0.16, 0.62, 0.74), M.red, [-0.56, 0.24, 0]);
-          hb.add(new THREE.TorusGeometry(0.26, 0.05, 6, 14, Math.PI), M.gold, [0.6, 0.12, 0], [Math.PI / 2, 0, 0]);
-          for (const z of [-0.4, 0.4]) {
-            hb.add(rod(V(-0.7, -0.5, z), V(0.62, -0.5, z), 0.055, 5), M.gold);
-            hb.add(new THREE.TorusGeometry(0.17, 0.05, 6, 10, Math.PI / 2), M.gold, [0.62, -0.33, z], [0, 0, -Math.PI / 2]);
-            hb.add(rod(V(-0.45, -0.46, z), V(-0.45, -0.16, z), 0.045, 4), M.gold);
-            hb.add(rod(V(0.35, -0.46, z), V(0.35, -0.16, z), 0.045, 4), M.gold);
+          // เลื่อนซานต้า: ตัวเลื่อนโค้ง รางทอง เบาะเขียว กองของขวัญท้ายเลื่อน
+          hb.add(new THREE.SphereGeometry(0.62, 14, 10, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.58), M.red, [0, -0.06, 0], [0, 0, 0], [1.15, 0.9, 0.78]);
+          hb.add(new THREE.BoxGeometry(1.3, 0.16, 0.8), M.red, [0, 0.14, 0]);
+          hb.add(new THREE.BoxGeometry(1.18, 0.1, 0.66), M.green, [0, 0.23, 0]);
+          hb.add(new THREE.BoxGeometry(0.16, 0.72, 0.78), M.red, [-0.6, 0.42, 0]);
+          hb.add(new THREE.TorusGeometry(0.3, 0.05, 6, 16, Math.PI), M.gold, [0.6, 0.2, 0], [Math.PI / 2, 0, 0]);
+          hb.add(new THREE.BoxGeometry(1.34, 0.07, 0.07), M.gold, [0, 0.3, 0.4]);
+          hb.add(new THREE.BoxGeometry(1.34, 0.07, 0.07), M.gold, [0, 0.3, -0.4]);
+          for (const z of [-0.42, 0.42]) {
+            hb.add(rod(V(-0.74, -0.52, z), V(0.66, -0.52, z), 0.058, 6), M.gold);
+            hb.add(new THREE.TorusGeometry(0.2, 0.055, 6, 10, Math.PI / 2), M.gold, [0.66, -0.32, z], [0, 0, -Math.PI / 2]);
+            hb.add(rod(V(-0.48, -0.48, z), V(-0.48, -0.1, z), 0.048, 5), M.gold);
+            hb.add(rod(V(0.36, -0.48, z), V(0.36, -0.1, z), 0.048, 5), M.gold);
           }
-          hb.add(new THREE.SphereGeometry(0.26, 10, 8), M.green, [-0.3, 0.3, 0], [0, 0, 0], [1, 1.15, 1]);
-          hb.add(new THREE.SphereGeometry(0.12, 8, 6), M.gold, [-0.3, 0.56, 0]);
+          // กองของขวัญท้ายเลื่อน
+          hb.add(new THREE.BoxGeometry(0.34, 0.3, 0.34), M.green, [-0.34, 0.44, 0.05], [0, 0.3, 0]);
+          hb.add(new THREE.BoxGeometry(0.36, 0.06, 0.36), M.gold, [-0.34, 0.47, 0.05], [0, 0.3, 0]);
+          hb.add(new THREE.BoxGeometry(0.26, 0.24, 0.26), M.white, [-0.28, 0.46, -0.24], [0, -0.4, 0]);
+          hb.add(new THREE.BoxGeometry(0.28, 0.05, 0.28), M.red, [-0.28, 0.5, -0.24], [0, -0.4, 0]);
+          hb.add(new THREE.SphereGeometry(0.1, 8, 6), M.gold, [-0.34, 0.62, 0.05]);
         }
-        // เสาทองร้อยจากพื้นถึงหลังคา
-        hb.add(new THREE.CylinderGeometry(0.05, 0.05, 3.5, 8), M.gold, [0, 0.75, 0]);
-        hb.add(new THREE.SphereGeometry(0.1, 7, 6), M.gold, [0, 2.5, 0]);
+        // เสาเกลียวทองร้อยจากพื้นถึงหลังคา พร้อมริบบิ้นแดงพัน
+        hb.add(new THREE.CylinderGeometry(0.055, 0.055, 3.6, 8), M.gold, [0, 0.8, 0]);
+        for (let j = 0; j < 14; j++) {
+          const yy = -0.7 + j * 0.23;
+          const a = j * 0.9;
+          hb.add(new THREE.SphereGeometry(0.052, 6, 5), j % 2 ? M.red : M.white, [Math.cos(a) * 0.075, yy, Math.sin(a) * 0.075]);
+        }
+        hb.add(new THREE.SphereGeometry(0.11, 8, 6), M.gold, [0, 2.58, 0]);
         const h = hb.build(true);
         h.rotation.y = -th + Math.PI;
         h.userData.th = th;
@@ -560,97 +640,162 @@ export function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.Textur
         mounts.push(h);
       }
 
-      // ---------- แขนจ่ายห่วงทอง ----------
-      // อยู่นอกวงหมุน ตรงมุม RING_TH ยื่นห่วงเข้ามาให้คว้าตอนผ่าน
-      const armX = Math.cos(RING_TH) * (DECK_R + 1.35);
-      const armZ = Math.sin(RING_TH) * (DECK_R + 1.35);
+      // ---------- แขนจ่ายห่วงสี่ต้น ----------
+      const ringMeshes: THREE.Mesh[] = [];
+      const ringGlow: THREE.Mesh[] = [];
+      const ringGeo = new THREE.TorusGeometry(0.28, 0.06, 8, 24);
+      const ringMat = new THREE.MeshStandardMaterial({ color: 0xffd76a, roughness: 0.2, metalness: 0.9, emissive: 0x6a4a00, emissiveIntensity: 0.6 });
+      const haloGeo = new THREE.TorusGeometry(0.42, 0.035, 6, 24);
+      const haloMat = new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0, depthWrite: false });
       const ab = new Bake();
-      ab.add(new THREE.CylinderGeometry(0.13, 0.17, 2.6, 10), M.darkWood, [armX, 1.3, armZ]);
-      ab.add(rod(V(armX, 2.5, armZ), V(Math.cos(RING_TH) * (DECK_R - 0.45), 2.5, Math.sin(RING_TH) * (DECK_R - 0.45)), 0.07, 6), M.gold);
-      ab.add(new THREE.SphereGeometry(0.16, 9, 7), M.bulbY, [armX, 2.72, armZ]);
-      ab.add(new THREE.TorusGeometry(0.34, 0.08, 6, 16), M.leaf, [armX, 1.95, armZ], [Math.PI / 2, 0, 0]);
+      for (const th of ARM_TH) {
+        const ax = Math.cos(th) * (DECK_R + 1.5);
+        const az = Math.sin(th) * (DECK_R + 1.5);
+        const ix = Math.cos(th) * (DECK_R + 0.45);
+        const iz = Math.sin(th) * (DECK_R + 0.45);
+        ab.add(new THREE.CylinderGeometry(0.12, 0.17, 2.98, 10), M.darkWood, [ax, 1.49, az]);
+        ab.add(rod(V(ax, 2.78, az), V(ix, 2.72, iz), 0.07, 6), M.gold);
+        ab.add(rod(V(ix, 2.72, iz), V(ix, 2.56, iz), 0.035, 5), M.gold);
+        ab.add(new THREE.SphereGeometry(0.15, 9, 7), M.bulbY, [ax, 3.02, az]);
+        ab.add(new THREE.TorusGeometry(0.33, 0.075, 6, 16), M.leaf, [ax, 2.05, az], [Math.PI / 2, 0, 0]);
+        ab.add(new THREE.SphereGeometry(0.08, 6, 5), M.red, [ax + 0.2, 1.95, az]);
+        const rm = new THREE.Mesh(ringGeo, ringMat);
+        rm.position.set(ix, 2.5, iz);
+        rm.rotation.y = -th;
+        rm.castShadow = true;
+        root.add(rm);
+        ringMeshes.push(rm);
+        const gm = new THREE.Mesh(haloGeo, haloMat.clone());
+        gm.position.copy(rm.position);
+        gm.rotation.y = -th;
+        gm.renderOrder = 3;
+        root.add(gm);
+        ringGlow.push(gm);
+        addGlow(world(f, V(ax, 3.02, az)), 0xffd36a);
+      }
       root.add(ab.build(true));
-      // ห่วงที่ห้อยรอให้คว้า (ซ่อนตอนถูกคว้าไปแล้ว)
-      const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.055, 8, 22), M.gold);
-      ringMesh.position.set(Math.cos(RING_TH) * (DECK_R - 0.3), 2.2, Math.sin(RING_TH) * (DECK_R - 0.3));
-      ringMesh.rotation.y = -RING_TH;
-      ringMesh.castShadow = true;
-      root.add(ringMesh);
-
       addGlow(world(f, V(0, 3.6, 0)), 0xffd38a);
-      addGlow(world(f, V(0, 6.6, 0)), 0xffd36a);
-      addGlow(world(f, V(armX, 2.72, armZ)), 0xffd36a);
+      addGlow(world(f, V(0, 7.15, 0)), 0xffd36a);
 
+      const cCenter = world(f, V(0, 0, 0));
+      const tmpSeat = V(0, 0, 0);
       let cAngle = 0;
       let cMode: "idle" | "riding" = "idle";
       let cSpeed = 0.3;
-      let ringReady = true;
-      let ringTimer = 0;
       let cPrev = 0;
-      const RIDE_SPIN = 0.62;
-      const cCenter = world(f, V(0, 0, 0));
-      const tmpSeat = V(0, 0, 0);
+      let laps = 0;
+      let lapMark = 0;
+      const gone = ARM_TH.map(() => 0); // เวลาที่เหลือก่อนห่วงต้นนั้นจะงอกใหม่
+      const IDLE_SPIN = 0.3;
+      // ยิ่งเล่นหลายรอบยิ่งเร็วขึ้น จังหวะกดยิ่งแคบลง (แต่มีเพดาน)
+      const rideSpin = () => Math.min(1.25, 0.6 + laps * 0.08);
+      // ระยะเชิงมุมจากที่นั่งไปยังแขนต้นหนึ่ง (ติดลบ = ยังไม่ถึง)
+      const offsetTo = (th: number) => {
+        let d = th + cAngle;
+        d = ((d % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        if (d > Math.PI) d -= Math.PI * 2;
+        return d;
+      };
+      // แขนที่ใกล้ที่สุดซึ่งยังมีห่วงอยู่
+      const nearest = () => {
+        let bi = -1;
+        let bd = Infinity;
+        for (let i = 0; i < N_ARM; i++) {
+          if (gone[i] > 0) continue;
+          const d = Math.abs(offsetTo(ARM_TH[i]));
+          if (d < bd) {
+            bd = d;
+            bi = i;
+          }
+        }
+        return { i: bi, d: bd };
+      };
       carousel = {
-        mountCount: N_MOUNT,
         mounts,
-        deckR: DECK_R,
-        mountR: MOUNT_R,
         center: cCenter,
-        // มุมของผู้เล่นเทียบกับแขนจ่ายห่วง: 0 = อยู่ตรงแขนพอดี
-        // ที่นั่งอยู่ในกลุ่มที่หมุน การหมุนรอบแกน Y ของ three ทำให้มุมจริงเป็น (th - cAngle)
-        // ผู้เล่นนั่งคันที่ 0 ซึ่ง th = 0 มุมจริงจึงเป็น -cAngle
-        reachOffset: () => {
-          let d = ((RING_TH + cAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-          if (d > Math.PI) d -= Math.PI * 2;
-          return d;
+        laps: () => laps,
+        // 0 = ยังไกล, 1 = ตรงจังหวะพอดี (เอาไปทำวงแหวนย่อบนปุ่ม)
+        aim: () => {
+          const n = nearest();
+          if (n.i < 0 || n.d > WINDOW * 2.6) return 0;
+          return Math.max(0, 1 - n.d / (WINDOW * 2.6));
         },
-        ringReady: () => ringReady,
+        ready: () => {
+          const n = nearest();
+          return n.i >= 0 && n.d <= WINDOW;
+        },
         grab: () => {
-          if (!ringReady) return false;
-          ringReady = false;
-          ringTimer = 0;
-          ringMesh.visible = false;
-          return true;
+          const n = nearest();
+          if (n.i < 0 || n.d > WINDOW) return null;
+          gone[n.i] = 4.2;
+          ringMeshes[n.i].visible = false;
+          (ringGlow[n.i].material as THREE.MeshBasicMaterial).opacity = 0;
+          return n.d <= PERFECT ? "perfect" : "good";
         },
         setRiding: (on: boolean) => {
           cMode = on ? "riding" : "idle";
+          if (on) {
+            laps = 0;
+            lapMark = cAngle;
+            for (let i = 0; i < N_ARM; i++) {
+              gone[i] = 0;
+              ringMeshes[i].visible = true;
+            }
+          }
         },
-        // ตำแหน่งนั่งของผู้เล่นในพิกัดโลก (อัปเดตทุกเฟรม)
         seat: (out: THREE.Vector3) => {
           mounts[0].getWorldPosition(out);
-          out.y += 0.92; // ความสูงสายตาคนที่นั่งอยู่บนหลังกวางหรือในเลื่อน
+          // เยื้องออกไปด้านนอกวง ไม่งั้นที่นั่งคันข้าง ๆ กับเสากลางจะบังวิวไปครึ่งจอ
+          const rx = out.x - cCenter.x;
+          const rz = out.z - cCenter.z;
+          const rl = Math.hypot(rx, rz) || 1;
+          out.x += (rx / rl) * 0.5;
+          out.z += (rz / rl) * 0.5;
+          out.y += 1.02; // ความสูงสายตาคนที่นั่งอยู่บนหลังกวางหรือในเลื่อน
           return out;
         },
         // หันหน้าไปตามทิศที่กำลังเคลื่อนที่ (ตั้งฉากกับรัศมี) คิดจากพิกัดโลกจริง
-        // จะได้ไม่ต้องไปไล่มุมหมุนของกลุ่มแม่ให้ผิดพลาด
         facing: () => {
           mounts[0].getWorldPosition(tmpSeat);
-          const rx = tmpSeat.x - cCenter.x;
-          const rz = tmpSeat.z - cCenter.z;
-          return Math.atan2(rz, -rx);
+          return Math.atan2(tmpSeat.z - cCenter.z, -(tmpSeat.x - cCenter.x));
         },
       };
       updates.push((t, r) => {
         const dt = Math.min(0.1, Math.max(0, t - cPrev));
         cPrev = t;
-        const want = r ? 0 : cMode === "riding" ? RIDE_SPIN : 0.3;
-        cSpeed += (want - cSpeed) * Math.min(1, dt * 1.4);
+        const want = r ? 0 : cMode === "riding" ? rideSpin() : IDLE_SPIN;
+        cSpeed += (want - cSpeed) * Math.min(1, dt * 1.3);
         cAngle += cSpeed * dt;
         spin.rotation.y = cAngle;
+        if (cMode === "riding" && cAngle - lapMark >= Math.PI * 2) {
+          lapMark += Math.PI * 2;
+          laps += 1;
+        }
         mounts.forEach((h, k) => {
           const th = h.userData.th as number;
-          // ขึ้นลงสลับกันเป็นคลื่น หยุดนิ่งเมื่อผู้ใช้ตั้งค่าลดการเคลื่อนไหว
-          h.position.set(Math.cos(th) * MOUNT_R, 1.45 + (r ? 0 : Math.sin(t * 2.1 + k * (Math.PI / 2)) * 0.34), Math.sin(th) * MOUNT_R);
+          h.position.set(Math.cos(th) * MOUNT_R, 1.5 + (r ? 0 : Math.sin(t * 2.1 + k * (Math.PI / 2)) * 0.36), Math.sin(th) * MOUNT_R);
+          // ที่นั่งเอนตามแรงเหวี่ยงนิดหน่อย ดูมีน้ำหนัก
+          h.rotation.z = r ? 0 : -cSpeed * 0.16;
         });
-        if (!ringReady) {
-          ringTimer += dt;
-          if (ringTimer > 2.2) {
-            ringReady = true;
-            ringMesh.visible = true;
+        for (let i = 0; i < N_ARM; i++) {
+          if (gone[i] > 0) {
+            gone[i] -= dt;
+            if (gone[i] <= 0) {
+              gone[i] = 0;
+              ringMeshes[i].visible = true;
+            }
           }
+          const rm = ringMeshes[i];
+          rm.rotation.z = r ? 0 : t * 1.6 + i;
+          rm.position.y = 2.5 + (r ? 0 : Math.sin(t * 2 + i) * 0.05);
+          // วงเรืองรอบห่วงสว่างขึ้นตอนที่นั่งเข้าใกล้ บอกจังหวะให้ดูจากในฉากได้ด้วย
+          const gm = ringGlow[i];
+          gm.position.copy(rm.position);
+          const near = cMode === "riding" && gone[i] <= 0 ? Math.max(0, 1 - Math.abs(offsetTo(ARM_TH[i])) / (WINDOW * 2.2)) : 0;
+          (gm.material as THREE.MeshBasicMaterial).opacity = near * 0.9;
+          gm.scale.setScalar(1 + (1 - near) * 0.5);
+          gm.visible = near > 0.02;
         }
-        ringMesh.rotation.z = r ? 0 : t * 1.8;
-        ringMesh.position.y = 2.2 + (r ? 0 : Math.sin(t * 2) * 0.05);
       });
     } else if (f.kind === "rink") {
       // ลานสเก็ตน้ำแข็ง: ใหญ่ขึ้นเกือบสองเท่า ผิวน้ำแข็งไม่เรียบ (ขอบยกเป็นชาม เนินเตี้ยกลางลาน)
