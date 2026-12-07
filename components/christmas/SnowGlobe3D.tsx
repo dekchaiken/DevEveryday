@@ -148,7 +148,14 @@ export default function SnowGlobe3D({ opening, onOpen, onFinish, onFlash }: Prop
         window.clearTimeout(fallbackTimer);
       };
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, small ? 1.5 : 2));
+    // จำกัดจำนวนพิกเซลรวมต่อเฟรม ไม่ใช่แค่จำกัด dpr
+    // จอ 2000px กับ dpr 2 คือเกือบหกล้านพิกเซล วาดพร้อมกับตอนที่ฉากหลักกำลังสร้างอยู่เบื้องหลังแล้วกระตุก
+    const budget = small ? 1_700_000 : 2_600_000;
+    const fit = (w: number, h: number) => {
+      const cap = Math.min(window.devicePixelRatio, small ? 1.5 : 2);
+      return Math.max(1, Math.min(cap, Math.sqrt(budget / Math.max(1, w * h))));
+    };
+    renderer.setPixelRatio(fit(window.innerWidth, window.innerHeight));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -358,6 +365,7 @@ export default function SnowGlobe3D({ opening, onOpen, onFinish, onFlash }: Prop
     window.addEventListener("pointermove", onPointer);
 
     const resize = () => {
+      renderer.setPixelRatio(fit(window.innerWidth, window.innerHeight));
       renderer.setSize(window.innerWidth, window.innerHeight);
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();

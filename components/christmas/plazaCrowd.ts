@@ -152,12 +152,55 @@ function bodyGeometry(seg: number) {
 const capsule = (r: number, len: number, seg: number) => new THREE.CapsuleGeometry(r, Math.max(0.01, len - r * 2), 4, seg).translate(0, -len / 2, 0);
 // รองเท้าบู๊ตกลมป้อม หัวมนโผล่ไปข้างหน้า
 function bootGeometry(seg: number) {
-  const g = new THREE.CapsuleGeometry(0.1, 0.1, 4, seg);
-  g.rotateX(Math.PI / 2);
-  g.scale(1, 0.8, 1.15);
-  g.translate(0, -0.055, 0.045);
-  return g;
+  const top = new THREE.CapsuleGeometry(0.1, 0.1, 4, seg);
+  top.rotateX(Math.PI / 2);
+  top.scale(1, 0.82, 1.15);
+  top.translate(0, -0.045, 0.045);
+  // พื้นรองเท้าแบน ๆ ใต้บู๊ต ทำให้ไม่ใช่แค่แคปซูลกลม
+  const sole = new THREE.BoxGeometry(0.21, 0.05, 0.3);
+  sole.translate(0, -0.125, 0.05);
+  const merged = mergeGeometries([top.toNonIndexed(), sole.toNonIndexed()], false)!;
+  top.dispose();
+  sole.dispose();
+  return merged;
 }
+// หมวกซานต้า: กรวยที่ค่อย ๆ เรียวและโค้งพับไปด้านหลัง (ของเดิมเป็นกรวยตรงสั้น ๆ
+// เอียงไปข้างหลังเฉย ๆ เลยดูเหมือนสามเหลี่ยมแปะหัว ไม่เหมือนหมวก)
+function santaHatGeometry(headR: number) {
+  const parts: THREE.BufferGeometry[] = [];
+  // ส่วนครอบกระหม่อม: ครึ่งทรงกลมคลุมหัวก่อน แล้วค่อยต่อเป็นกรวยห้อย
+  const dome = new THREE.SphereGeometry(headR + 0.022, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  dome.translate(0, headR * 0.1, 0);
+  parts.push(dome.toNonIndexed());
+  const N = 7;
+  let x = 0;
+  let y = headR * 0.1;
+  let z = 0;
+  let a = 0; // มุมเอนจากแนวตั้ง เพิ่มขึ้นเรื่อย ๆ ทำให้ปลายหมวกห้อยไปข้างหลัง
+  for (let i = 0; i < N; i++) {
+    const t0 = i / N;
+    const t1 = (i + 1) / N;
+    const r0 = headR * (1.03 - t0 * 0.92);
+    const r1 = headR * (1.03 - t1 * 0.92);
+    const len = headR * 0.42;
+    a += 0.2 + t0 * 0.32;
+    const nx = x + Math.sin(a) * 0;
+    const ny = y + Math.cos(a) * len;
+    const nz = z - Math.sin(a) * len;
+    const g = new THREE.CylinderGeometry(r1, r0, len, 10, 1, true);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(nx - x, ny - y, nz - z).normalize()));
+    g.translate((x + nx) / 2, (y + ny) / 2, (z + nz) / 2);
+    parts.push(g.toNonIndexed());
+    x = nx;
+    y = ny;
+    z = nz;
+  }
+  const merged = mergeGeometries(parts, false)!;
+  for (const g of parts) g.dispose();
+  merged.userData.tip = [x, y, z];
+  return merged;
+}
+
 // เขากวาง: ก้านหลักเอียงออก มีแขนงสองกิ่ง ทำทีเดียวทั้งซ้ายขวาแล้วรวมเป็นรูปทรงเดียว
 function antlerGeometry() {
   const parts: THREE.BufferGeometry[] = [];
@@ -239,27 +282,44 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
   const bodyM = inst(bodyGeometry(seg), clothMat, CAP);
   const headM = inst(new THREE.SphereGeometry(HEAD_R, seg, Math.round(seg * 0.8)), skinMat, CAP);
   // ผม: คลุมกระหม่อมและท้ายทอย เปิดหน้าไว้ (มองจากด้านหลังจึงไม่เห็นหัวโล่ง)
-  const hairM = inst(new THREE.SphereGeometry(HEAD_R + 0.013, seg, 10, Math.PI * 0.775, Math.PI * 1.45, 0, Math.PI * 0.76), knitMat, CAP);
+  const hairM = inst(new THREE.SphereGeometry(HEAD_R + 0.009, seg, 10, Math.PI * 0.79, Math.PI * 1.42, 0, Math.PI * 0.62), knitMat, CAP);
   const legM = inst(capsule(0.097, LEG, limbSeg), clothMat, CAP * 2);
   const bootM = inst(bootGeometry(limbSeg), clothMat, CAP * 2);
   const armM = inst(capsule(0.07, ARM, limbSeg), clothMat, CAP * 2);
   const mittenM = inst(new THREE.SphereGeometry(0.098, limbSeg, 6).scale(0.92, 1.08, 0.85), knitMat, CAP * 2);
-  const scarfM = inst(new THREE.TorusGeometry(0.235, 0.078, 8, seg).rotateX(Math.PI / 2), knitMat, CAP);
-  const tailM = inst(new THREE.CapsuleGeometry(0.06, 0.2, 2, 6).scale(1.3, 1, 0.5).translate(0, -0.16, 0), knitMat, CAP);
+  const scarfM = inst(new THREE.TorusGeometry(0.228, 0.062, 8, seg).rotateX(Math.PI / 2), knitMat, CAP);
+  // หางผ้าพันคอ: แบนแบบผ้า ไม่ใช่ท่อกลม และปลายมีพู่
+  const tailM = inst(new THREE.BoxGeometry(0.17, 0.42, 0.055).translate(0, -0.21, 0), knitMat, CAP);
+  // ชายเสื้อขอบขนสีอ่อน กับสาบหน้าและกระดุมสองเม็ด ทำให้ตัวไม่ใช่ไข่เปล่า ๆ
+  const hemM = inst(new THREE.TorusGeometry(0.3, 0.052, 7, seg).rotateX(Math.PI / 2), knitMat, CAP);
+  const plackM = inst(new THREE.BoxGeometry(0.075, 0.52, 0.045), knitMat, CAP);
+  const buttonM = inst(new THREE.SphereGeometry(0.042, 8, 6).scale(1, 1, 0.6), knitMat, CAP * 2);
+  // ลูกกลมที่ข้อต่อไหล่กับสะโพก ปิดรอยต่อไม่ให้แขนขาดูเสียบเข้าไปเฉย ๆ
+  const jointM = inst(new THREE.SphereGeometry(0.082, 8, 6), clothMat, CAP * 4);
+  // ข้อต่อใช้สองช่วงดัชนี (สะโพก 0..CAP*2 และไหล่ CAP*2..) ช่วงที่ยังไม่ได้ใช้ต้องย่อเป็นศูนย์ไว้ก่อน
+  // ไม่งั้นเฟรมแรกจะมีลูกกลมโผล่กองอยู่ที่จุดกำเนิดของฉาก
+  {
+    const z0 = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < CAP * 4; i++) jointM.setMatrixAt(i, z0);
+  }
   // ---------- หน้าตา: หัวใจของความเป็นมาสคอต ----------
   // ตาเป็นทรงกลมแบน ๆ จมเข้าไปในหัวนิดหน่อย กะพริบด้วยการบีบแกน Y (ไม่เปลืองอะไรเลย)
   const eyeMat = new THREE.MeshStandardMaterial({ color: EYE, roughness: 0.35, metalness: 0 });
-  const eyeM = inst(new THREE.SphereGeometry(0.062, 10, 8).scale(1, 1, 0.55), eyeMat, CAP * 2);
+  const eyeM = inst(new THREE.SphereGeometry(0.072, 10, 8).scale(1, 1, 0.5), eyeMat, CAP * 2);
   // ประกายในตา เม็ดเล็ก ๆ สีขาว ทำให้ตาดูมีชีวิต
   const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfdfbf4 });
   const sparkM = inst(new THREE.SphereGeometry(0.021, 6, 5).scale(1, 1, 0.5), sparkMat, CAP * 2);
-  const blushMat = new THREE.MeshStandardMaterial({ color: BLUSH, roughness: 1, transparent: true, opacity: 0.72 });
+  const blushMat = new THREE.MeshStandardMaterial({ color: BLUSH, roughness: 1, transparent: true, opacity: 0.85 });
   const blushM = inst(new THREE.SphereGeometry(0.068, 10, 6).scale(1, 0.62, 0.3), blushMat, CAP * 2);
   // ปาก: ครึ่งวงกลมคว่ำ = ยิ้ม (หมุนให้ส่วนโค้งอยู่ด้านล่าง)
-  const mouthM = inst(new THREE.TorusGeometry(0.072, 0.016, 5, 12, Math.PI).rotateZ(Math.PI), eyeMat, CAP);
+  const mouthM = inst(new THREE.TorusGeometry(0.075, 0.018, 5, 12, Math.PI).rotateZ(Math.PI), eyeMat, CAP);
+  // จมูกกลมเล็ก สีผิวเข้มกว่านิดหน่อย ช่วยให้หน้าไม่แบน
+  const noseM = inst(new THREE.SphereGeometry(0.038, 8, 7).scale(1, 0.9, 0.8), skinMat, CAP);
   const beanieM = inst(new THREE.SphereGeometry(HEAD_R + 0.022, seg, 8, 0, Math.PI * 2, 0, Math.PI * 0.64), knitMat, CAP);
   const cuffM = inst(new THREE.TorusGeometry(HEAD_R + 0.005, 0.062, 6, seg).rotateX(Math.PI / 2), knitMat, CAP);
-  const santaM = inst(new THREE.ConeGeometry(HEAD_R + 0.015, 0.62, seg, 1, true).translate(0, 0.31, 0).rotateX(-0.42), knitMat, CAP);
+  const santaGeo = santaHatGeometry(HEAD_R);
+  const santaTip = santaGeo.userData.tip as [number, number, number];
+  const santaM = inst(santaGeo, knitMat, CAP);
   const pomM = inst(new THREE.SphereGeometry(0.095, 8, 6), knitMat, CAP);
   const antlerM = inst(antlerGeometry(), knitMat, CAP);
   const shadowTex = shadowTexture();
@@ -831,7 +891,9 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     const headRoll = -waddle * 0.55;
     const headY = HEAD_Y + (walking ? Math.sin(n.phase * 2 + 0.6) * 0.012 : 0);
     partS(headM, i, 0, headY, lean * 0.3, hx, hy, headRoll, 1, 1, 1);
-    part(hairM, i, 0, headY + 0.004, lean * 0.3 - 0.004, hx, hy, headRoll);
+    // ใส่หมวกไหมพรมหรือหมวกซานต้าแล้วไม่ต้องวาดผม หมวกคลุมอยู่แล้วและจะซ้อนกันจนเป็นปื้น
+    if (n.hat === 1 || n.hat === 2) hairM.setMatrixAt(i, zero);
+    else part(hairM, i, 0, headY + 0.004, lean * 0.3 - 0.004, hx, hy, headRoll);
 
     // ---------- หน้าตา ----------
     // ตำแหน่งหน้าตาอยู่ในพิกัดของหัว จึงต้องเอาการหมุนหัวมาคูณก่อน
@@ -859,11 +921,16 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       const by = -0.085;
       faceAt(blushM, j, side * bx, by, faceZ(bx, by, 0.012), 1, 1, 1);
     }
-    const my = -0.108;
+    faceAt(noseM, i, 0, -0.035, faceZ(0, -0.035, 0.012), 1, 1, 1);
+    const my = -0.125;
     faceAt(mouthM, i, 0, my, faceZ(0, my, 0.016), 1, ht >= 0 && n.react === "laugh" ? 1.5 : 1, 1);
 
     part(scarfM, i, 0, BODY_TOP - 0.11, 0.005, 0.06, 0, 0);
-    part(tailM, i, 0.125, BODY_TOP - 0.17, 0.2, -0.14 - (walking ? Math.abs(Math.sin(n.phase)) * 0.26 : 0), 0, 0.12);
+    part(tailM, i, 0.115, BODY_TOP - 0.19, 0.19, -0.14 - (walking ? Math.abs(Math.sin(n.phase)) * 0.26 : 0), 0, 0.14);
+    // ชายเสื้อขอบขน สาบหน้า และกระดุมสองเม็ด
+    part(hemM, i, 0, BODY_BOTTOM + 0.12, 0, lean, 0, 0);
+    part(plackM, i, 0, BODY_BOTTOM + 0.44, 0.3, lean, 0, 0);
+    for (let k = 0; k < 2; k++) part(buttonM, i * 2 + k, 0, BODY_BOTTOM + 0.58 - k * 0.22, 0.33, lean, 0, 0);
 
     // ---------- หมวกตามธีม ----------
     const hatY = headY;
@@ -874,9 +941,10 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       santaM.setMatrixAt(i, zero);
       antlerM.setMatrixAt(i, zero);
     } else if (n.hat === 2) {
-      part(santaM, i, 0, hatY + 0.06, 0, hx, hy, headRoll);
-      part(cuffM, i, 0, hatY + 0.03, 0, hx, hy, headRoll);
-      part(pomM, i, 0, hatY + 0.52, -0.3, 0, 0, 0);
+      part(santaM, i, 0, hatY, 0, hx, hy, headRoll);
+      part(cuffM, i, 0, hatY + 0.055, 0, hx, hy, headRoll);
+      // ปอมปอมเกาะปลายหมวกจริง ๆ (ตำแหน่งปลายมาจากตัวรูปทรงหมวกเอง)
+      part(pomM, i, santaTip[0], hatY + santaTip[1], santaTip[2], hx, hy, headRoll);
       beanieM.setMatrixAt(i, zero);
       antlerM.setMatrixAt(i, zero);
     } else if (n.hat === 3) {
@@ -900,6 +968,7 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       const swing = walking ? Math.sin(ph) * 0.62 : 0;
       const legA = swing * (1 - sit) - 1.25 * sit;
       const hx2 = side * 0.135;
+      part(jointM, j, hx2, HIP_Y, 0, 0, 0, 0);
       part(legM, j, hx2, HIP_Y, 0, legA, 0, 0);
       const fy = HIP_Y - Math.cos(legA) * LEG;
       const fz = -Math.sin(legA) * LEG;
@@ -909,11 +978,14 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     for (const side of [-1, 1]) {
       const j = i * 2 + (side < 0 ? 0 : 1);
       let ax = 0;
-      let az = side * 0.52; // ยืนเฉย ๆ แขนกางออกแบบตุ๊กตา (แนบลำตัวแล้วจะจมหายไปเพราะสีเดียวกัน)
+      let az = side * 0.34; // ยืนเฉย ๆ แขนห้อยเฉียงออกเล็กน้อย (กางมากจะดูเหมือนครีบ)
       if (walking) {
         ax = Math.sin(n.phase + (side < 0 ? Math.PI : 0)) * 0.52;
-        az = side * 0.46;
-      } else if (n.act === "sit") ax = -0.7;
+        az = side * 0.3;
+      } else if (n.act === "sit") {
+        ax = -0.55;
+        az = side * 0.2; // นั่งแล้วเอามือวางบนตัก ไม่ใช่กางออกข้าง
+      }
       else if (n.act === "photo") {
         ax = -1.4;
         az = side * -0.38;
@@ -925,7 +997,7 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       } else if (n.act === "greet" && side > 0) {
         // โบกมือทักผู้ใช้
         ax = 0;
-        az = n.t < 2.4 ? 2.6 + Math.sin(t * 10) * 0.25 : 0.52;
+        az = n.t < 2.4 ? 2.6 + Math.sin(t * 10) * 0.25 : 0.34;
       } else if (n.act === "card" && side > 0) ax = -0.25;
       else if (n.act === "hit") {
         if (ht < 0.45) {
@@ -950,16 +1022,17 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
           ax = ht > 0.95 && ht < THROW_AT + 0.3 ? -0.9 : -0.2; // แขนซ้ายชี้เล็ง
         } else {
           ax = -0.9 * Math.max(0, 1 - (ht - 0.45) / 0.4);
-          az = side * (0.52 + 0.63 * Math.max(0, 1 - (ht - 0.45) / 0.4));
+          az = side * (0.34 + 0.63 * Math.max(0, 1 - (ht - 0.45) / 0.4));
         }
       }
+      part(jointM, CAP * 2 + j, side * SHOULDER_X, SHOULDER_Y, 0, 0, 0, 0);
       part(armM, j, side * SHOULDER_X, SHOULDER_Y, 0, ax, 0, az);
       // ปลายแขน = ไหล่ + ทิศของแขน (หมุน Rz ก่อนแล้ว Rx ตามลำดับ YXZ)
       const lx = Math.sin(az) * ARM;
       const ly0 = -Math.cos(az) * ARM;
       const ly = ly0 * Math.cos(ax);
       const lz = ly0 * Math.sin(ax) * -1;
-      part(mittenM, j, side * SHOULDER_X + lx, SHOULDER_Y + ly, -lz, ax, 0, az);
+      part(mittenM, j, side * SHOULDER_X + lx * 0.94, SHOULDER_Y + ly * 0.94, -lz * 0.94, ax, 0, az);
     }
     shadowM.setMatrixAt(i, out.compose(v.set(n.x, 0.03, n.z), q.identity(), sc.set(k, 1, k)));
   }
@@ -978,6 +1051,12 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       blushM.setColorAt(j, col.setHex(BLUSH));
     }
     mouthM.setColorAt(i, col.setHex(EYE));
+    noseM.setColorAt(i, col.setHex(n.skin).multiplyScalar(0.9));
+    hemM.setColorAt(i, col.setHex(0xf7f2e6));
+    plackM.setColorAt(i, col.setHex(n.coat).multiplyScalar(0.86));
+    for (const j of [i * 2, i * 2 + 1]) buttonM.setColorAt(j, col.setHex(0xf2c25a));
+    for (const j of [i * 2, i * 2 + 1]) jointM.setColorAt(j, col.setHex(n.pants));
+    for (const j of [CAP * 2 + i * 2, CAP * 2 + i * 2 + 1]) jointM.setColorAt(j, col.setHex(n.coat).multiplyScalar(0.94));
     scarfM.setColorAt(i, col.setHex(n.accent));
     tailM.setColorAt(i, col.setHex(n.accent));
     beanieM.setColorAt(i, col.setHex(n.accent));
@@ -1102,8 +1181,9 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       pose(n, i, t);
     }
     if (recolor) for (const m of meshes) if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    for (const m of [bodyM, headM, hairM, scarfM, tailM, mouthM, beanieM, cuffM, santaM, pomM, antlerM, shadowM]) m.count = count;
-    for (const m of [legM, bootM, armM, mittenM, eyeM, sparkM, blushM]) m.count = count * 2;
+    for (const m of [bodyM, headM, hairM, scarfM, tailM, mouthM, noseM, hemM, plackM, beanieM, cuffM, santaM, pomM, antlerM, shadowM]) m.count = count;
+    for (const m of [legM, bootM, armM, mittenM, eyeM, sparkM, blushM, buttonM]) m.count = count * 2;
+    jointM.count = CAP * 2 + count * 2;
     for (const m of meshes) m.instanceMatrix.needsUpdate = true;
     if (reduced) while (bubbles.length) removeBubble(0);
     else placeBubbles(dt);

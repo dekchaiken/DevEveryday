@@ -315,10 +315,17 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       window.dispatchEvent(new CustomEvent("xmas-scene-progress", { detail: p }));
     };
     report(0.04);
+    // ตอนพัฒนา: บอกว่าช่วงไหนกินเวลาเกินหนึ่งเฟรม (ช่วงที่ยาวคือต้นเหตุของภาพกระตุกตอนหน้าลูกแก้ว)
+    let stageAt = performance.now();
     const stage = async () => {
       stageN++;
+      if (process.env.NODE_ENV !== "production") {
+        const ms = Math.round(performance.now() - stageAt);
+        if (ms > 24) console.info(`[scene] ช่วงที่ ${stageN} ใช้ ${ms}ms`);
+      }
       report(Math.min(0.94, 0.06 + (stageN / STAGES) * 0.88));
       await nextFrame();
+      stageAt = performance.now();
       return cancelled;
     };
 
@@ -696,7 +703,16 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     scene.add(railway.group);
     if (await stage()) return abort();
     // ลานเทศกาล: ถนนไฟสี่สาย ชิงช้าสวรรค์ ม้าหมุน ลานสเก็ต ตลาด ลูกแก้วหิมะยักษ์ คอกกวาง สวนไฟ
-    const festival = buildPlazaFeatures({ small: isSmall, glowTex });
+    // พักเฉพาะตอนที่ใช้เวลาเกินงบของเฟรมแล้วจริง ๆ
+    // (ถ้าพักทุกจุดเลย เครื่องเร็วก็เสียเวลารอเฟรมเปล่า ๆ และถ้าผู้ใช้สลับแท็บไป
+    //  rAF จะถูกหรี่เหลือวินาทีละครั้ง การสร้างฉากจะยืดออกไปเป็นสิบวินาที)
+    let sliceAt = performance.now();
+    const slice = async () => {
+      if (performance.now() - sliceAt < 12) return;
+      await nextFrame();
+      sliceAt = performance.now();
+    };
+    const festival = await buildPlazaFeatures({ small: isSmall, glowTex, yieldTo: slice });
     scene.add(festival.group);
     // ---------- สถานที่ใหม่: หอดูดาวบนเนิน ป้ายลอย กองของขวัญใต้ต้น และนักสเก็ต ----------
     const observatory = buildObservatory({ small: isSmall, glowTex, onMeteor: () => callbacks.current.onMeteor?.() });
@@ -1312,9 +1328,15 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       // ตั้งจำนวนต้นอนุสรณ์ด้านหลังเอง (ห้องจริงต้องแขวนครบ 999 ถึงจะเพิ่มทีละต้น)
       (window as unknown as { __xmasRounds?: unknown }).__xmasRounds = (n: number) => grove.setRounds(n);
       (window as unknown as { __xmasCam?: unknown }).__xmasCam = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {
+        // ปิดการคุมกล้องไว้ก่อน ไม่งั้น controls.update() ของเฟรมถัดไปจะดึงกล้องกลับที่เดิม
+        controls.enabled = false;
         controls.maxDistance = 200;
         camera.position.set(x, y, z);
         controls.target.set(tx, ty, tz);
+        camera.lookAt(tx, ty, tz);
+      };
+      (window as unknown as { __xmasCamFree?: unknown }).__xmasCamFree = () => {
+        controls.enabled = true;
       };
       (window as unknown as { __xmasBench?: unknown }).__xmasBench = (n = 30, shadows = false) => {
         const gl = renderer.getContext();
@@ -2037,10 +2059,10 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       // จอแนวตั้ง: ถอยกล้องไกลขึ้นและมองต่ำลง ให้สถานที่อยู่ครึ่งบนของจอเหนือแผงด้านล่าง
       const tall = camera.aspect < 0.8;
       if (kind === "santa") return { pos: c.clone().addScaledVector(d, tall ? 12.5 : 8.6).addScaledVector(side, tall ? 1.4 : 2.2).setY(tall ? 3.6 : 2.5), tgt: c.clone().addScaledVector(d, tall ? -0.6 : 0.2).setY(tall ? 0.2 : 1.55) };
-      // ชิงช้าสูงสิบสองหน่วย ต้องถอยไกลและเงยขึ้นจึงเห็นทั้งวง
-      if (kind === "ferris") return { pos: c.clone().addScaledVector(d, tall ? 27 : 22).setY(tall ? 12 : 9.6), tgt: c.clone().setY(6.4) };
+      // ชิงช้าสูงสิบหกหน่วยครึ่ง ต้องถอยไกลและเงยขึ้นจึงเห็นทั้งวง
+      if (kind === "ferris") return { pos: c.clone().addScaledVector(d, tall ? 36 : 29).setY(tall ? 16 : 13), tgt: c.clone().setY(9) };
       // ม้าหมุนเตี้ยกว่า แต่ต้องเห็นทั้งหลังคาและแขนจ่ายห่วง
-      if (kind === "carousel") return { pos: c.clone().addScaledVector(d, tall ? 17.5 : 13).setY(tall ? 7.6 : 5.6), tgt: c.clone().setY(tall ? 2.2 : 2.9) };
+      if (kind === "carousel") return { pos: c.clone().addScaledVector(d, tall ? 23 : 17.5).setY(tall ? 9.6 : 7.2), tgt: c.clone().setY(tall ? 3 : 3.8) };
       // ลานสเก็ตกว้างกว่าสถานที่อื่น ต้องถอยกล้องออกให้เห็นทั้งลาน
       const far = kind === "rink" ? 1.65 : 1;
       return { pos: c.clone().addScaledVector(d, (tall ? 12 : 9.5) * far).setY((tall ? 6.2 : 4.6) * (kind === "rink" ? 1.5 : 1)), tgt: c.clone().addScaledVector(d, tall ? -1.5 : 0).setY(tall ? -0.8 : 0.4) };
