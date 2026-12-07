@@ -138,6 +138,7 @@ export function PlacesMenu({
           </button>
           <span className="xmas-mission-kicker">สถานที่ในลาน</span>
           <b className="xmas-mission-title">อยากไปเที่ยวไหนดี</b>
+          <small className="xpl-pop-sub">ห้าจุดในลาน เลือกไปดูได้เลย</small>
           <div className="xpl-list">
             {list.map((k) => (
               <button
