@@ -143,12 +143,18 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
     hay: new THREE.MeshStandardMaterial({ color: 0xd8b45a, roughness: 1 }),
   };
   const bulbs = [M.bulbR, M.bulbG, M.bulbY, M.bulbB];
+  // แสงฟุ้งรอบดวงไฟ แยกเป็นสองขนาด
+  // ของเดิมใช้ขนาดเดียว 1.5 ทั้งหมด ซึ่งใหญ่กว่าหัวโคม (รัศมี 0.2) ถึงเจ็ดเท่า
+  // จึงเห็นเป็นลูกกลมสีส้มลอยอยู่ข้าง ๆ เสา ไม่ใช่แสงที่ออกมาจากโคม
+  // หัวโคมกับหลอดไฟเล็ก ๆ ใช้ขนาดเล็ก ส่วนยอดเด่นอย่างดุมชิงช้าหรือดาวม้าหมุนยังใช้ขนาดใหญ่
   const glowPts: number[] = [];
   const glowCol: number[] = [];
-  const addGlow = (p: THREE.Vector3, color: number) => {
-    glowPts.push(p.x, p.y, p.z);
+  const bigPts: number[] = [];
+  const bigCol: number[] = [];
+  const addGlow = (p: THREE.Vector3, color: number, big = false) => {
     const c = new THREE.Color(color);
-    glowCol.push(c.r, c.g, c.b);
+    (big ? bigPts : glowPts).push(p.x, p.y, p.z);
+    (big ? bigCol : glowCol).push(c.r, c.g, c.b);
   };
 
   // ---------- ถนนไฟสี่สาย: ทางหินปูหิมะ เสาไฟสองฝั่ง ซุ้มมาลัยไฟเป็นระยะ และแสงไฟตกกระทบพื้น ----------
@@ -386,7 +392,7 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
         root.add(cab);
         cabins.push(cab);
       }
-      addGlow(world(f, hub), 0xffe7a3);
+      addGlow(world(f, hub), 0xffe7a3, true);
       addGlow(world(f, V(0, 3.0, 2.5)), 0xffd36a);
 
       // ---------- จังหวะหมุนและการจอดรับคน ----------
@@ -693,8 +699,8 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
         addGlow(world(f, V(ax, 4.08, az)), 0xffd36a);
       }
       root.add(ab.build(true));
-      addGlow(world(f, V(0, 5.8, 0)), 0xffd38a);
-      addGlow(world(f, V(0, 11.45, 0)), 0xffd36a);
+      addGlow(world(f, V(0, 5.8, 0)), 0xffd38a, true);
+      addGlow(world(f, V(0, 11.45, 0)), 0xffd36a, true);
 
       const cCenter = world(f, V(0, 0, 0));
       const tmpSeat = V(0, 0, 0);
@@ -976,7 +982,7 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
         b.add(new THREE.SphereGeometry(0.08, 6, 4), bulbs[j % 4], [Math.cos(th) * rr, y, Math.sin(th) * rr]);
       }
       root.add(b.build(true));
-      addGlow(world(f, V(0, 3.6, 0)), 0xffe08a);
+      addGlow(world(f, V(0, 3.6, 0)), 0xffe08a, true);
     } else if (f.kind === "gifts") {
       // กองของขวัญยักษ์กับไม้เท้าขนมคู่
       const b = new Bake();
@@ -1095,9 +1101,18 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
   const gGeo = new THREE.BufferGeometry();
   gGeo.setAttribute("position", new THREE.Float32BufferAttribute(glowPts, 3));
   gGeo.setAttribute("color", new THREE.Float32BufferAttribute(glowCol, 3));
-  const glow = new THREE.Points(gGeo, new THREE.PointsMaterial({ size: opts.small ? 1.8 : 1.5, map: glowTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
+  const glowMat = (size: number) =>
+    new THREE.PointsMaterial({ size, map: glowTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+  const glow = new THREE.Points(gGeo, glowMat(opts.small ? 0.72 : 0.6));
   glow.frustumCulled = false;
   group.add(glow);
+
+  const bGeo = new THREE.BufferGeometry();
+  bGeo.setAttribute("position", new THREE.Float32BufferAttribute(bigPts, 3));
+  bGeo.setAttribute("color", new THREE.Float32BufferAttribute(bigCol, 3));
+  const bigGlow = new THREE.Points(bGeo, glowMat(opts.small ? 1.8 : 1.5));
+  bigGlow.frustumCulled = false;
+  group.add(bigGlow);
 
   // ไฟประดับกะพริบสลับสีเบา ๆ (ปรับความสว่างของวัสดุหลอดไฟสี่สี ไม่แตะเรขาคณิต)
   updates.push((t, r) => {

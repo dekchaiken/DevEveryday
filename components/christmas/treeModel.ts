@@ -656,6 +656,94 @@ export function buildTreeModel(opts: { variant: TreeVariant; small: boolean; glo
     group.add(caneMesh);
   }
 
+  // ---------- หิมะเกาะกิ่ง ----------
+  // ต้นเดิมเป็นพุ่มเขียวสะอาดทั้งต้น ไม่มีน้ำหนักหิมะเลย ทั้งที่ยืนอยู่กลางลานหิมะ
+  // ก้อนหิมะวางแบนบนผิวพุ่ม ยืดออกตามแนวกิ่ง (แกน Z ของตัวมันเอง ซึ่งชี้ออกนอกต้น)
+  // ไม่ใช่ยืดไปตามเส้นรอบวง ไม่งั้นจะเห็นเป็นแท่งขาวนอนขวางอยู่บนพุ่ม
+  // ฝังลงในพุ่มนิดหน่อย โผล่ออกมาแค่ยอด จึงดูเหมือนหิมะกองบนกิ่ง ไม่ใช่ก้อนขาวแปะอยู่
+  // หนาแน่นที่ครึ่งล่างซึ่งกิ่งกางกว้างและรับหิมะได้มากกว่า
+  {
+    const capGeo = keepG(new THREE.IcosahedronGeometry(0.058, 1));
+    // กดให้แบนและเบี้ยวนิดหน่อย กองหิมะจริงไม่เป็นทรงกลม
+    const cp = capGeo.getAttribute("position") as THREE.BufferAttribute;
+    for (let i = 0; i < cp.count; i++) {
+      const y = cp.getY(i);
+      cp.setXYZ(i, cp.getX(i) * (1 + 0.12 * Math.sin(i * 2.1)), y * 0.42 + 0.012, cp.getZ(i) * (1 + 0.1 * Math.cos(i * 1.7)));
+    }
+    capGeo.computeVertexNormals();
+    const nCap = mini ? 40 : small ? 95 : 150;
+    const caps = new THREE.InstancedMesh(
+      capGeo,
+      // ไฟในฉากค่อนข้างมืด หิมะที่ไม่มี emissive เลยจะออกเทาจนดูเป็นก้อนอะไรไม่รู้
+      keepM(phys({ color: 0xfbfdff, roughness: 0.78, metalness: 0, emissive: 0x2a3d52, emissiveIntensity: 0.45, sheen: 0.5, sheenColor: new THREE.Color(0xbcd4ea) })),
+      nCap,
+    );
+    for (let i = 0; i < nCap; i++) {
+      const h = Math.pow(r(), 1.45) * 0.86 + 0.04;
+      const a = r() * Math.PI * 2;
+      const pt = onSurface(h, a, 0.93);
+      pt.y += 0.015;
+      // แกน Z ของก้อนชี้ออกนอกต้น ยืดด้านนั้นให้ยาวตามกิ่ง
+      e.set((r() - 0.5) * 0.3, Math.PI / 2 - a, (r() - 0.5) * 0.22);
+      q.setFromEuler(e);
+      const sz = 0.72 + r() * 0.6;
+      sc.set(sz * (0.9 + r() * 0.3), sz * 0.82, sz * (1.35 + r() * 0.55));
+      caps.setMatrixAt(i, new THREE.Matrix4().compose(pt, q, sc));
+    }
+    caps.frustumCulled = false;
+    caps.castShadow = !mini;
+    group.add(caps);
+  }
+
+  // ---------- โบว์ผูกกิ่ง ----------
+  // ประกอบจากห่วงสองข้าง ปมตรงกลาง และหางสองเส้น รวมเป็นเรขาคณิตชิ้นเดียวแล้วค่อย instance
+  // ทั้งต้นจึงเป็น draw call เดียว ไม่ว่าจะผูกกี่โบว์
+  if (!mini) {
+    const bowColor = theme.garland === "ribbon" ? theme.star : theme.garlandColor;
+    const parts: THREE.BufferGeometry[] = [];
+    for (const side of [-1, 1]) {
+      // ห่วงโบว์: วงแหวนที่ถูกกดให้แบนแล้วเอียงออกข้าง
+      const loop = new THREE.TorusGeometry(0.058, 0.019, 6, 14);
+      loop.scale(1, 0.72, 0.42);
+      loop.rotateY(side * 0.5);
+      loop.translate(side * 0.055, 0, 0.01);
+      parts.push(loop);
+      // หางโบว์ห้อยลงเฉียงออก ปลายเรียว
+      const tail = new THREE.CylinderGeometry(0.02, 0.009, 0.14, 4, 1);
+      tail.scale(1, 1, 0.42);
+      tail.rotateZ(side * 0.42);
+      tail.translate(side * 0.042, -0.095, 0.012);
+      parts.push(tail);
+    }
+    const knot = new THREE.SphereGeometry(0.026, 8, 6);
+    knot.scale(1, 0.85, 0.8);
+    knot.translate(0, 0, 0.018);
+    parts.push(knot);
+    const bowGeo = keepG(mergeGeometries(parts, false)!);
+    parts.forEach((g) => g.dispose());
+
+    const nBow = small ? 10 : 16;
+    const bows = new THREE.InstancedMesh(
+      bowGeo,
+      keepM(phys({ color: bowColor, roughness: 0.3, metalness: 0.25, clearcoat: 0.8, clearcoatRoughness: 0.2 })),
+      nBow,
+    );
+    for (let i = 0; i < nBow; i++) {
+      // ไล่ขึ้นเป็นเกลียวรอบต้น ไม่ให้ไปกองอยู่ด้านเดียว
+      const h = 0.1 + (i / nBow) * 0.72 + (r() - 0.5) * 0.04;
+      const a = i * 2.399963 + (r() - 0.5) * 0.4;
+      const pt = onSurface(h, a, 1.02);
+      e.set(-0.22 + (r() - 0.5) * 0.2, Math.PI / 2 - a, (r() - 0.5) * 0.3);
+      q.setFromEuler(e);
+      const sz = 0.9 + r() * 0.35;
+      sc.set(sz, sz, sz);
+      bows.setMatrixAt(i, new THREE.Matrix4().compose(pt, q, sc));
+    }
+    bows.frustumCulled = false;
+    bows.castShadow = true;
+    group.add(bows);
+  }
+
   // ---------- ดาวบนยอด: ดาวทองสามมิติ แสงฟุ้ง และรัศมีที่หมุนช้า ๆ ----------
   const starShape = new THREE.Shape();
   for (let i = 0; i < 10; i++) {

@@ -56,6 +56,30 @@ export class Kit {
   parts: THREE.BufferGeometry[] = [];
   add(g: THREE.BufferGeometry, c: Col) {
     const n = g.index ? g.toNonIndexed() : g;
+    // ของพวกนี้วาดด้วยวัสดุแบบไม่คิดแสงเลย (MeshBasicMaterial) เพื่อให้รวมเป็นก้อนเดียวและถูกมาก
+    // แต่ถ้าสีไล่ตามความสูงอย่างเดียว ทุกด้านของกล่องที่ระดับเดียวกันจะสีเท่ากันเป๊ะ
+    // มุมและสันจึงหายไปหมด เห็นเป็นก้อนดินน้ำมันแบน ๆ
+    // จึงอบแสงลงไปในสีของจุดยอดตั้งแต่ตอนสร้าง: ด้านที่หันเข้าหาไฟหลักสว่าง ด้านล่างเข้ม
+    // ไฟในฉากไม่ขยับ ค่าที่อบไว้จึงตรงตลอด และยังไม่เสียแรงตอนวาดแม้แต่นิดเดียว
+    const nrm = n.getAttribute("normal") as THREE.BufferAttribute | undefined;
+    const shade = new Float32Array(n.getAttribute("position").count).fill(1);
+    // หิมะจับด้านที่หงายขึ้น เช่นหลังคา ยอดต้นสน หัวเสา เหมือนทุกอย่างอื่นในฉาก
+    const frost = new Float32Array(shade.length);
+    if (nrm) {
+      // ทิศไฟหลักกับไฟขอบในฉากจริง (TreeScene: key 4,9,6 / rim -7,4,-5)
+      const kx = 0.33, ky = 0.75, kz = 0.5; // normalize(4,9,6)
+      const rx = -0.72, ry = 0.41, rz = -0.51; // normalize(-7,4,-5)
+      for (let i = 0; i < shade.length; i++) {
+        const x = nrm.getX(i), y = nrm.getY(i), z = nrm.getZ(i);
+        const kd = Math.max(0, x * kx + y * ky + z * kz);
+        const rd = Math.max(0, x * rx + y * ry + z * rz);
+        const sky = 0.5 + 0.5 * y; // ฟ้าสว่างด้านบน พื้นสะท้อนอ่อน ๆ ด้านล่าง
+        shade[i] = 0.58 + 0.34 * kd + 0.1 * rd + 0.14 * sky;
+        // เฉพาะด้านที่เกือบหงายขึ้นตรง ๆ ด้านข้างไม่เอา ไม่งั้นทั้งชิ้นจะซีดไปหมด
+        frost[i] = y > 0.62 ? Math.min(1, (y - 0.62) / 0.3) * 0.42 : 0;
+      }
+    }
+    const snow = new THREE.Color(0xeef5fb);
     for (const k of Object.keys(n.attributes)) if (k !== "position") n.deleteAttribute(k);
     n.computeBoundingBox();
     const bb = n.boundingBox!;
@@ -68,6 +92,9 @@ export class Kit {
     const t = new THREE.Color();
     for (let i = 0; i < p.count; i++) {
       t.copy(ca).lerp(cb, (p.getY(i) - bb.min.y) / span);
+      const sh = shade[i];
+      t.setRGB(Math.min(1, t.r * sh), Math.min(1, t.g * sh), Math.min(1, t.b * sh));
+      if (frost[i] > 0) t.lerp(snow, frost[i]);
       col[i * 3] = t.r;
       col[i * 3 + 1] = t.g;
       col[i * 3 + 2] = t.b;
