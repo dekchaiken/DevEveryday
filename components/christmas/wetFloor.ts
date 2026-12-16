@@ -65,7 +65,7 @@ function wetnessTexture(size = 512): THREE.CanvasTexture {
       w = Math.max(0, Math.min(1, (w - 0.34) * 2.2));
       w = w * w * (3 - 2 * w);
       // พื้นทั้งลานยังชื้นอยู่บ้าง ไม่มีตรงไหนแห้งสนิทจนไม่สะท้อนอะไรเลย
-      w = 0.24 + w * 0.76;
+      w = 0.32 + w * 0.68;
       const i = (y * size + x) * 4;
       const b = Math.round(w * 255);
       d[i] = b;
@@ -107,21 +107,21 @@ const FRAG = /* glsl */ `
     float wet = texture2D(tWet, vWorld.xz / uScale + 0.37).r;
 
     // ยิ่งแห้งยิ่งอ่านภาพสะท้อนที่ระดับหยาบ (เบลอ) ยิ่งเปียกยิ่งคม
-    float bias = (1.0 - wet) * 3.2;
+    float bias = (1.0 - wet) * 2.4;
     vec3 refl = texture2DProj(tReflect, vProj, bias).rgb;
 
     // มองเฉียงพื้นยิ่งสะท้อนแรง มองตั้งฉากยิ่งเห็นหิน (เฟรสเนล)
     vec3 viewDir = normalize(cameraPosition - vWorld);
-    float fres = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 2.2);
+    float fres = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 1.7);
 
     // ขอบลานจางหายไปกับพื้นหิมะ ไม่ให้เห็นเป็นเส้นตัด
     float edge = 1.0 - smoothstep(uRadius * 0.74, uRadius, length(vWorld.xz));
 
     // หินเปียกเข้มกว่าหินแห้งเสมอ ถ้าเอาภาพสะท้อนไปทาบบนหินสีอ่อนเฉย ๆ
     // พื้นจะยังสว่างจนแทบไม่เห็นว่าเปียก จึงวางสีน้ำเข้มรองไว้ก่อนแล้วค่อยบวกภาพสะท้อน
-    vec3 col = uDeep + refl * uTint * mix(0.45, 1.0, fres);
+    vec3 col = uDeep + refl * uTint * mix(0.62, 1.15, fres);
 
-    float a = wet * edge * mix(0.5, 0.95, fres) * uStrength;
+    float a = wet * edge * mix(0.62, 1.0, fres) * uStrength;
     gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -157,11 +157,11 @@ export function createWetFloor(opts: {
       tReflect: { value: target.texture },
       tWet: { value: wetTex },
       textureMatrix: { value: textureMatrix },
-      uStrength: { value: 1 },
+      uStrength: { value: 1.25 },
       uRadius: { value: opts.radius },
       uScale: { value: 15 },
       uTint: { value: new THREE.Color(0xd7e4f2) },
-      uDeep: { value: new THREE.Color(0x0a1420) },
+      uDeep: { value: new THREE.Color(0x0c1724) },
     },
     vertexShader: VERT,
     fragmentShader: FRAG,

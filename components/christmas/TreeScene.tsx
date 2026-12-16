@@ -88,6 +88,7 @@ export type TreeSceneHandle = {
   zoomBy: (factor: number) => void;
   resetView: () => void;
   depart: () => void; // ออกจากห้อง: กล้องลอยขึ้นและถอยออกไปเหนือลาน
+  tour: (on: boolean) => void; // กล้องพาทัวร์ลานแบบภาพยนตร์ (ใช้ตอนผู้ใช้ใหม่ทำการ์ดเสร็จ)
 };
 
 type Props = {
@@ -129,6 +130,8 @@ type Props = {
   onMeteor?: () => void; // ดาวตกวิ่งผ่านกล้องโทรทรรศน์
   onScopeLock?: (locked: boolean) => void; // กล้องโทรทรรศน์ล็อกเป้าอยู่หรือไม่ (ลากจอเองแล้วจะปลดล็อก)
   onRide?: (s: { riding: boolean; height: number; atTop: boolean; turns: number; boarding: boolean }) => void;
+  // กล้องพาทัวร์: ช่วงที่เท่าไร คำบรรยายของช่วงนั้น และจบหรือยัง
+  onTour?: (s: { on: boolean; step: number; total: number; caption: string }) => void;
   // ม้าหมุน: สถานะเกมคว้าห่วง (aim = ความใกล้จังหวะ 0..1 ใช้วาดวงแหวนย่อบนปุ่ม)
   onSpin?: (s: { spinning: boolean; rings: number; combo: number; best: number; laps: number; aim: number; ready: boolean; hit: "perfect" | "good" | "miss" | null; boarding: boolean }) => void;
   gifts?: GiftRecord[]; // ของขวัญที่ผู้เล่นห่อแล้ววางใต้ต้น
@@ -218,7 +221,7 @@ function mergeStaticMeshes(root: THREE.Group, keep: Set<THREE.Object3D>) {
 const TREE_VARIANT: TreeVariant = "classic";
 
 // ฉากต้นคริสต์มาสด้วย Three.js: ใบไม้แบบจุดระยิบ ไฟประดับ ลูกบอลโลหะ หิมะ และพลุ
-export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onSpin, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
+export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onSpin, onTour, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
   const snowingRef = useRef(snowing);
   snowingRef.current = snowing;
   const mountRef = useRef<HTMLDivElement>(null);
@@ -242,8 +245,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     setMarker: (slot: number | null) => void;
     setPickMode: (mode: false | "doll" | "giant", taken: number[], giant?: { taken: number[]; held: number[]; spot: number | null } | null) => void;
   } | null>(null);
-  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onSpin, onZoneTap, onPileGift, onSkateStar, onSkateSpin });
-  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onSpin, onZoneTap, onPileGift, onSkateStar, onSkateSpin };
+  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onSpin, onTour, onZoneTap, onPileGift, onSkateStar, onSkateSpin });
+  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onSpin, onTour, onZoneTap, onPileGift, onSkateStar, onSkateSpin };
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   // ค่าล่าสุดของข้อมูลห้อง: ฉากสร้างแบบแบ่งช่วง ข้อมูลที่มาระหว่างนั้นจะถูกใส่ให้ครบตอนฉากพร้อม
@@ -1019,6 +1022,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ลากบนจอตอนส่องกล้องโทรทรรศน์ = ส่ายกล้องเอง
     let scopeDrag: { id: number; x: number; y: number } | null = null;
     const onDown = (e: PointerEvent) => {
+      // ผู้ใช้เริ่มคุมกล้องเอง = เลิกทัวร์
+      if (touring()) setTour(false);
       down = { x: e.clientX, y: e.clientY };
       touching.add(e.pointerId);
       if (scoping || riding || spinning) {
@@ -1344,6 +1349,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
           return { id: c.userData.decorId, x: Math.round(r.left + ((v.x + 1) / 2) * r.width), y: Math.round(r.top + ((1 - v.y) / 2) * r.height), front: v.z < 1 };
         });
       };
+      // เล่นกล้องพาทัวร์ซ้ำได้ตอนพัฒนา (ของจริงเล่นครั้งเดียวหลังผู้ใช้ใหม่ทำการ์ดเสร็จ)
+      (window as unknown as { __xmasTour?: unknown }).__xmasTour = (on = true) => setTour(!!on);
       // ตั้งจำนวนต้นอนุสรณ์ด้านหลังเอง (ห้องจริงต้องแขวนครบ 999 ถึงจะเพิ่มทีละต้น)
       (window as unknown as { __xmasRounds?: unknown }).__xmasRounds = (n: number) => grove.setRounds(n);
       (window as unknown as { __xmasCam?: unknown }).__xmasCam = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {
@@ -2072,6 +2079,58 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       savedView = null;
     }
     // ดูตัวอย่างป้ายประจำห้องที่ตำแหน่งที่เลือก (แสดงเฉพาะในเครื่องนี้ 9 วินาที ไม่บันทึก)
+    // ---------- กล้องพาทัวร์ลาน ----------
+    // ลำดับภาพสั้น ๆ ต่อกัน เปิดด้วยภาพกว้าง เงยดูยอดดาว กวาดต่ำไปตามลานเปียก
+    // แล้วพาดูอุโมงค์ไฟกับเครื่องเล่น ก่อนวางกล้องกลับมุมปกติ
+    const V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const zoneDir = new THREE.Vector3(ZONE.x, 0, ZONE.z).normalize();
+    const ferris = markers.center("ferris");
+    const tourShots: { pos: THREE.Vector3; tgt: THREE.Vector3; dur: number; hold: number; caption: string }[] = [
+      { pos: V3(0, 10.5, 21), tgt: V3(0, 3.4, 0), dur: 2400, hold: 500, caption: "ยินดีต้อนรับสู่ลานคริสต์มาส" },
+      { pos: V3(2.4, 1.1, 5.4), tgt: V3(0, 6.8, 0), dur: 2600, hold: 500, caption: "ต้นของจังหวัด รวมคำอวยพรของทุกคนไว้ที่เดียว" },
+      { pos: V3(-9.2, 4.6, 9.2), tgt: V3(0.4, 0.15, 0.4), dur: 3000, hold: 400, caption: "ลานหินเปียก สะท้อนไฟทั้งลาน" },
+      {
+        pos: new THREE.Vector3().copy(zoneDir).multiplyScalar(13).setY(2.6),
+        tgt: new THREE.Vector3().copy(zoneDir).multiplyScalar(26).setY(2.2),
+        dur: 2800,
+        hold: 400,
+        caption: "อุโมงค์ไฟพาไปหมู่บ้านคำอวยพร",
+      },
+      { pos: ferris.clone().multiplyScalar(0.58).setY(7), tgt: ferris.clone().setY(7), dur: 2800, hold: 500, caption: "ชิงช้าสวรรค์ ม้าหมุน และอีกหลายจุดรอบลาน" },
+      { pos: HOME_POS.clone(), tgt: HOME_TGT.clone(), dur: 2400, hold: 0, caption: "แตะที่ต้นเพื่อแขวนคำอวยพรของคุณ" },
+    ];
+    let tourStep = -1;
+    let tourTimer = 0;
+    const touring = () => tourStep >= 0;
+    function runTourShot() {
+      const shot = tourShots[tourStep];
+      if (!shot) return setTour(false);
+      callbacks.current.onTour?.({ on: true, step: tourStep, total: tourShots.length, caption: shot.caption });
+      animateCam(shot.pos.clone(), shot.tgt.clone(), reduced ? 1 : shot.dur);
+      tourTimer = window.setTimeout(() => {
+        tourStep++;
+        if (tourStep >= tourShots.length) setTour(false);
+        else runTourShot();
+      }, (reduced ? 10 : shot.dur) + (reduced ? 0 : shot.hold));
+    }
+    function setTour(on: boolean) {
+      window.clearTimeout(tourTimer);
+      if (on) {
+        // ไม่ไปขัดจังหวะโหมดอื่นที่กล้องถูกยึดอยู่แล้ว
+        if (snowOn || skating || scoping || riding || spinning || atZone || zoneAway) return;
+        tourStep = 0;
+        controls.enabled = false;
+        runTourShot();
+        return;
+      }
+      if (tourStep < 0) return;
+      tourStep = -1;
+      camAnim = null;
+      controls.enabled = true;
+      controls.update();
+      callbacks.current.onTour?.({ on: false, step: 0, total: tourShots.length, caption: "" });
+    }
+
     function resetView() {
       animateCam(HOME_POS.clone(), HOME_TGT.clone());
       controls.minDistance = 5.5;
@@ -3095,6 +3154,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       dropGift: (g: GiftRecord) => dropGift(g),
       zoomBy: (factor: number) => zoomBy(factor),
       resetView: () => resetView(),
+      tour: (on: boolean) => setTour(on),
       depart: () => {
         // ลอยขึ้นไปเหนือลานและถอยออก มองลงมาที่ต้นไม้ เหมือนเครื่องบินกำลังขึ้น
         const dir = camera.position.clone().setY(0);
