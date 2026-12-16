@@ -14,8 +14,13 @@ export type NavGrid = ReturnType<typeof createNavGrid>;
 
 export function createNavGrid(opts: { walkLimit: number; preferred: (x: number, z: number) => boolean }) {
   const solid = new Uint8Array(N * N); // ของในฉากที่ไม่ขยับ
-  const dyn = new Uint8Array(N * N); // ตุ๊กตาหิมะ บ้าน (เปลี่ยนตามข้อมูลห้อง)
-  const block = new Uint8Array(N * N); // รวมแล้วขยายขอบ = ห้ามเดิน
+  const dynHard = new Uint8Array(N * N); // บ้าน Exclusive และต้นไม้ (สูงกว่าคน เดินทะลุไม่ได้แน่นอน)
+  const dynSoft = new Uint8Array(N * N); // ตุ๊กตาหิมะที่ผู้เล่นวาง สูงแค่เข่า
+  const block = new Uint8Array(N * N); // รวมแล้วขยายขอบ = คนในลานห้ามเดิน
+  // ของที่ผู้เล่นเดินชนในโหมดเดินสำรวจ: ของใหญ่ขยายขอบเหมือนเดิม แต่ตุ๊กตาหิมะไม่ขยาย
+  // ช่องตุ๊กตาห่างกัน 1.2 ม. ถ้าขยายขอบด้วย ตุ๊กตาสองตัวที่อยู่ติดกันจะปิดทางสนิท
+  // ลานที่คนวางตุ๊กตาเต็มจะกลายเป็นเขาวงกตที่เดินไม่ได้เลย
+  const walkBlock = new Uint8Array(N * N);
   const pref = new Uint8Array(N * N); // ทางเดินที่อยากให้เดิน
   const toI = (x: number) => Math.floor((x + HALF) / NAV_CELL);
   const cx = (i: number) => (i + 0.5) * NAV_CELL - HALF;
@@ -120,15 +125,23 @@ export function createNavGrid(opts: { walkLimit: number; preferred: (x: number, 
   }
 
   // รวมแล้วขยายขอบออก 1 ช่อง (≈ ครึ่งความกว้างไหล่) ทั้งแนวตรงและแนวทแยง
-  function finalize() {
-    for (let k = 0; k < N * N; k++) block[k] = solid[k] | dyn[k];
-    const src = block.slice();
+  // ขยายขอบออก 1 ช่อง (≈ ครึ่งความกว้างไหล่) ทั้งแนวตรงและแนวทแยง
+  function grow(dst: Uint8Array, src: Uint8Array) {
+    dst.set(src);
     for (let j = 1; j < N - 1; j++)
       for (let i = 1; i < N - 1; i++) {
         const k = j * N + i;
         if (src[k]) continue;
-        if (src[k - 1] | src[k + 1] | src[k - N] | src[k + N] | src[k - N - 1] | src[k - N + 1] | src[k + N - 1] | src[k + N + 1]) block[k] = 1;
+        if (src[k - 1] | src[k + 1] | src[k - N] | src[k + N] | src[k - N - 1] | src[k - N + 1] | src[k + N - 1] | src[k + N + 1]) dst[k] = 1;
       }
+  }
+  const scratch = new Uint8Array(N * N);
+  function finalize() {
+    for (let k = 0; k < N * N; k++) scratch[k] = solid[k] | dynHard[k] | dynSoft[k];
+    grow(block, scratch);
+    for (let k = 0; k < N * N; k++) scratch[k] = solid[k] | dynHard[k];
+    grow(walkBlock, scratch);
+    for (let k = 0; k < N * N; k++) if (dynSoft[k]) walkBlock[k] = 1;
   }
 
   const free = (x: number, z: number) => {
@@ -138,6 +151,30 @@ export function createNavGrid(opts: { walkLimit: number; preferred: (x: number, 
   };
 
   // ช่องว่างที่ใกล้ที่สุด (ค้นเป็นวงออกไปไม่เกิน maxR เมตร)
+  function nearestIn(mask: Uint8Array, x: number, z: number, maxR: number): { x: number; z: number } | null {
+    const i0 = toI(x);
+    const j0 = toI(z);
+    const R = Math.ceil(maxR / NAV_CELL);
+    if (i0 >= 0 && j0 >= 0 && i0 < N && j0 < N && !mask[j0 * N + i0]) return { x, z };
+    for (let r = 1; r <= R; r++) {
+      let best: { x: number; z: number } | null = null;
+      let bd = Infinity;
+      for (let dj = -r; dj <= r; dj++)
+        for (let di = -r; di <= r; di++) {
+          if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+          const i = i0 + di;
+          const j = j0 + dj;
+          if (i < 0 || j < 0 || i >= N || j >= N || mask[j * N + i]) continue;
+          const d = Math.hypot(cx(i) - x, cx(j) - z);
+          if (d < bd) {
+            bd = d;
+            best = { x: cx(i), z: cx(j) };
+          }
+        }
+      if (best) return best;
+    }
+    return null;
+  }
   function nearestFree(x: number, z: number, maxR = 3): { x: number; z: number } | null {
     if (free(x, z)) return { x, z };
     const i0 = toI(x);
@@ -293,14 +330,22 @@ export function createNavGrid(opts: { walkLimit: number; preferred: (x: number, 
   return {
     rasterize,
     stampSolid: (x: number, z: number, r: number) => circle(solid, x, z, r),
-    setDynamic: (list: { x: number; z: number; r: number }[]) => {
-      dyn.fill(0);
-      for (const c of list) circle(dyn, c.x, c.z, c.r);
+    setDynamic: (list: { x: number; z: number; r: number; soft?: boolean }[]) => {
+      dynHard.fill(0);
+      dynSoft.fill(0);
+      for (const c of list) circle(c.soft ? dynSoft : dynHard, c.x, c.z, c.r);
       finalize();
     },
     finalize,
     free,
+    // ผู้เล่นในโหมดเดินสำรวจ: ตุ๊กตาหิมะไม่ขยายขอบ จึงยังเบียดผ่านช่องระหว่างตัวได้
+    freeWalk: (x: number, z: number) => {
+      const i = toI(x);
+      const j = toI(z);
+      return i >= 0 && j >= 0 && i < N && j < N && !walkBlock[j * N + i];
+    },
     nearestFree,
+    nearestFreeWalk: (x: number, z: number, maxR = 6) => nearestIn(walkBlock, x, z, maxR),
     clearLine,
     findPath,
   };

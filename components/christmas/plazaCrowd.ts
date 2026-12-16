@@ -22,6 +22,8 @@ export type PlazaCrowd = {
   count: () => number;
   list: () => { x: number; z: number; yaw: number; act: string; poi: string | null; free: boolean }[]; // ใช้ตรวจงานตอนพัฒนา
   navFree: (x: number, z: number) => boolean; // ใช้ตรวจงานตอนพัฒนา
+  navFreeWalk: (x: number, z: number) => boolean; // ผู้เล่นเดินเอง: ตุ๊กตาหิมะกันทางน้อยกว่าคนในลาน
+  navNearestFree: (x: number, z: number, maxR?: number) => { x: number; z: number } | null;
   pick: (raycaster: THREE.Raycaster) => number | null; // แตะโดนคนไหน (id)
   greet: (id: number, name: string) => void; // คนนั้นหันมาโบกมือทักผู้ใช้
   // เกมปาหิมะ: ลำตัวของทุกคน (ไว้ตรวจว่าก้อนหิมะโดนใคร) และท่าทางตอนโดนปา
@@ -54,7 +56,7 @@ const COATS = [0xd94a5a, 0x2f8a5a, 0x3f74b8, 0xe0a03c, 0x8e5ab8, 0xe07a4a, 0x2f9
 const ACCENTS = [0xf4e3b8, 0xc8323f, 0xf5c542, 0xf7f2e6, 0x2f8a5a, 0x7dd3fc, 0xf9a8d4, 0xffa14a];
 const SKIN = [0xf3cfae, 0xe6b48d, 0xcf9268, 0xa87150, 0xf8dcc2];
 const PANTS = [0x3a4150, 0x4a3f33, 0x2f333d, 0x4b4456];
-const HAIR = [0x3f2e23, 0x55392a, 0x7a5133, 0x2e2622, 0x99703f, 0xb0a596];
+const HAIR = [0x3f2e23, 0x55392a, 0x7a5133, 0x2e2622, 0x99703f, 0xc39a5e, 0x6b3326];
 const BOOTS = 0x3a2d26;
 const EYE = 0x2b2320; // ตาสีน้ำตาลเข้ม นุ่มกว่าดำสนิท
 const BLUSH = 0xf59aa0;
@@ -98,6 +100,7 @@ type Npc = {
   skin: number;
   pants: number;
   hair: number;
+  longHair: boolean;
   hat: 0 | 1 | 2 | 3;
   blink: number; // จังหวะกะพริบของตัวเอง ทุกคนไม่พร้อมกัน
   act: Activity;
@@ -226,6 +229,59 @@ function antlerGeometry() {
   return merged;
 }
 
+// ทรงผม: เปลือกคลุมหัวที่ขอบล่างไม่เท่ากันรอบหัว
+// หน้าลงมาเป็นหน้าม้าเหนือคิ้ว ข้างคลุมหู หลังยาวถึงท้ายทอย (แบบยาวคลุมถึงบ่า)
+// ขอบล่างหยักเล็กน้อยเหมือนปอยผม ไม่ใช่วงกลมเรียบ
+// ของเดิมเป็นเปลือกทรงกลมครอบเฉพาะด้านหลัง มองจากหน้าจึงเห็นเป็นหัวล้านมีปีกสองข้าง
+function hairGeometry(headR: number, long: boolean) {
+  const SEG = 30; // รอบหัว
+  const RING = 12; // จากกระหม่อมลงมา
+  const pos: number[] = [];
+  const idx: number[] = [];
+  // ขอบล่างของผมที่มุม phi (0 = ด้านหน้า)
+  const hemAt = (phi: number) => {
+    const f = Math.cos(phi); // 1 = หน้า, -1 = หลัง
+    const front = Math.PI * 0.33; // เหนือตาเสมอ (ขอบบนของตาอยู่ที่ราว 0.41π)
+    const side = Math.PI * 0.56; // คลุมหู
+    const back = Math.PI * (long ? 0.92 : 0.64);
+    const base = f > 0 ? side + (front - side) * f : side + (back - side) * -f;
+    // หยักเป็นปอยด้วยฟังก์ชันคู่ ซ้ายขวาจึงเท่ากันเป๊ะ (ถ้าใช้ sin จะเบี้ยวข้างเดียว)
+    return base + Math.PI * 0.015 * Math.cos(phi * 6) + Math.PI * 0.009 * Math.cos(phi * 10);
+  };
+  for (let j = 0; j <= RING; j++) {
+    const v = j / RING;
+    for (let i = 0; i <= SEG; i++) {
+      const phi = (i / SEG) * Math.PI * 2;
+      const th = hemAt(phi) * v;
+      // ผมหนาที่สุดกลางกระหม่อม บางลงที่ปลาย จึงไม่ดูเป็นหมวกกันน็อก
+      const r = headR + 0.014 + 0.016 * Math.sin(Math.PI * Math.min(1, v * 1.15));
+      // ต่ำกว่าระดับหู ผมห้อยลงตรง ๆ ไม่โค้งเข้าหาคอตามทรงกลม (ไม่งั้นผมยาวจะหายเข้าไปในผ้าพันคอ)
+      let rr: number;
+      let y: number;
+      if (th <= Math.PI / 2) {
+        rr = Math.sin(th) * r;
+        y = Math.cos(th) * r;
+      } else {
+        const drop = th - Math.PI / 2;
+        rr = r * (1 - drop * 0.06);
+        y = -drop * r;
+      }
+      pos.push(Math.sin(phi) * rr, y, Math.cos(phi) * rr);
+    }
+  }
+  const W = SEG + 1;
+  for (let j = 0; j < RING; j++)
+    for (let i = 0; i < SEG; i++) {
+      const a = j * W + i;
+      idx.push(a, a + W, a + 1, a + 1, a + W, a + W + 1);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 function shadowTexture() {
   const c = document.createElement("canvas");
   c.width = 64;
@@ -267,6 +323,8 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
   const clothMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0 });
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0 });
   const knitMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.98, metalness: 0 });
+  // ผมไม่ใช่ไหมพรม: ผิวเรียบกว่าและมีประกายอ่อน ๆ รับแสงไฟในลาน จึงอ่านออกว่าเป็นผม ไม่ใช่หมวกผ้า
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.52, metalness: 0.05 });
   const geos: THREE.BufferGeometry[] = [];
   const meshes: THREE.InstancedMesh[] = [];
   const inst = (geo: THREE.BufferGeometry, m: THREE.Material, n: number) => {
@@ -281,12 +339,13 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
   };
   const bodyM = inst(bodyGeometry(seg), clothMat, CAP);
   const headM = inst(new THREE.SphereGeometry(HEAD_R, seg, Math.round(seg * 0.8)), skinMat, CAP);
-  // ผม: คลุมกระหม่อมและท้ายทอย เปิดหน้าไว้ (มองจากด้านหลังจึงไม่เห็นหัวโล่ง)
-  const hairM = inst(new THREE.SphereGeometry(HEAD_R + 0.009, seg, 10, Math.PI * 0.79, Math.PI * 1.42, 0, Math.PI * 0.62), knitMat, CAP);
+  // ผมสองทรง: สั้นคลุมท้ายทอย กับยาวลงถึงบ่า ทั้งคู่มีหน้าม้าคลุมหน้าผาก
+  const hairM = inst(hairGeometry(HEAD_R, false), hairMat, CAP);
+  const hairLongM = inst(hairGeometry(HEAD_R, true), hairMat, CAP);
   const legM = inst(capsule(0.097, LEG, limbSeg), clothMat, CAP * 2);
   const bootM = inst(bootGeometry(limbSeg), clothMat, CAP * 2);
-  const armM = inst(capsule(0.07, ARM, limbSeg), clothMat, CAP * 2);
-  const mittenM = inst(new THREE.SphereGeometry(0.098, limbSeg, 6).scale(0.92, 1.08, 0.85), knitMat, CAP * 2);
+  const armM = inst(capsule(0.086, ARM, limbSeg), clothMat, CAP * 2);
+  const mittenM = inst(new THREE.SphereGeometry(0.112, limbSeg, 6).scale(0.92, 1.08, 0.85), knitMat, CAP * 2);
   const scarfM = inst(new THREE.TorusGeometry(0.228, 0.062, 8, seg).rotateX(Math.PI / 2), knitMat, CAP);
   // หางผ้าพันคอ: แบนแบบผ้า ไม่ใช่ท่อกลม และปลายมีพู่
   const tailM = inst(new THREE.BoxGeometry(0.17, 0.42, 0.055).translate(0, -0.21, 0), knitMat, CAP);
@@ -508,6 +567,7 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       skin: pick(SKIN),
       pants: pick(PANTS),
       hair: pick(HAIR),
+      longHair: Math.random() < 0.42,
       // หมวกตามธีม: ไหมพรม หมวกซานต้า เขากวาง หรือไม่ใส่ (โชว์ทรงผม)
       hat: ((): 0 | 1 | 2 | 3 => {
         const r = Math.random();
@@ -714,7 +774,12 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       n.z = nz;
     } else if (nav.free(nx, n.z)) n.x = nx;
     else if (nav.free(n.x, nz)) n.z = nz;
-    else return;
+    // ลานที่คนวางตุ๊กตาเต็มทุกช่องจะไม่เหลือทางที่เว้นระยะไหล่เลย ถ้ายึดกฎเดิมคนทั้งลานจะยืนค้าง
+    // กรณีนั้นยอมให้เบียดผ่านช่องระหว่างตุ๊กตา (ซึ่งสูงแค่เข่า) แทนที่จะหยุดนิ่ง
+    else if (nav.freeWalk(nx, nz)) {
+      n.x = nx;
+      n.z = nz;
+    } else return;
     const want = Math.atan2(dx, dz);
     n.yaw += wrapAngle(want - n.yaw) * Math.min(1, dt * 7);
     n.phase += sp * (6.6 / n.scale);
@@ -892,8 +957,10 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     const headY = HEAD_Y + (walking ? Math.sin(n.phase * 2 + 0.6) * 0.012 : 0);
     partS(headM, i, 0, headY, lean * 0.3, hx, hy, headRoll, 1, 1, 1);
     // ใส่หมวกไหมพรมหรือหมวกซานต้าแล้วไม่ต้องวาดผม หมวกคลุมอยู่แล้วและจะซ้อนกันจนเป็นปื้น
-    if (n.hat === 1 || n.hat === 2) hairM.setMatrixAt(i, zero);
-    else part(hairM, i, 0, headY + 0.004, lean * 0.3 - 0.004, hx, hy, headRoll);
+    // ใส่หมวกไหมพรมหรือหมวกซานต้าแล้วไม่ต้องวาดผม หมวกคลุมอยู่แล้วและจะซ้อนกันจนเป็นปื้น
+    const wig = n.hat === 1 || n.hat === 2 ? null : n.longHair ? hairLongM : hairM;
+    for (const m of [hairM, hairLongM]) if (m !== wig) m.setMatrixAt(i, zero);
+    if (wig) part(wig, i, 0, headY + 0.004, lean * 0.3 - 0.004, hx, hy, headRoll);
 
     // ---------- หน้าตา ----------
     // ตำแหน่งหน้าตาอยู่ในพิกัดของหัว จึงต้องเอาการหมุนหัวมาคูณก่อน
@@ -1041,6 +1108,7 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     bodyM.setColorAt(i, col.setHex(n.coat));
     headM.setColorAt(i, col.setHex(n.skin));
     hairM.setColorAt(i, col.setHex(n.hair));
+    hairLongM.setColorAt(i, col.setHex(n.hair));
     for (const j of [i * 2, i * 2 + 1]) {
       legM.setColorAt(j, col.setHex(n.pants));
       bootM.setColorAt(j, col.setHex(BOOTS));
@@ -1181,7 +1249,7 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
       pose(n, i, t);
     }
     if (recolor) for (const m of meshes) if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    for (const m of [bodyM, headM, hairM, scarfM, tailM, mouthM, noseM, hemM, plackM, beanieM, cuffM, santaM, pomM, antlerM, shadowM]) m.count = count;
+    for (const m of [bodyM, headM, hairM, hairLongM, scarfM, tailM, mouthM, noseM, hemM, plackM, beanieM, cuffM, santaM, pomM, antlerM, shadowM]) m.count = count;
     for (const m of [legM, bootM, armM, mittenM, eyeM, sparkM, blushM, buttonM]) m.count = count * 2;
     jointM.count = CAP * 2 + count * 2;
     for (const m of meshes) m.instanceMatrix.needsUpdate = true;
@@ -1191,12 +1259,18 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
 
   function applyDynamic() {
     if (!nav) return;
-    nav.setDynamic([...snowmen.map((s) => ({ x: s.x, z: s.z, r: 0.45 })), ...houses.map((h) => ({ x: h.x, z: h.z, r: 1.9 })), ...groveTrees.map((g) => ({ x: g.x, z: g.z, r: 1.6 }))]);
+    // ตุ๊กตาที่คนวางสูงราว 0.7 ม. ฐานกว้างราว 0.35 ม. เท่านั้น (ย่อไว้ 0.46 เท่า)
+    // เดิมกันไว้ 0.45 ม. ซึ่งกว้างกว่าตัวจริงสองเท่าครึ่ง ลานที่วางเต็มจึงตันไปหมด
+    nav.setDynamic([
+      ...snowmen.map((s) => ({ x: s.x, z: s.z, r: 0.26, soft: true })),
+      ...houses.map((h) => ({ x: h.x, z: h.z, r: 1.9 })),
+      ...groveTrees.map((g) => ({ x: g.x, z: g.z, r: 1.6 })),
+    ]);
     buildPois();
     // ใครยืนทับของใหม่ (เช่น ตุ๊กตาที่เพิ่งวาง) ให้ขยับออกแล้วคิดทางใหม่
     for (const n of npcs) {
       if (n.act === "sit" || nav.free(n.x, n.z)) continue;
-      const p = nav.nearestFree(n.x, n.z, 3);
+      const p = nav.nearestFree(n.x, n.z, 3) ?? nav.nearestFreeWalk(n.x, n.z, 6);
       if (p) {
         n.x = p.x;
         n.z = p.z;
@@ -1335,11 +1409,13 @@ export function buildPlazaCrowd(opts: { small: boolean; camera: THREE.Camera; ov
     },
     update,
     count: () => npcs.filter((n) => !n.leaving).length,
-    list: () => npcs.map((n) => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), yaw: +n.yaw.toFixed(2), act: n.act, poi: n.poi?.kind ?? null, free: nav ? nav.free(n.x, n.z) : true })),
+    list: () => npcs.map((n) => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), yaw: +n.yaw.toFixed(2), act: n.act, hat: n.hat, longHair: n.longHair, poi: n.poi?.kind ?? null, free: nav ? nav.free(n.x, n.z) : true })),
     navFree: (x, z) => (nav ? nav.free(x, z) : true),
+    navFreeWalk: (x, z) => (nav ? nav.freeWalk(x, z) : true),
+    navNearestFree: (x, z, r) => (nav ? nav.nearestFreeWalk(x, z, r) : { x, z }),
     dispose: () => {
       geos.forEach((g) => g.dispose());
-      [clothMat, skinMat, knitMat, shadowMat, eyeMat, sparkMat, blushMat].forEach((m) => m.dispose());
+      [clothMat, skinMat, knitMat, hairMat, shadowMat, eyeMat, sparkMat, blushMat].forEach((m) => m.dispose());
       shadowTex.dispose();
       meshes.forEach((m) => m.dispose());
       layer.remove();

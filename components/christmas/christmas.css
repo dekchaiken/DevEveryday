@@ -10021,7 +10021,7 @@ body:has(.xcel) .xact {
 .xexp-hud {
   position: fixed;
   left: 50%;
-  bottom: calc(86px + env(safe-area-inset-bottom, 0px)); /* เหนือแถบปุ่มล่าง ไม่ทับกัน */
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px)); /* แถบปุ่มล่างถูกซ่อนระหว่างเดินอยู่แล้ว */
   transform: translateX(-50%);
   z-index: 44;
   display: flex;
@@ -10059,12 +10059,13 @@ body:has(.xcel) .xact {
   transform: scale(0.97);
 }
 @media (max-width: 520px) {
+  /* จอสัมผัส: จอยสติ๊กกินมุมซ้ายล่างสูงราว 150px ป้ายต้องอยู่เหนือขึ้นไป ไม่ใช่ทับกัน */
   .xexp-hud {
     flex-direction: column;
     gap: 8px;
     padding: 10px 14px;
     border-radius: 18px;
     text-align: center;
-    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(172px + env(safe-area-inset-bottom, 0px));
   }
 }

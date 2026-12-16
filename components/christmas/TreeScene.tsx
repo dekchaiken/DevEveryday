@@ -620,7 +620,14 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     };
     window.addEventListener("keydown", onLockKey, true);
     // โหมดปาหิมะ: กล้องลงมาระดับสายตา เดินได้ หันมองได้ (ปิดการหมุนรอบต้นไว้ชั่วคราว)
-    const walker = createSnowWalker({ camera, target: controls.target, free: (x, z) => people.navFree(x, z), small: isSmall });
+    const walker = createSnowWalker({
+      camera,
+      target: controls.target,
+      // ผู้เล่นเดินเอง: ของใหญ่ยังกันทางเต็มที่ แต่ตุ๊กตาหิมะที่คนวาง (สูงแค่เข่า) ไม่ปิดทางทั้งแถว
+      free: (x, z) => people.navFreeWalk(x, z),
+      rescue: (x, z) => people.navNearestFree(x, z, 6),
+      small: isSmall,
+    });
     let walking = false; // walker คุมกล้องอยู่ (หลังบินลงมาเสร็จ)
     let snowSaved: { pos: THREE.Vector3; tgt: THREE.Vector3 } | null = null;
     let walkTimer = 0;
