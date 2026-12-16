@@ -9949,3 +9949,70 @@ body:has(.xcel) .xact {
   white-space: nowrap;}
 .xmas-tree-done .xicon {
   color: #f5c542;}
+
+/* ---------- กล้องพาทัวร์ลาน (เล่นครั้งเดียวหลังผู้ใช้ใหม่ทำการ์ดใบแรกเสร็จ) ---------- */
+/* วางไว้ล่างจอเหนือเมนู ไม่บังฉากที่กำลังพาดู และมีปุ่มข้ามเสมอ */
+.xtour {
+  position: fixed;
+  left: 50%;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  z-index: 24;
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  width: min(440px, calc(100vw - 32px));
+  padding: 14px 18px 13px;
+  border-radius: 18px;
+  border: 1px solid rgba(242, 217, 140, 0.4);
+  background: rgba(10, 22, 17, 0.72);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #fbf3dc;
+  text-align: center;
+  transform: translateX(-50%);
+  animation: xmas-rise 0.4s ease both;
+  pointer-events: auto;
+}
+.xtour-cap {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.xtour-dots {
+  display: flex;
+  gap: 6px;
+}
+.xtour-dots i {
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(247, 242, 230, 0.25);
+  transition: background 0.3s ease;
+}
+.xtour-dots i.is-on {
+  background: #f2c25a;
+}
+.xtour-skip {
+  padding: 5px 16px;
+  border: 1px solid rgba(242, 217, 140, 0.45);
+  border-radius: 999px;
+  background: transparent;
+  color: #e8d79a;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.xtour-skip:hover {
+  border-color: rgba(242, 217, 140, 0.9);
+  color: #fbf3dc;
+}
+@media (max-width: 420px) {
+  .xtour {
+    bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+    padding: 12px 14px 11px;
+  }
+  .xtour-cap {
+    font-size: 14px;
+  }
+}

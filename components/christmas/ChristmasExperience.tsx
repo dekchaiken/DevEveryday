@@ -709,6 +709,8 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const [shareOf, setShareOf] = useState<ShareSubject | null>(null); // สิ่งที่กำลังแชร์ (ลูกบอล การ์ด หรือตุ๊กตาหิมะ)
   // ของที่เพิ่งทำเสร็จ: ชวนแชร์ทันทีตอนที่ยังภูมิใจอยู่ ไม่ต้องให้ไปหาปุ่มแชร์เอง
   const [justMade, setJustMade] = useState<ShareSubject | null>(null);
+  // กล้องพาทัวร์ลาน: เล่นให้ผู้ใช้ใหม่ดูครั้งเดียวหลังทำการ์ดใบแรกเสร็จ
+  const [tour, setTour] = useState({ on: false, step: 0, total: 0, caption: "" });
 
   // ความเคลื่อนไหวสด ๆ ในห้อง: บอกเบา ๆ ว่ามีคนมาแขวนเพิ่ม
   // รวมหลายคนในช่วงสั้น ๆ ให้เป็นบรรทัดเดียว ไม่ให้เด้งรัว ๆ จนรำคาญ
@@ -1452,6 +1454,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           onScopeLock={setScopeLocked}
           onRide={setRide}
           onSpin={setSpin}
+          onTour={setTour}
           key={room.id}
         />
       ) : (
@@ -1471,6 +1474,19 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
         </div>
       )}
 
+      {tour.on && (
+        <div className="xtour" role="status">
+          <span className="xtour-cap">{tour.caption}</span>
+          <div className="xtour-dots" aria-hidden>
+            {Array.from({ length: tour.total }, (_, i) => (
+              <i key={i} className={i <= tour.step ? "is-on" : ""} />
+            ))}
+          </div>
+          <button type="button" className="xtour-skip" onClick={() => treeRef.current?.tour(false)}>
+            ข้ามทัวร์
+          </button>
+        </div>
+      )}
       {justMade && !shareOf && (
         <div className="xjm" role="status">
           <span className="xjm-spark" aria-hidden>
@@ -2186,7 +2202,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       {arrive && !doorGo && <JourneyVeil mode="arrive" to={arrive} hold={!sceneReady && webglOk} onDone={() => setArrive(null)} />}
 
       <GuideSpotlight
-        active={guideOn && giftDone && !!profile && !studioOpen && !chooseOpen && !sheetOpen && !zoneOpen && !inviteOpen && !decorOpen && !exclusiveOpen && !supportOpen && !profileEdit && !feedOpen && !rankOpen && !focus && !shareOf && !sharedCard && !exclusiveDraft}
+        active={guideOn && giftDone && !!profile && !tour.on && !studioOpen && !chooseOpen && !sheetOpen && !zoneOpen && !inviteOpen && !decorOpen && !exclusiveOpen && !supportOpen && !profileEdit && !feedOpen && !rankOpen && !focus && !shareOf && !sharedCard && !exclusiveDraft}
         onDone={finishGuide}
       />
 
@@ -2533,6 +2549,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             refreshQuota();
           }}
           onSent={(card) => {
+            const firstCard = studioMandatory; // ใบบังคับของผู้ใช้ใหม่
             refreshQuota();
             setStudioOpen(false);
             setStudioMandatory(false);
@@ -2543,6 +2560,8 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             notify("ok", "การ์ดของคุณถูกส่งไปโซนคำอวยพรแล้ว");
             setJustMade({ kind: "card", card });
             refreshCards();
+            // ผู้ใช้ใหม่เพิ่งทำการ์ดใบแรกเสร็จ: พากล้องทัวร์ลานให้ดูว่ามีอะไรบ้าง
+            if (firstCard) window.setTimeout(() => treeRef.current?.tour(true), 700);
           }}
         />
       )}
