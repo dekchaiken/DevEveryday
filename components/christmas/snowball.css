@@ -51,7 +51,8 @@
 }
 
 /* ป้ายคะแนน (ตำแหน่งเดียวกับคอลัมน์ภารกิจ) */
-.is-snowplay .xmas-actions {
+.is-snowplay .xmas-actions,
+.is-exploring .xmas-actions {
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 24px);
@@ -867,7 +868,8 @@
     animation: none;
   }
 }
-.is-snowplay .xmas-zoom {
+.is-snowplay .xmas-zoom,
+.is-exploring .xmas-zoom {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.25s ease;

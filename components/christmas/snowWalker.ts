@@ -4,6 +4,7 @@ import * as THREE from "three";
 
 export type SnowWalker = {
   start: (from: THREE.Vector3) => { pos: THREE.Vector3; tgt: THREE.Vector3 }; // จุดเริ่มต้นและจุดมอง (ไว้ให้กล้องบินไปก่อน)
+  at: () => { x: number; z: number };
   update: (dt: number, t: number) => void; // เขียนตำแหน่งกล้องและจุดมองทุกเฟรม
   look: (dxPx: number, dyPx: number) => void;
   setStick: (x: number, y: number) => void; // -1..1 (y บวก = เดินหน้า)
@@ -13,10 +14,20 @@ export type SnowWalker = {
 
 const EYE = 1.72;
 const SPEED = 4.6; // เมตร/วินาที
-const RADIUS = 0.32;
+// แผนที่เดินได้ขยายขอบของใหญ่ไว้แล้วเท่าครึ่งความกว้างไหล่ ตรงนี้จึงเผื่อแค่กันกล้องเฉียดผิวของ
+// (เดิมเผื่อ 0.32 ม. ซึ่งเป็นการกันซ้ำสองชั้น ทางแคบ ๆ อย่างช่องระหว่างตุ๊กตาจึงเดินไม่ผ่าน)
+const RADIUS = 0.18;
 const LIMIT = 53.5;
+const STUCK_MS = 1500; // จมอยู่ในของนานเท่านี้ = ออกเองไม่ได้ ให้ย้ายไปที่ว่างใกล้สุด
 
-export function createSnowWalker(opts: { camera: THREE.PerspectiveCamera; target: THREE.Vector3; free: (x: number, z: number) => boolean; small: boolean }): SnowWalker {
+export function createSnowWalker(opts: {
+  camera: THREE.PerspectiveCamera;
+  target: THREE.Vector3;
+  free: (x: number, z: number) => boolean;
+  // ที่ว่างใกล้ที่สุด ใช้ตอนผู้เล่นโดนของที่วางใหม่ล้อมจนขยับไม่ได้
+  rescue?: (x: number, z: number) => { x: number; z: number } | null;
+  small: boolean;
+}): SnowWalker {
   const { camera, target } = opts;
   let x = 0;
   let z = 11;
@@ -27,6 +38,7 @@ export function createSnowWalker(opts: { camera: THREE.PerspectiveCamera; target
   let stepPhase = 0;
   const stick = { x: 0, y: 0 };
   const keys = new Set<string>();
+  let stuckFor = 0;
   const ok = (px: number, pz: number) => {
     if (Math.hypot(px, pz) > LIMIT) return false;
     // ตรวจรอบตัวเล็กน้อย กันกล้องจมเข้าไปในของ
@@ -51,7 +63,8 @@ export function createSnowWalker(opts: { camera: THREE.PerspectiveCamera; target
       dx /= d;
       dz /= d;
       let found = false;
-      for (const r of [11, 12.5, 14, 9.5, 16, 18]) {
+      stuckFor = 0;
+      for (const r of [11, 12.5, 14, 9.5, 16, 18, 20, 23]) {
         for (const off of [0, 0.25, -0.25, 0.5, -0.5]) {
           const a = Math.atan2(dz, dx) + off;
           const px = Math.cos(a) * r;
@@ -66,8 +79,10 @@ export function createSnowWalker(opts: { camera: THREE.PerspectiveCamera; target
         if (found) break;
       }
       if (!found) {
-        x = dx * 12;
-        z = dz * 12;
+        // ทุกวงที่ลองมีของวางเต็ม: ขอที่ว่างที่ใกล้ที่สุดจากแผนที่เดินได้ตรง ๆ
+        const safe = opts.rescue?.(dx * 12, dz * 12);
+        x = safe ? safe.x : dx * 12;
+        z = safe ? safe.z : dz * 12;
       }
       yaw = Math.atan2(-x, -z);
       pitch = 0.1;
@@ -105,10 +120,15 @@ export function createSnowWalker(opts: { camera: THREE.PerspectiveCamera; target
       const k = Math.min(1, dt * 9);
       vx += (wantX - vx) * k;
       vz += (wantZ - vz) * k;
+      const px = x;
+      const pz = z;
       const nx = x + vx * dt;
       const nz = z + vz * dt;
-      // ชนแล้วไถลไปตามแนวที่ยังเดินได้ (แกน x หรือ z)
-      if (ok(nx, nz)) {
+      const want = Math.hypot(wantX, wantZ) > 0.2;
+      // ยืนอยู่ในที่ที่เดินไม่ได้อยู่แล้ว (มีคนวางตุ๊กตาทับ หรือโผล่มาในมุมแคบ):
+      // ปล่อยให้เดินออกมาได้ก่อน ไม่งั้นจะค้างอยู่กับที่ตลอดไป
+      const stuckHere = !ok(x, z);
+      if (stuckHere || ok(nx, nz)) {
         x = nx;
         z = nz;
       } else if (ok(nx, z)) {
@@ -121,11 +141,26 @@ export function createSnowWalker(opts: { camera: THREE.PerspectiveCamera; target
         vx = 0;
         vz = 0;
       }
+      // ยืนจมอยู่ในของแล้วยังออกไม่ได้สักที (เช่น มีคนวางบ้านทับจุดที่ยืนอยู่พอดี)
+      // ย้ายไปที่ว่างใกล้สุด — เฉพาะกรณีนี้เท่านั้น การเดินชนของเฉย ๆ ไม่นับ ไม่งั้นจะโดนดึงตัวตอนเดินชนกำแพง
+      if (stuckHere && want && Math.hypot(x - px, z - pz) < SPEED * dt * 0.2) stuckFor += dt * 1000;
+      else if (!stuckHere) stuckFor = 0;
+      if (stuckFor > STUCK_MS) {
+        stuckFor = 0;
+        const safe = opts.rescue?.(x, z);
+        if (safe) {
+          x = safe.x;
+          z = safe.z;
+          vx = 0;
+          vz = 0;
+        }
+      }
       const sp = Math.hypot(vx, vz);
       stepPhase += sp * dt * 2.1;
       const bob = opts.small ? 0 : Math.sin(stepPhase * Math.PI * 2) * 0.025 * Math.min(1, sp / SPEED);
       apply(bob);
     },
+    at: () => ({ x, z }),
     look: (dx, dy) => {
       const s = opts.small ? 0.0062 : 0.0042;
       yaw -= dx * s;

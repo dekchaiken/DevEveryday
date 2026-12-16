@@ -31,7 +31,9 @@ const THEMES: Record<TreeVariant, Theme> = {
   classic: {
     needles: ["#0d3b22", "#1c6b3a", "#5aa36a"],
     twig: "#4a3a22",
-    snow: 0.28,
+    // หิมะเกาะกิ่งวาดอยู่บนแผ่นใบจริง จึงนอนไปตามแนวกิ่งเหมือนหิมะจริง
+    // (เคยลองวางเป็นก้อนสามมิติแยกชิ้น ผลคือเห็นเป็นเม็ดขาวรี ๆ ลอยอยู่บนพุ่ม ไม่ใช่หิมะ)
+    snow: 0.52,
     core: 0x0b2a18,
     lights: [0xffd9a0, 0xffe7c2, 0xffc46b],
     bulb: 0.028,
@@ -656,44 +658,6 @@ export function buildTreeModel(opts: { variant: TreeVariant; small: boolean; glo
     group.add(caneMesh);
   }
 
-  // ---------- หิมะเกาะกิ่ง ----------
-  // ต้นเดิมเป็นพุ่มเขียวสะอาดทั้งต้น ไม่มีน้ำหนักหิมะเลย ทั้งที่ยืนอยู่กลางลานหิมะ
-  // ก้อนหิมะวางแบนบนผิวพุ่ม ยืดออกตามแนวกิ่ง (แกน Z ของตัวมันเอง ซึ่งชี้ออกนอกต้น)
-  // ไม่ใช่ยืดไปตามเส้นรอบวง ไม่งั้นจะเห็นเป็นแท่งขาวนอนขวางอยู่บนพุ่ม
-  // ฝังลงในพุ่มนิดหน่อย โผล่ออกมาแค่ยอด จึงดูเหมือนหิมะกองบนกิ่ง ไม่ใช่ก้อนขาวแปะอยู่
-  // หนาแน่นที่ครึ่งล่างซึ่งกิ่งกางกว้างและรับหิมะได้มากกว่า
-  {
-    const capGeo = keepG(new THREE.IcosahedronGeometry(0.058, 1));
-    // กดให้แบนและเบี้ยวนิดหน่อย กองหิมะจริงไม่เป็นทรงกลม
-    const cp = capGeo.getAttribute("position") as THREE.BufferAttribute;
-    for (let i = 0; i < cp.count; i++) {
-      const y = cp.getY(i);
-      cp.setXYZ(i, cp.getX(i) * (1 + 0.12 * Math.sin(i * 2.1)), y * 0.42 + 0.012, cp.getZ(i) * (1 + 0.1 * Math.cos(i * 1.7)));
-    }
-    capGeo.computeVertexNormals();
-    const nCap = mini ? 40 : small ? 95 : 150;
-    const caps = new THREE.InstancedMesh(
-      capGeo,
-      // ไฟในฉากค่อนข้างมืด หิมะที่ไม่มี emissive เลยจะออกเทาจนดูเป็นก้อนอะไรไม่รู้
-      keepM(phys({ color: 0xfbfdff, roughness: 0.78, metalness: 0, emissive: 0x2a3d52, emissiveIntensity: 0.45, sheen: 0.5, sheenColor: new THREE.Color(0xbcd4ea) })),
-      nCap,
-    );
-    for (let i = 0; i < nCap; i++) {
-      const h = Math.pow(r(), 1.45) * 0.86 + 0.04;
-      const a = r() * Math.PI * 2;
-      const pt = onSurface(h, a, 0.93);
-      pt.y += 0.015;
-      // แกน Z ของก้อนชี้ออกนอกต้น ยืดด้านนั้นให้ยาวตามกิ่ง
-      e.set((r() - 0.5) * 0.3, Math.PI / 2 - a, (r() - 0.5) * 0.22);
-      q.setFromEuler(e);
-      const sz = 0.72 + r() * 0.6;
-      sc.set(sz * (0.9 + r() * 0.3), sz * 0.82, sz * (1.35 + r() * 0.55));
-      caps.setMatrixAt(i, new THREE.Matrix4().compose(pt, q, sc));
-    }
-    caps.frustumCulled = false;
-    caps.castShadow = !mini;
-    group.add(caps);
-  }
 
   // ---------- โบว์ผูกกิ่ง ----------
   // ประกอบจากห่วงสองข้าง ปมตรงกลาง และหางสองเส้น รวมเป็นเรขาคณิตชิ้นเดียวแล้วค่อย instance
