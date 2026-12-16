@@ -17,6 +17,7 @@ import { createOrnamentLayer } from "./ornamentLayer";
 import { createTreeAura } from "./treeAura";
 import { createTreeGrove, GROVE_SPOTS } from "./treeGrove";
 import { buildPlaza } from "./plazaScenery";
+import { createWetFloor } from "./wetFloor";
 import { drawGiantBoard, type BoardStyle } from "./skyArt";
 import { DEFAULT_GIANT_LOOK, parseGiantLook, type GiantLook } from "@/lib/christmas/giant";
 import { buildWishVillage } from "./wishVillage";
@@ -334,7 +335,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const optimizer = createSceneOptimizer(scene);
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.42;
     // หมอกบาง ๆ ทำให้พื้นหิมะไกลค่อย ๆ กลมกลืนกับท้องฟ้าค่ำ
     scene.fog = new THREE.Fog(0x0c251d, 14, 56);
     // ระยะหมอกพื้นฐาน (โหมดต่าง ๆ ปรับค่านี้) แต่ละเฟรมขยายตามระยะกล้อง: ซูมออกไกลแล้วยังเห็นตุ๊กตาและบ้านหิมะไกล ๆ ชัด
@@ -356,8 +357,10 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     controls.autoRotate = false; // ไม่หมุนเอง ผู้ใช้หมุนดูได้เอง
 
     // ---------- แสง ----------
-    scene.add(new THREE.AmbientLight(0x9fb8d6, 0.35));
-    const key = new THREE.DirectionalLight(0xffe2b0, 1.4);
+    // คุมโทนให้คืนหนาวตัดกันชัด: ฟ้ารอบตัวเย็นและมืดลง ส่วนไฟโคมกับหน้าต่างเป็นสีอุ่น
+    // ของเดิมแสงรอบตัวสว่าง 0.35 ทำให้ลานสว่างเท่ากันหมดจนดูแบนและไฟแทบไม่เด่น
+    scene.add(new THREE.AmbientLight(0x7d98c4, 0.2));
+    const key = new THREE.DirectionalLight(0xffdca4, 1.18);
     key.position.set(4, 9, 6);
     key.castShadow = true;
     key.shadow.mapSize.set(isSmall ? 1024 : 2048, isSmall ? 1024 : 2048);
@@ -372,9 +375,14 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     scene.add(key);
     key.target.position.set(0, 1, 0);
     scene.add(key.target);
-    const rim = new THREE.DirectionalLight(0x7dd3fc, 0.8);
+    // ไฟขอบสีฟ้าแรงขึ้น ดันให้ขอบของทุกชิ้นเป็นสีเย็นตัดกับไฟอุ่นด้านหน้า
+    const rim = new THREE.DirectionalLight(0x5aa6e8, 1.05);
     rim.position.set(-7, 4, -5);
     scene.add(rim);
+    // ไฟอุ่นจากโคนต้นสาดขึ้น ทำให้ต้นกับลานรอบ ๆ อบอุ่นกว่าส่วนที่ไกลออกไป
+    const hearth = new THREE.PointLight(0xffb867, 2.2, 16, 2);
+    hearth.position.set(0, 1.1, 0);
+    scene.add(hearth);
 
     // ---------- พื้นหิมะ ----------
     // พื้นหิมะ: ผิวเป็นลอนกองหิมะเบา ๆ รอบนอก โคนต้นเรียบ และมีเม็ดหิมะจากเท็กซ์เจอร์
@@ -430,6 +438,17 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const plaza = buildPlaza({ gate: ZONE_GATE, glowTex, small: isSmall });
     plaza.group.name ||= "plaza";
     scene.add(plaza.group);
+    // ลานหินเปียกหลังหิมะละลาย: สะท้อนไฟโคมกับต้นคริสต์มาสลงพื้น (เครื่องเล็กไม่เปิด)
+    const wet = createWetFloor({
+      radius: 7.6,
+      y: 0.016,
+      small: isSmall,
+      // พื้นหิมะกับตัวพื้นเปียกเองไม่ต้องอยู่ในภาพสะท้อน คนเดินก็ตัดออกเพื่อความลื่น
+      hide: () => [ground, skirt, underside, people.group],
+    });
+    if (wet) scene.add(wet.mesh);
+    let slowAvg = 16;
+    let slowOver = 0;
 
     // ---------- ลูกบอลคำอวยพร: ห้อยจากกิ่งจริง รองรับได้ถึง 999 ลูก (ornamentLayer.ts) ----------
     let forceDetail: boolean | null = null; // ตอนพัฒนาเท่านั้น
@@ -1638,6 +1657,19 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         renderer.shadowMap.needsUpdate = true;
         shadowFrames--;
       }
+      // เครื่องไหนวาดไม่ทัน ให้ปิดพื้นสะท้อนเองโดยอัตโนมัติ
+      // (ภาพสะท้อนต้องเรนเดอร์ฉากซ้ำอีกรอบ เป็นของชิ้นแรกที่ควรตัดทิ้งเมื่อเฟรมตก)
+      if (wet?.enabled()) {
+        slowAvg += (Math.min(60, now - lastFrameAt) - slowAvg) * 0.05;
+        if (slowAvg > 26) {
+          slowOver += 1;
+          if (slowOver > 90) {
+            wet.setEnabled(false);
+            if (process.env.NODE_ENV !== "production") console.info("[xmas] ปิดพื้นสะท้อนอัตโนมัติ เฟรมเฉลี่ย " + Math.round(slowAvg) + "ms");
+          }
+        } else slowOver = 0;
+      }
+      wet?.update(renderer, scene, camera);
       renderer.render(scene, camera);
       raf = requestAnimationFrame(frame);
     }
@@ -3166,6 +3198,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       ornLayer.dispose();
       aura.dispose();
       grove.dispose();
+      wet?.dispose();
       window.clearTimeout(navTimer);
       people.dispose();
       gifts.dispose();
