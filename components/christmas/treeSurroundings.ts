@@ -18,42 +18,66 @@ function rng(seed: number) {
   return () => ((s = (s * 16807) % 2147483647) / 2147483647);
 }
 
-// ต้นสนหิมะเกาะ: ชั้นใบขอบหยัก 5 ชั้น มีหิมะเกาะบนแต่ละชั้น ใช้สีที่จุดยอดจึงวาดทั้งป่าได้ในครั้งเดียว
+// ต้นสนหิมะเกาะ: ใบเป็นชั้นกรวยปลายห้อยลง 7 ชั้น ขอบหยักไม่ซ้ำกันแต่ละชั้น
+// สีไล่ในชั้นเดียวกัน (โคนชั้นมืดเพราะถูกชั้นบนบัง ปลายกิ่งสว่าง) จึงเห็นเป็นพุ่มไม่ใช่กรวยแบน
+// ทุกอย่างเก็บไว้ที่สีของจุดยอด ป่าทั้งป่าจึงยังวาดครั้งเดียว
 function pineGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const paint = (g: THREE.BufferGeometry, hex: number) => {
-    const c = new THREE.Color(hex);
-    const n = g.getAttribute("position").count;
-    const col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+  const tmp = new THREE.Color();
+  // ไล่สีตามความสูงภายในชิ้นนั้น ๆ: y0 สีล่าง y1 สีบน
+  const paint = (g: THREE.BufferGeometry, lo: number, hi: number, y0: number, y1: number) => {
+    const p = g.getAttribute("position") as THREE.BufferAttribute;
+    const cLo = new THREE.Color(lo);
+    const cHi = new THREE.Color(hi);
+    const col = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const k = Math.max(0, Math.min(1, (p.getY(i) - y0) / Math.max(1e-4, y1 - y0)));
+      tmp.copy(cLo).lerp(cHi, k * k * (3 - 2 * k));
+      col.set([tmp.r, tmp.g, tmp.b], i * 3);
+    }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
     g.deleteAttribute("uv");
     return g;
   };
-  const jag = (g: THREE.BufferGeometry, amp: number, k: number) => {
+  // ขอบชั้นใบหยักเป็นแฉก และปลายกิ่งห้อยลงเล็กน้อย (rMax = รัศมีขอบนอกของชั้นนั้น)
+  const shape = (g: THREE.BufferGeometry, amp: number, k: number, phase: number, rMax: number, droop: number) => {
     const p = g.getAttribute("position") as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i);
       const z = p.getZ(i);
       const a = Math.atan2(z, x);
-      const f = 1 + amp * Math.sin(a * k) + amp * 0.5 * Math.sin(a * k * 2.3 + 1);
-      p.setX(i, x * f);
-      p.setZ(i, z * f);
+      const f = 1 + amp * Math.sin(a * k + phase) + amp * 0.5 * Math.sin(a * k * 2.3 + phase * 1.7);
+      const nx = x * f;
+      const nz = z * f;
+      p.setX(i, nx);
+      p.setZ(i, nz);
+      // ยิ่งใกล้ขอบนอกยิ่งห้อยลง โคนกิ่งไม่ขยับ
+      const rr = Math.hypot(nx, nz) / rMax;
+      p.setY(i, p.getY(i) - droop * rr * rr);
     }
     g.computeVertexNormals();
     return g;
   };
-  parts.push(paint(new THREE.CylinderGeometry(0.07, 0.11, 0.6, 7).translate(0, 0.3, 0).toNonIndexed(), 0x4a2f1a));
-  const tiers = 5;
+  // ลำต้น: โผล่ใต้ชั้นล่างสุดให้เห็นว่าเป็นต้นไม้ ไม่ใช่กรวยตั้งพื้น
+  parts.push(paint(new THREE.CylinderGeometry(0.065, 0.125, 0.78, 8).translate(0, 0.39, 0).toNonIndexed(), 0x2a1a0e, 0x5a3a20, 0, 0.78));
+  const tiers = 7;
   for (let t = 0; t < tiers; t++) {
     const k = t / (tiers - 1);
-    const r = 0.95 - k * 0.62;
-    const h = 0.9 - k * 0.3;
-    const y = 0.35 + k * 2.1;
-    const tone = [0x174a2e, 0x1a5233, 0x1d5a37, 0x1f6139, 0x22683d][t];
-    parts.push(paint(jag(new THREE.ConeGeometry(r, h, 14, 1, true).translate(0, y + h / 2, 0), 0.12, 7), tone).toNonIndexed());
-    // หิมะเกาะบนชั้นใบ: กรวยเตี้ยสีขาวทับส่วนบนของชั้น
-    parts.push(paint(jag(new THREE.ConeGeometry(r * 0.72, h * 0.34, 14, 1, true).translate(0, y + h * 0.83, 0), 0.16, 7), 0xf2f7fc).toNonIndexed());
+    // รัศมีแคบลงแบบโค้ง ไม่ใช่เส้นตรง ทรงจึงเป็นพุ่มสนไม่ใช่กรวยเดียว
+    const r = 1.02 - Math.pow(k, 0.82) * 0.76;
+    const h = 0.82 - k * 0.24;
+    const y = 0.45 + k * 1.92;
+    const droop = 0.16 * (1 - k * 0.45);
+    // โคนชั้นมืด (ถูกชั้นบนบัง) ไล่ขึ้นไปสว่างที่ยอดชั้น และทั้งต้นยิ่งสูงยิ่งสว่างเพราะรับแสงมากกว่า
+    const lo = [0x0e3320, 0x113823, 0x133d26, 0x154229, 0x17472c, 0x194c2f, 0x1b5132][t];
+    const hi = [0x1f6038, 0x22673c, 0x256e40, 0x287544, 0x2b7b47, 0x2e824b, 0x31884e][t];
+    const leaf = new THREE.ConeGeometry(r, h, 18, 2, true).translate(0, y + h / 2, 0);
+    parts.push(paint(shape(leaf, 0.13, 7, t * 1.9, r, droop), lo, hi, y - droop, y + h).toNonIndexed());
+    // หิมะเกาะบนชั้นใบ: กรวยเตี้ยทับส่วนบน ชั้นบน ๆ โดนหิมะมากกว่าเพราะไม่มีอะไรบัง
+    const sr = r * (0.58 + k * 0.16);
+    const sh = h * (0.3 + k * 0.12);
+    const cap = new THREE.ConeGeometry(sr, sh, 18, 1, true).translate(0, y + h * 0.84, 0);
+    parts.push(paint(shape(cap, 0.19, 7, t * 1.9 + 0.5, sr, droop * 0.5), 0xd9e6f2, 0xfbfdff, y + h * 0.7, y + h * 0.84 + sh / 2).toNonIndexed());
   }
   const merged = mergeGeometries(parts)!;
   parts.forEach((g) => g.dispose());
@@ -244,6 +268,16 @@ export function buildSurroundings(opts: Opts): { group: THREE.Group; update: (t:
   const pines = new THREE.InstancedMesh(pineGeo, pineMat, Math.max(1, pineMtx.length));
   pineMtx.forEach((mm, i) => pines.setMatrixAt(i, mm));
   pines.count = pineMtx.length;
+  // แต่ละต้นเขียวเข้มอ่อนไม่เท่ากัน บางต้นอมฟ้า บางต้นอมเหลือง ป่าจึงไม่ใช่ต้นเดียวซ้ำกัน
+  {
+    const tint = new THREE.Color();
+    for (let i = 0; i < pineMtx.length; i++) {
+      const v = 0.82 + r() * 0.34;
+      tint.setRGB(v * (0.94 + r() * 0.1), v, v * (0.92 + r() * 0.16));
+      pines.setColorAt(i, tint);
+    }
+    if (pines.instanceColor) pines.instanceColor.needsUpdate = true;
+  }
   pines.castShadow = true;
   pines.receiveShadow = true;
   group.add(pines);

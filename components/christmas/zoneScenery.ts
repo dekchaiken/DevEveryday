@@ -1,6 +1,7 @@
 // ฉากประกอบของโซนคำอวยพรและ Exclusive: บ้านหิมะ ต้นสนเรืองแสง และของตกแต่งแบบ 3 มิติ
 // ทุกชิ้นสร้างจากรูปทรงจริงด้วยโค้ด (ไม่มีสติ๊กเกอร์แบน ๆ และไม่หันตามกล้อง) และมีเงาตกกระทบบนหิมะ
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 // สีของบ้านหิมะในฉากคงที่ (ผนัง และไฟประดับ) ไม่ขึ้นกับการเลือกของ Exclusive
 const GIANT_BODY_HEX: Record<string, number> = { cream: 0xf6e3c0, mint: 0xd1fae5, sky: 0xdbeafe, blush: 0xfce7f3, pearl: 0xfff6e6, ice: 0xd6f3ff };
 const GIANT_LIGHT_HEX: Record<string, number[]> = { red: [0xff3b5c], gold: [0xffd76a], blue: [0x7dd3fc], multi: [0xff3b5c, 0xffd76a, 0x7dd3fc, 0x86efac] };
@@ -357,17 +358,76 @@ export function snowman(): THREE.Group {
   return g;
 }
 
-export function miniPine(h: number, sc: number, foliage = 0x0f3d24): THREE.Group {
-  const g = new THREE.Group();
-  const green = std(foliage, 0.85);
-  const white = std(0xeef5fb, 0.7);
-  put(g, new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.14, 8), std(0x5b3a1e, 0.9)), 0, 0.07, 0);
-  for (let t = 0; t < 3; t++) {
-    const rad = (0.42 - t * 0.1) * sc;
-    const y = 0.12 + t * h * 0.24;
-    put(g, new THREE.Mesh(new THREE.ConeGeometry(rad, h * 0.42, 14), green), 0, y + h * 0.2, 0);
-    put(g, new THREE.Mesh(new THREE.ConeGeometry(rad * 0.45, h * 0.12, 14), white), 0, y + h * 0.42, 0);
+// ต้นสนของฉาก: ชั้นใบขอบหยักปลายห้อย 5 ชั้น ไล่สีในชั้นเดียวกัน และหิมะเกาะบนชั้น
+// เดิมเป็นกรวยเกลี้ยงสามชั้นสีเดียวทั้งชั้น มองแล้วเป็นกรวยพลาสติกซ้อนกัน ไม่ใช่ต้นไม้
+// รูปทรงสร้างครั้งเดียวแล้วใช้ซ้ำทุกต้น (ย่อขยายเอา) วัสดุก็ใช้ร่วมกัน ทั้งฉากจึงเพิ่มคำสั่งวาดน้อยมาก
+let pineGeoCache: THREE.BufferGeometry | null = null;
+let pineMatCache: THREE.MeshStandardMaterial | null = null;
+function unitPineGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const tmp = new THREE.Color();
+  const paint = (g: THREE.BufferGeometry, lo: number, hi: number, y0: number, y1: number) => {
+    const p = g.getAttribute("position") as THREE.BufferAttribute;
+    const cLo = new THREE.Color(lo);
+    const cHi = new THREE.Color(hi);
+    const col = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const k = Math.max(0, Math.min(1, (p.getY(i) - y0) / Math.max(1e-4, y1 - y0)));
+      tmp.copy(cLo).lerp(cHi, k * k * (3 - 2 * k));
+      col.set([tmp.r, tmp.g, tmp.b], i * 3);
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    g.deleteAttribute("uv");
+    return g.toNonIndexed();
+  };
+  const shape = (g: THREE.BufferGeometry, amp: number, phase: number, rMax: number, droop: number) => {
+    const p = g.getAttribute("position") as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const z = p.getZ(i);
+      const a = Math.atan2(z, x);
+      const f = 1 + amp * Math.sin(a * 7 + phase) + amp * 0.5 * Math.sin(a * 16 + phase * 1.7);
+      const nx = x * f;
+      const nz = z * f;
+      p.setX(i, nx);
+      p.setZ(i, nz);
+      const rr = Math.hypot(nx, nz) / rMax;
+      p.setY(i, p.getY(i) - droop * rr * rr);
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+  parts.push(paint(new THREE.CylinderGeometry(0.035, 0.055, 0.2, 8).translate(0, 0.1, 0), 0x2a1a0e, 0x553a20, 0, 0.2));
+  const tiers = 5;
+  for (let t = 0; t < tiers; t++) {
+    const k = t / (tiers - 1);
+    const r = 0.44 - Math.pow(k, 0.85) * 0.31;
+    const hh = 0.36 - k * 0.1;
+    const y = 0.14 + k * 0.2;
+    const droop = 0.06 * (1 - k * 0.45);
+    const lo = [0x0a2c1b, 0x0c321e, 0x0e3821, 0x103e24, 0x124428][t];
+    const hi = [0x1c5733, 0x1f5e37, 0x22653b, 0x256c3f, 0x287343][t];
+    const leaf = new THREE.ConeGeometry(r, hh, 16, 2, true).translate(0, y + hh / 2, 0);
+    parts.push(paint(shape(leaf, 0.13, t * 1.9, r, droop), lo, hi, y - droop, y + hh));
+    const sr = r * (0.56 + k * 0.18);
+    const sh = hh * (0.32 + k * 0.14);
+    const cap = new THREE.ConeGeometry(sr, sh, 16, 1, true).translate(0, y + hh * 0.84, 0);
+    parts.push(paint(shape(cap, 0.19, t * 1.9 + 0.5, sr, droop * 0.5), 0xd6e4f2, 0xfbfdff, y + hh * 0.7, y + hh * 0.84 + sh / 2));
   }
+  const merged = mergeGeometries(parts)!;
+  parts.forEach((g) => g.dispose());
+  return merged;
+}
+export function miniPine(h: number, sc: number): THREE.Group {
+  if (!pineGeoCache) pineGeoCache = unitPineGeometry();
+  if (!pineMatCache) pineMatCache = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(pineGeoCache, pineMatCache);
+  // รูปทรงหน่วยสูงราวหนึ่งหน่วย กว้างราว 0.44 ย่อขยายให้ได้สัดส่วนเดิมของผู้เรียก
+  m.scale.set(sc, h * 0.95, sc);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  put(g, m, 0, 0, 0);
   return g;
 }
 

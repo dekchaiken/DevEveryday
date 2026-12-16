@@ -972,8 +972,11 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
         for (let j = 0; j < 5; j++) b.add(new THREE.SphereGeometry(0.08, 6, 4), bulbs[(j + k) % 4], loc(-0.8 + j * 0.4, 1.98, 0.6));
         addGlow(V(...loc(0, 2.0, 0.4)), 0xffc46b);
       }
-      b.add(new THREE.ConeGeometry(1.0, 2.6, 12), M.leaf, [0, 1.5, 0]);
-      b.add(new THREE.ConeGeometry(0.7, 1.8, 12), M.leaf, [0, 2.6, 0]);
+      // ต้นสนกลางตลาด: ชั้นใบซ้อนกันห้าชั้น ไม่ใช่กรวยเกลี้ยงสองอันซ้อน
+      for (let k = 0; k < 5; k++) {
+        const u = k / 4;
+        b.add(new THREE.ConeGeometry(1.05 - u * 0.72, 1.0 - u * 0.26, 14, 1, true), M.leaf, [0, 0.72 + u * 2.3, 0]);
+      }
       b.add(new THREE.OctahedronGeometry(0.22), M.bulbY, [0, 3.6, 0]);
       for (let j = 0; j < 14; j++) {
         const th = j * 1.9;
