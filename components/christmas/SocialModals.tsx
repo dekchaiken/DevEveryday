@@ -6,7 +6,7 @@ import { SLOT_COUNT } from "@/lib/christmas/decor";
 import { isReservedSlot, SLOT_POSITIONS } from "@/lib/christmas/slots";
 import { DEFAULT_SNOW, labelOf, optionsOf, randomSnow, SNOW_GROUPS, SNOW_PARTS, withDefaults, type SnowPartKey, type SnowParts } from "@/lib/christmas/snowman";
 import { Snowman3D, SnowmanImage } from "./Snowman3D";
-import type { SnowView } from "./snowmanRender";
+import { prefetchSnowmanImages, type SnowView } from "./snowmanRender";
 import type { DecorDraft } from "./ExclusiveModal";
 import { getClientId } from "./clientId";
 import type { Social } from "@/lib/christmas/social";
@@ -187,6 +187,19 @@ export function DecorModal({
   }, [hasExclusive]);
   const [parts, setParts] = useState<SnowParts>(DEFAULT_SNOW);
   const [section, setSection] = useState(0);
+  // เตรียมรูปตัวอย่างของทุกหมวดไว้ตั้งแต่เปิดหน้า สลับหมวดแล้วเห็นทันที ไม่ต้องรอวาดใหม่
+  useEffect(() => {
+    const jobs: { parts: Record<string, string>; view: SnowView; size: number }[] = [];
+    for (const k of Object.keys(SNOW_PARTS) as SnowPartKey[]) {
+      const def = SNOW_PARTS[k];
+      if ("swatch" in def && def.swatch) continue;
+      const view = PART_VIEW[k] ?? "full";
+      for (const [v] of optionsOf(k)) {
+        jobs.push({ parts: { ...DEFAULT_SNOW, ...(view === "face" ? { hat: "none" } : {}), [k]: v }, view, size: 160 });
+      }
+    }
+    prefetchSnowmanImages(jobs);
+  }, []);
   // บนมือถือแสดงทีละขั้น: 0 ช่องวางและชื่อ · 1 ตกแต่งและยืนยัน (บนคอมแสดงทุกขั้นพร้อมกัน)
   const [step, setStep] = useState(0);
   const LAST = 1;

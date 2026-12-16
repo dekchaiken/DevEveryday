@@ -2018,6 +2018,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ตุ๊กตาหิมะทุกชิ้นวาดด้วย InstancedMesh เพื่อให้รองรับหลายพันชิ้นได้โดยไม่ทำให้เครื่องหนัก
     // ชิ้นที่ใหม่สุด 40 ชิ้นจะวาดเป็นโมเดลละเอียดแทน
     const DETAIL_N = 40;
+    // รุ่นของงานสร้างตุ๊กตาละเอียด ถ้าข้อมูลห้องเปลี่ยนระหว่างสร้าง งานเก่าจะหยุดเอง
+    let detailJob = 0;
     const DECOR_SCALE = 0.46;
     let instMeshes: THREE.InstancedMesh[] = [];
     let instBodies: THREE.InstancedMesh | null = null;
@@ -2963,7 +2965,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         dummy.scale.setScalar(DECOR_SCALE);
         dummy.updateMatrix();
         base.copy(dummy.matrix);
-        const hide = detailed.has(d.id);
+        // ตอนแรกวาดทุกตัวด้วยแบบย่อก่อน ตัวที่สร้างแบบละเอียดเสร็จแล้วค่อยซ่อนแบบย่อทีละตัว
+        const hide = false;
         const put = (mesh: THREE.InstancedMesh, local: THREE.Matrix4) => {
           if (hide) mesh.setMatrixAt(i, zero);
           else {
@@ -2989,17 +2992,35 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         scene.add(m);
       }
 
-      for (const d of sorted.slice(0, DETAIL_N)) {
-        decorById.set(d.id, d);
-        const grp = buildDecorSnowman(d);
-        const pp = SLOT_POSITIONS[d.slot];
-        const aa = Math.atan2(pp.z, pp.x);
-        grp.position.set(pp.x, 0, pp.z);
-        grp.rotation.y = -aa + Math.PI / 2;
-        grp.scale.setScalar(DECOR_SCALE);
-        decorGroup.add(grp);
-      }
-      syncCrowdObstacles();
+      // ตุ๊กตาแบบละเอียดสร้างทีละชุดตามเวลาที่เหลือในเฟรม เข้าห้องที่มีของเยอะแล้วภาพจึงไม่ค้าง
+      const index = new Map(valid.map((d, i) => [d.id, i]));
+      const todo = sorted.slice(0, DETAIL_N);
+      const job = ++detailJob;
+      let at = 0;
+      const addSome = () => {
+        if (job !== detailJob) return;
+        const t0 = performance.now();
+        while (at < todo.length && performance.now() - t0 < 6) {
+          const d = todo[at++];
+          decorById.set(d.id, d);
+          const grp = buildDecorSnowman(d);
+          const pp = SLOT_POSITIONS[d.slot];
+          const aa = Math.atan2(pp.z, pp.x);
+          grp.position.set(pp.x, 0, pp.z);
+          grp.rotation.y = -aa + Math.PI / 2;
+          grp.scale.setScalar(DECOR_SCALE);
+          decorGroup.add(grp);
+          // ซ่อนแบบย่อของตัวนี้ ตอนนี้มีตัวละเอียดยืนแทนแล้ว
+          const k = index.get(d.id);
+          if (k !== undefined) {
+            for (const m of instMeshes) m.setMatrixAt(k, zero);
+          }
+        }
+        for (const m of instMeshes) m.instanceMatrix.needsUpdate = true;
+        if (at < todo.length) requestAnimationFrame(addSome);
+        else syncCrowdObstacles();
+      };
+      addSome();
     }
     setDecor(decor);
 

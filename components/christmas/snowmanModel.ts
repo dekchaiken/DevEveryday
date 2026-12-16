@@ -153,7 +153,46 @@ function peppermintTex() {
   });
 }
 
-const std = (color: number, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+// ที่เก็บวัสดุใช้ซ้ำ: วัสดุใหม่แต่ละชิ้นต้องคอมไพล์เชเดอร์ใหม่ (ตุ๊กตาหนึ่งตัวมี 21 ชิ้น ~36 มิลลิวินาที)
+// พอคืนวัสดุทิ้งตอนลบตุ๊กตา ตัวถัดไปก็ต้องคอมไพล์ใหม่หมด จึงเก็บไว้ใช้ร่วมกันและไม่คืนทิ้ง
+const matCache = new Map<string, THREE.Material>();
+function matKey(o: Record<string, unknown>) {
+  return Object.keys(o)
+    .sort()
+    .map((k) => {
+      const v = o[k];
+      if (v instanceof THREE.Texture) return `${k}=t${v.uuid}`;
+      if (v instanceof THREE.Color) return `${k}=${v.getHexString()}`;
+      return `${k}=${String(v)}`;
+    })
+    .join("&");
+}
+function M<T extends THREE.Material>(tag: string, o: Record<string, unknown>, make: (o: Record<string, unknown>) => T): T {
+  const key = `${tag}|${matKey(o)}`;
+  const hit = matCache.get(key);
+  if (hit) return hit as T;
+  const mat = make(o);
+  mat.userData.shared = true;
+  matCache.set(key, mat);
+  return mat;
+}
+
+// ---------- ที่เก็บรูปทรงใช้ซ้ำ ----------
+// การสร้างรูปทรงใหม่ทุกครั้งแปลว่าต้องอัปโหลดจุดยอดขึ้นการ์ดจอใหม่ทุกครั้ง ซึ่งแพงมาก
+// (วัดแล้ว: วาดตุ๊กตาที่เพิ่งสร้าง ~42 มิลลิวินาที วาดตัวเดิมซ้ำ ~0.13 มิลลิวินาที)
+// รูปทรงเดียวกันจึงเก็บไว้ใช้ร่วมกันทุกตัว และห้ามคืนหน่วยความจำตอนลบตุ๊กตา
+const geoCache = new Map<string, THREE.BufferGeometry>();
+function G<T extends THREE.BufferGeometry>(tag: string, args: unknown[], make: () => T): T {
+  const key = `${tag}|${args.join(",")}`;
+  const hit = geoCache.get(key);
+  if (hit) return hit as T;
+  const g = make();
+  g.userData.shared = true;
+  geoCache.set(key, g);
+  return g;
+}
+
+const std = (color: number, roughness = 0.6, metalness = 0) => M("Stan0", { color, roughness, metalness }, (o) => new THREE.MeshStandardMaterial(o));
 const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
   const m = new THREE.Mesh(geo, mat);
   m.castShadow = true;
@@ -217,11 +256,11 @@ function bow(color: number, s: number) {
     loop.scale.x = side;
     loop.rotation.z = side * 0.25;
     g.add(at(loop, side * 0.012 * s, 0, 0));
-    const tail = mesh(new THREE.BoxGeometry(0.025 * s, 0.07 * s, 0.01 * s), m);
+    const tail = mesh(G("Box0", [0.025 * s, 0.07 * s, 0.01 * s], () => new THREE.BoxGeometry(0.025 * s, 0.07 * s, 0.01 * s)), m);
     tail.rotation.z = side * 0.4;
     g.add(at(tail, side * 0.025 * s, -0.05 * s, 0));
   }
-  g.add(mesh(new THREE.SphereGeometry(0.02 * s, 10, 8), m));
+  g.add(mesh(G("Sphere1", [0.02 * s, 10, 8], () => new THREE.SphereGeometry(0.02 * s, 10, 8)), m));
   return g;
 }
 
@@ -263,7 +302,7 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
   const head = balls[balls.length - 1];
   const chest = balls[balls.length - 2];
   const stretch = p.shape === "tall" ? 1.08 : 0.95;
-  const snow = new THREE.MeshPhysicalMaterial({
+  const snow = M("Phys1", {
     color: BODY_HEX[p.body] ?? 0xffffff,
     roughness: 0.62,
     bumpMap: snowBump(),
@@ -271,9 +310,9 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
     sheen: 0.6,
     sheenRoughness: 0.45,
     sheenColor: new THREE.Color(0xdcecff),
-  });
+  }, (o) => new THREE.MeshPhysicalMaterial(o));
   balls.forEach((b, i) => {
-    const s = mesh(new THREE.SphereGeometry(b.r, 40, 28), snow);
+    const s = mesh(G("Sphere2", [b.r, 40, 28], () => new THREE.SphereGeometry(b.r, 40, 28)), snow);
     s.scale.set(1, i === balls.length - 1 ? 1 : stretch, 1);
     fig.add(at(s, 0, b.y, 0));
   });
@@ -296,7 +335,7 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
   const eyePh = 0.2;
   const eyeTh = 0.33;
   const arcEye = (side: number, up: boolean) => {
-    const a = mesh(new THREE.TorusGeometry(0.03, 0.009, 8, 16, Math.PI), black);
+    const a = mesh(G("Torus3", [0.03, 0.009, 8, 16, Math.PI], () => new THREE.TorusGeometry(0.03, 0.009, 8, 16, Math.PI)), black);
     if (!up) a.rotation.z = Math.PI;
     const g = new THREE.Group();
     g.add(a);
@@ -307,11 +346,11 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
     else if (p.eyes === "sleepy") fig.add(arcEye(side, false));
     else if (p.eyes === "sparkle") {
       const g = new THREE.Group();
-      const ball = mesh(new THREE.SphereGeometry(0.036, 16, 12), new THREE.MeshPhysicalMaterial({ color: 0x0d0d14, roughness: 0.15, clearcoat: 1 }));
+      const ball = mesh(G("Sphere4", [0.036, 16, 12], () => new THREE.SphereGeometry(0.036, 16, 12)), M("Phys2", { color: 0x0d0d14, roughness: 0.15, clearcoat: 1 }, (o) => new THREE.MeshPhysicalMaterial(o)));
       ball.scale.z = 0.55;
       g.add(ball);
-      g.add(at(mesh(new THREE.SphereGeometry(0.011, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff })), 0.012, 0.013, 0.02));
-      g.add(at(mesh(new THREE.SphereGeometry(0.006, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff })), -0.01, -0.01, 0.02));
+      g.add(at(mesh(G("Sphere5", [0.011, 8, 6], () => new THREE.SphereGeometry(0.011, 8, 6)), M("Basi3", { color: 0xffffff }, (o) => new THREE.MeshBasicMaterial(o))), 0.012, 0.013, 0.02));
+      g.add(at(mesh(G("Sphere6", [0.006, 8, 6], () => new THREE.SphereGeometry(0.006, 8, 6)), M("Basi4", { color: 0xffffff }, (o) => new THREE.MeshBasicMaterial(o))), -0.01, -0.01, 0.02));
       fig.add(faceTo(g, onHead(side * eyeTh, eyePh, 0.004)));
     } else fig.add(faceTo(coal(0.03), onHead(side * eyeTh, eyePh, 0.006)));
   }
@@ -331,7 +370,7 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
     }
     fig.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.008, 6, false), black));
     if (p.mouth === "tongue") {
-      const tg = mesh(new THREE.SphereGeometry(0.03, 12, 8), std(0xf27a8f, 0.5));
+      const tg = mesh(G("Sphere7", [0.03, 12, 8], () => new THREE.SphereGeometry(0.03, 12, 8)), std(0xf27a8f, 0.5));
       tg.scale.set(1, 0.7, 0.45);
       fig.add(faceTo(tg, onHead(0.08, mouthPh - 0.09, 0.004)));
     }
@@ -339,14 +378,14 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
     const s = new THREE.Shape();
     s.absarc(0, 0, 0.055, Math.PI, Math.PI * 2, false);
     s.lineTo(-0.055, 0);
-    const m = mesh(new THREE.ShapeGeometry(s, 16), new THREE.MeshStandardMaterial({ color: 0x4a1218, roughness: 0.7, side: THREE.DoubleSide }));
+    const m = mesh(new THREE.ShapeGeometry(s, 16), M("Stan5", { color: 0x4a1218, roughness: 0.7, side: THREE.DoubleSide }, (o) => new THREE.MeshStandardMaterial(o)));
     const g = new THREE.Group();
     g.add(m);
-    const tongue = mesh(new THREE.CircleGeometry(0.025, 16, Math.PI, Math.PI), std(0xf27a8f, 0.6));
+    const tongue = mesh(G("Circle8", [0.025, 16, Math.PI, Math.PI], () => new THREE.CircleGeometry(0.025, 16, Math.PI, Math.PI)), std(0xf27a8f, 0.6));
     g.add(at(tongue, 0, -0.03, 0.001));
     fig.add(faceTo(g, onHead(0, mouthPh + 0.01, 0.005)));
   } else if (p.mouth === "o") {
-    fig.add(faceTo(mesh(new THREE.TorusGeometry(0.022, 0.009, 8, 18), std(0x2a1216, 0.6)), onHead(0, mouthPh, 0.004)));
+    fig.add(faceTo(mesh(G("Torus9", [0.022, 0.009, 8, 18], () => new THREE.TorusGeometry(0.022, 0.009, 8, 18)), std(0x2a1216, 0.6)), onHead(0, mouthPh, 0.004)));
   }
 
   // ---------- จมูก ----------
@@ -364,35 +403,35 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
     geo.computeVertexNormals();
     geo.rotateX(Math.PI / 2);
     geo.translate(0, 0, 0.1);
-    const c = mesh(geo, new THREE.MeshStandardMaterial({ color: 0xf07a1a, roughness: 0.55 }));
+    const c = mesh(geo, M("Stan6", { color: 0xf07a1a, roughness: 0.55 }, (o) => new THREE.MeshStandardMaterial(o)));
     c.rotation.x = 0.12;
     fig.add(at(c, 0, nosePos.y - 0.01, head.r - 0.02));
   } else if (p.nose === "button" || p.nose === "berry") {
-    const b = mesh(new THREE.SphereGeometry(p.nose === "berry" ? 0.035 : 0.04, 16, 12), new THREE.MeshPhysicalMaterial({ color: p.nose === "berry" ? 0xb3122e : 0xd62a3a, roughness: 0.25, clearcoat: 0.8 }));
+    const b = mesh(G("Sphere10", [p.nose === "berry" ? 0.035 : 0.04, 16, 12], () => new THREE.SphereGeometry(p.nose === "berry" ? 0.035 : 0.04, 16, 12)), M("Phys7", { color: p.nose === "berry" ? 0xb3122e : 0xd62a3a, roughness: 0.25, clearcoat: 0.8 }, (o) => new THREE.MeshPhysicalMaterial(o)));
     if (p.nose === "button") b.scale.z = 0.6;
     fig.add(at(b, 0, nosePos.y, head.r + 0.01));
     if (p.nose === "berry") {
-      const leaf = mesh(new THREE.ConeGeometry(0.012, 0.04, 6), std(0x1f7a4d, 0.6));
+      const leaf = mesh(G("Cone11", [0.012, 0.04, 6], () => new THREE.ConeGeometry(0.012, 0.04, 6)), std(0x1f7a4d, 0.6));
       leaf.rotation.z = -0.9;
       fig.add(at(leaf, 0.025, nosePos.y + 0.03, head.r + 0.015));
     }
   } else if (p.nose === "star") {
     const geo = new THREE.ExtrudeGeometry(starShape(0.05, 0.022), { depth: 0.02, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2 });
-    fig.add(at(mesh(geo, new THREE.MeshStandardMaterial({ color: 0xffcf4a, metalness: 0.6, roughness: 0.25, emissive: 0x7a5200, emissiveIntensity: 0.3 })), 0, nosePos.y, head.r - 0.005));
+    fig.add(at(mesh(geo, M("Stan8", { color: 0xffcf4a, metalness: 0.6, roughness: 0.25, emissive: 0x7a5200, emissiveIntensity: 0.3 }, (o) => new THREE.MeshStandardMaterial(o))), 0, nosePos.y, head.r - 0.005));
   } else if (p.nose === "heart") {
     const geo = new THREE.ExtrudeGeometry(heartShape(1.3), { depth: 0.018, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2, curveSegments: 12 });
-    fig.add(at(mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0xe11d48, roughness: 0.3, clearcoat: 0.8 })), 0, nosePos.y - 0.005, head.r - 0.005));
+    fig.add(at(mesh(geo, M("Phys9", { color: 0xe11d48, roughness: 0.3, clearcoat: 0.8 }, (o) => new THREE.MeshPhysicalMaterial(o))), 0, nosePos.y - 0.005, head.r - 0.005));
   } else if (p.nose === "bell") {
-    const b = mesh(bellGeo(0.75), new THREE.MeshStandardMaterial({ color: 0xe8b84a, metalness: 0.85, roughness: 0.25, side: THREE.DoubleSide }));
+    const b = mesh(bellGeo(0.75), M("Stan10", { color: 0xe8b84a, metalness: 0.85, roughness: 0.25, side: THREE.DoubleSide }, (o) => new THREE.MeshStandardMaterial(o)));
     b.rotation.x = Math.PI / 2;
     fig.add(at(b, 0, nosePos.y, head.r + 0.01));
   }
 
   // ---------- แก้มแดง ----------
   if (p.cheeks !== "none") {
-    const m = new THREE.MeshBasicMaterial({ map: blushTex(p.cheeks === "peach" ? 0xffa079 : 0xff7aa2), transparent: true, depthWrite: false });
+    const m = M("Basi11", { map: blushTex(p.cheeks === "peach" ? 0xffa079 : 0xff7aa2), transparent: true, depthWrite: false }, (o) => new THREE.MeshBasicMaterial(o));
     for (const side of [-1, 1]) {
-      const d = new THREE.Mesh(new THREE.CircleGeometry(0.05, 20), m);
+      const d = new THREE.Mesh(G("Circle12", [0.05, 20], () => new THREE.CircleGeometry(0.05, 20)), m);
       fig.add(faceTo(d, onHead(side * 0.52, -0.08, 0.003)));
     }
   }
@@ -400,7 +439,7 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
   // ---------- หมวก ----------
   const hatHex = COLOR_HEX[p.hatColor === "auto" ? (HAT_AUTO[p.hat] ?? "red") : p.hatColor] ?? 0xc81e3a;
   const topY = head.y + head.r * 0.78;
-  const fur = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.95, sheen: 1, sheenColor: new THREE.Color(0xffffff), sheenRoughness: 0.8 });
+  const fur = M("Phys12", { color: 0xffffff, roughness: 0.95, sheen: 1, sheenColor: new THREE.Color(0xffffff), sheenRoughness: 0.8 }, (o) => new THREE.MeshPhysicalMaterial(o));
   const bentCone = (r: number, h: number, bend: number, mat: THREE.Material) => {
     const geo = new THREE.ConeGeometry(r, h, 28, 10, true);
     const ps = geo.getAttribute("position") as THREE.BufferAttribute;
@@ -415,64 +454,64 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
   };
   if (p.hat === "top") {
     const m = std(hatHex, 0.4);
-    fig.add(at(mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.3, 32), m), 0, topY + 0.17, 0));
-    fig.add(at(mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.012, 32), m), 0, topY + 0.32, 0));
-    fig.add(at(mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.025, 40), m), 0, topY + 0.02, 0));
-    fig.add(at(mesh(new THREE.CylinderGeometry(0.162, 0.162, 0.055, 32), std(hatHex === COLOR_HEX.red ? 0x1f7a4d : 0xc81e3a, 0.5)), 0, topY + 0.07, 0));
+    fig.add(at(mesh(G("Cylinder13", [0.15, 0.16, 0.3, 32], () => new THREE.CylinderGeometry(0.15, 0.16, 0.3, 32)), m), 0, topY + 0.17, 0));
+    fig.add(at(mesh(G("Cylinder14", [0.15, 0.15, 0.012, 32], () => new THREE.CylinderGeometry(0.15, 0.15, 0.012, 32)), m), 0, topY + 0.32, 0));
+    fig.add(at(mesh(G("Cylinder15", [0.28, 0.28, 0.025, 40], () => new THREE.CylinderGeometry(0.28, 0.28, 0.025, 40)), m), 0, topY + 0.02, 0));
+    fig.add(at(mesh(G("Cylinder16", [0.162, 0.162, 0.055, 32], () => new THREE.CylinderGeometry(0.162, 0.162, 0.055, 32)), std(hatHex === COLOR_HEX.red ? 0x1f7a4d : 0xc81e3a, 0.5)), 0, topY + 0.07, 0));
     const holly = new THREE.Group();
     for (const s of [-1, 1]) {
-      const leaf = mesh(new THREE.SphereGeometry(0.03, 10, 6), std(0x1f7a4d, 0.5));
+      const leaf = mesh(G("Sphere17", [0.03, 10, 6], () => new THREE.SphereGeometry(0.03, 10, 6)), std(0x1f7a4d, 0.5));
       leaf.scale.set(1.6, 0.5, 0.4);
       leaf.rotation.z = s * 0.5;
       holly.add(at(leaf, s * 0.03, 0, 0));
     }
-    holly.add(at(mesh(new THREE.SphereGeometry(0.015, 8, 6), std(0xc81e3a, 0.3)), 0, 0.005, 0.01));
+    holly.add(at(mesh(G("Sphere18", [0.015, 8, 6], () => new THREE.SphereGeometry(0.015, 8, 6)), std(0xc81e3a, 0.3)), 0, 0.005, 0.01));
     fig.add(at(holly, 0.1, topY + 0.08, 0.11));
   } else if (p.hat === "santa" || p.hat === "elf") {
-    const m = new THREE.MeshPhysicalMaterial({ color: hatHex, roughness: 0.85, sheen: 0.6, sheenColor: new THREE.Color(0xffffff) });
+    const m = M("Phys13", { color: hatHex, roughness: 0.85, sheen: 0.6, sheenColor: new THREE.Color(0xffffff) }, (o) => new THREE.MeshPhysicalMaterial(o));
     const cone = bentCone(0.2, p.hat === "elf" ? 0.5 : 0.42, p.hat === "elf" ? 0.12 : 0.2, m);
     fig.add(at(cone, 0, topY - 0.02, 0));
-    const trim = mesh(new THREE.TorusGeometry(0.2, p.hat === "elf" ? 0.03 : 0.05, 12, 32), p.hat === "elf" ? std(0xc81e3a, 0.6) : fur);
+    const trim = mesh(G("Torus19", [0.2, p.hat === "elf" ? 0.03 : 0.05, 12, 32], () => new THREE.TorusGeometry(0.2, p.hat === "elf" ? 0.03 : 0.05, 12, 32)), p.hat === "elf" ? std(0xc81e3a, 0.6) : fur);
     trim.rotation.x = Math.PI / 2;
     fig.add(at(trim, 0, topY, 0));
     const tipX = p.hat === "elf" ? 0.12 : 0.2;
     const tipY = topY - 0.02 + (p.hat === "elf" ? 0.5 - 0.06 : 0.42 - 0.1);
-    if (p.hat === "santa") fig.add(at(mesh(new THREE.SphereGeometry(0.06, 16, 12), fur), tipX, tipY, 0));
-    else fig.add(at(mesh(bellGeo(0.7), new THREE.MeshStandardMaterial({ color: 0xe8b84a, metalness: 0.85, roughness: 0.25, side: THREE.DoubleSide })), tipX, tipY - 0.02, 0));
+    if (p.hat === "santa") fig.add(at(mesh(G("Sphere20", [0.06, 16, 12], () => new THREE.SphereGeometry(0.06, 16, 12)), fur), tipX, tipY, 0));
+    else fig.add(at(mesh(bellGeo(0.7), M("Stan14", { color: 0xe8b84a, metalness: 0.85, roughness: 0.25, side: THREE.DoubleSide }, (o) => new THREE.MeshStandardMaterial(o))), tipX, tipY - 0.02, 0));
   } else if (p.hat === "beanie" || p.hat === "pom") {
     // ผ้าถักลายเดียวกับผ้าพันคอ ตามสีหมวกที่เลือก
-    const m = new THREE.MeshStandardMaterial({ map: knitTex(p.hatColor === "auto" ? HAT_AUTO[p.hat] : p.hatColor), roughness: 0.95 });
+    const m = M("Stan15", { map: knitTex(p.hatColor === "auto" ? HAT_AUTO[p.hat] : p.hatColor), roughness: 0.95 }, (o) => new THREE.MeshStandardMaterial(o));
     // หมวกคลุมแค่ครึ่งบนของหัว ขอบพับอยู่เหนือดวงตา
-    const cap = mesh(new THREE.SphereGeometry(head.r * 1.05, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.36), m);
+    const cap = mesh(G("Sphere21", [head.r * 1.05, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.36], () => new THREE.SphereGeometry(head.r * 1.05, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.36)), m);
     fig.add(at(cap, 0, head.y + 0.005, 0));
     const cuffR = head.r * 1.0;
-    const cuff = mesh(new THREE.TorusGeometry(cuffR, 0.032, 10, 36), new THREE.MeshStandardMaterial({ map: p.hat === "pom" ? knitTex("white") : knitTex(p.hatColor === "auto" ? HAT_AUTO[p.hat] : p.hatColor), roughness: 0.95 }));
+    const cuff = mesh(G("Torus22", [cuffR, 0.032, 10, 36], () => new THREE.TorusGeometry(cuffR, 0.032, 10, 36)), M("Stan16", { map: p.hat === "pom" ? knitTex("white") : knitTex(p.hatColor === "auto" ? HAT_AUTO[p.hat] : p.hatColor), roughness: 0.95 }, (o) => new THREE.MeshStandardMaterial(o)));
     cuff.rotation.x = Math.PI / 2;
     cuff.scale.set(1, 1, 1.4);
     fig.add(at(cuff, 0, head.y + head.r * 0.46, 0));
     if (p.hat === "pom") {
-      const pom = mesh(new THREE.IcosahedronGeometry(0.075, 2), fur);
+      const pom = mesh(G("Icosahedron23", [0.075, 2], () => new THREE.IcosahedronGeometry(0.075, 2)), fur);
       fig.add(at(pom, 0, head.y + head.r * 1.12, 0));
     }
   } else if (p.hat === "crown") {
-    const gold = new THREE.MeshStandardMaterial({ color: 0xe8b84a, metalness: 0.9, roughness: 0.22 });
-    const ring = mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 32, 1, true), gold);
+    const gold = M("Stan17", { color: 0xe8b84a, metalness: 0.9, roughness: 0.22 }, (o) => new THREE.MeshStandardMaterial(o));
+    const ring = mesh(G("Cylinder24", [0.15, 0.15, 0.08, 32, 1, true], () => new THREE.CylinderGeometry(0.15, 0.15, 0.08, 32, 1, true)), gold);
     (ring.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
     fig.add(at(ring, 0, topY + 0.04, 0));
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2;
-      const spike = mesh(new THREE.ConeGeometry(0.03, 0.09, 4), gold);
+      const spike = mesh(G("Cone25", [0.03, 0.09, 4], () => new THREE.ConeGeometry(0.03, 0.09, 4)), gold);
       fig.add(at(spike, Math.sin(a) * 0.145, topY + 0.12, Math.cos(a) * 0.145));
-      fig.add(at(mesh(new THREE.SphereGeometry(0.014, 8, 6), gold), Math.sin(a) * 0.145, topY + 0.17, Math.cos(a) * 0.145));
+      fig.add(at(mesh(G("Sphere26", [0.014, 8, 6], () => new THREE.SphereGeometry(0.014, 8, 6)), gold), Math.sin(a) * 0.145, topY + 0.17, Math.cos(a) * 0.145));
     }
     const gems = [0xc81e3a, 0x2f6fd6, 0x1f9a5a];
     for (let k = 0; k < 3; k++) {
       const a = (k - 1) * 0.6;
-      fig.add(at(mesh(new THREE.OctahedronGeometry(0.022), new THREE.MeshPhysicalMaterial({ color: gems[k], roughness: 0.05, clearcoat: 1 })), Math.sin(a) * 0.152, topY + 0.04, Math.cos(a) * 0.152));
+      fig.add(at(mesh(G("Octahedron27", [0.022], () => new THREE.OctahedronGeometry(0.022)), M("Phys18", { color: gems[k], roughness: 0.05, clearcoat: 1 }, (o) => new THREE.MeshPhysicalMaterial(o))), Math.sin(a) * 0.152, topY + 0.04, Math.cos(a) * 0.152));
     }
   } else if (p.hat === "antlers") {
     const bark = std(0x8a5a32, 0.7);
-    fig.add(at(mesh(new THREE.TorusGeometry(head.r * 1.02, 0.014, 6, 24, Math.PI), std(0x6b3a22, 0.5)), 0, head.y + 0.02, 0));
+    fig.add(at(mesh(G("Torus28", [head.r * 1.02, 0.014, 6, 24, Math.PI], () => new THREE.TorusGeometry(head.r * 1.02, 0.014, 6, 24, Math.PI)), std(0x6b3a22, 0.5)), 0, head.y + 0.02, 0));
     for (const s of [-1, 1]) {
       const pts = [new THREE.Vector3(s * 0.12, topY - 0.02, 0), new THREE.Vector3(s * 0.16, topY + 0.12, 0), new THREE.Vector3(s * 0.2, topY + 0.24, -0.02)];
       fig.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.018, 6), bark));
@@ -483,7 +522,7 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
         const base = new THREE.CatmullRomCurve3(pts).getPoint(t);
         fig.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([base, base.clone().add(new THREE.Vector3(s * -0.03, len, 0.02))]), 4, 0.012, 6), bark));
       }
-      const ear = mesh(new THREE.SphereGeometry(0.045, 12, 8), std(0x8a5a32, 0.8));
+      const ear = mesh(G("Sphere29", [0.045, 12, 8], () => new THREE.SphereGeometry(0.045, 12, 8)), std(0x8a5a32, 0.8));
       ear.scale.set(1, 0.5, 0.35);
       ear.rotation.z = s * 0.7;
       fig.add(at(ear, s * 0.2, head.y + 0.08, 0));
@@ -494,26 +533,26 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
     leafShape.quadraticCurveTo(0.03, 0.03, 0, 0.09);
     leafShape.quadraticCurveTo(-0.03, 0.03, 0, 0);
     const leafGeo = new THREE.ExtrudeGeometry(leafShape, { depth: 0.006, bevelEnabled: false });
-    const leafMat = new THREE.MeshPhysicalMaterial({ color: 0x1b6b3f, roughness: 0.35, clearcoat: 0.6 });
+    const leafMat = M("Phys19", { color: 0x1b6b3f, roughness: 0.35, clearcoat: 0.6 }, (o) => new THREE.MeshPhysicalMaterial(o));
     const g = new THREE.Group();
     for (let k = 0; k < 5; k++) {
       const l = mesh(leafGeo, leafMat);
       l.rotation.z = (k - 2) * 0.55;
       g.add(l);
     }
-    for (let k = 0; k < 3; k++) g.add(at(mesh(new THREE.SphereGeometry(0.02, 10, 8), new THREE.MeshPhysicalMaterial({ color: 0xc8102e, roughness: 0.2, clearcoat: 1 })), (k - 1) * 0.025, 0.01, 0.015));
+    for (let k = 0; k < 3; k++) g.add(at(mesh(G("Sphere30", [0.02, 10, 8], () => new THREE.SphereGeometry(0.02, 10, 8)), M("Phys20", { color: 0xc8102e, roughness: 0.2, clearcoat: 1 }, (o) => new THREE.MeshPhysicalMaterial(o))), (k - 1) * 0.025, 0.01, 0.015));
     g.rotation.z = -0.4;
     fig.add(faceTo(g, onHead(0.5, 0.75, 0)));
   } else if (p.hat === "beret") {
-    const b = mesh(new THREE.SphereGeometry(0.21, 28, 14), new THREE.MeshStandardMaterial({ color: hatHex, roughness: 0.9 }));
+    const b = mesh(G("Sphere31", [0.21, 28, 14], () => new THREE.SphereGeometry(0.21, 28, 14)), M("Stan21", { color: hatHex, roughness: 0.9 }, (o) => new THREE.MeshStandardMaterial(o)));
     b.scale.set(1.05, 0.32, 1.05);
     b.rotation.z = 0.15;
     fig.add(at(b, 0.03, topY + 0.05, 0));
-    fig.add(at(mesh(new THREE.SphereGeometry(0.02, 8, 6), std(hatHex, 0.8)), 0.06, topY + 0.115, 0));
+    fig.add(at(mesh(G("Sphere32", [0.02, 8, 6], () => new THREE.SphereGeometry(0.02, 8, 6)), std(hatHex, 0.8)), 0.06, topY + 0.115, 0));
   } else if (p.hat === "earmuff") {
-    fig.add(at(mesh(new THREE.TorusGeometry(head.r * 1.05, 0.016, 8, 24, Math.PI), std(0x2a2a33, 0.4, 0.3)), 0, head.y + 0.01, 0));
-    const cup = new THREE.MeshPhysicalMaterial({ color: hatHex, roughness: 0.95, sheen: 1, sheenColor: new THREE.Color(0xffffff) });
-    for (const s of [-1, 1]) fig.add(at(mesh(new THREE.IcosahedronGeometry(0.07, 2), cup), s * head.r * 1.02, head.y + 0.01, 0));
+    fig.add(at(mesh(G("Torus33", [head.r * 1.05, 0.016, 8, 24, Math.PI], () => new THREE.TorusGeometry(head.r * 1.05, 0.016, 8, 24, Math.PI)), std(0x2a2a33, 0.4, 0.3)), 0, head.y + 0.01, 0));
+    const cup = M("Phys22", { color: hatHex, roughness: 0.95, sheen: 1, sheenColor: new THREE.Color(0xffffff) }, (o) => new THREE.MeshPhysicalMaterial(o));
+    for (const s of [-1, 1]) fig.add(at(mesh(G("Icosahedron34", [0.07, 2], () => new THREE.IcosahedronGeometry(0.07, 2)), cup), s * head.r * 1.02, head.y + 0.01, 0));
   } else if (p.hat === "bow") {
     const b = bow(hatHex, 2.2);
     b.rotation.x = -0.4;
@@ -523,13 +562,13 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
   // ---------- ผ้าพันคอ ----------
   const neckY = head.y - head.r * 0.86;
   const neckR = head.r * 0.88;
-  const scarfMat = new THREE.MeshStandardMaterial({ map: knitTex(p.scarf), roughness: 0.95 });
+  const scarfMat = M("Stan23", { map: knitTex(p.scarf), roughness: 0.95 }, (o) => new THREE.MeshStandardMaterial(o));
   if (p.scarfStyle === "wrap" || p.scarfStyle === "long" || p.scarfStyle === "knot") {
-    const wrap = mesh(new THREE.TorusGeometry(neckR, 0.058, 14, 40), scarfMat);
+    const wrap = mesh(G("Torus35", [neckR, 0.058, 14, 40], () => new THREE.TorusGeometry(neckR, 0.058, 14, 40)), scarfMat);
     wrap.rotation.x = Math.PI / 2;
     wrap.scale.set(1, 1, 1.25);
     fig.add(at(wrap, 0, neckY, 0));
-    const tailMat = new THREE.MeshStandardMaterial({ map: knitTex(p.scarf), roughness: 0.95, side: THREE.DoubleSide });
+    const tailMat = M("Stan24", { map: knitTex(p.scarf), roughness: 0.95, side: THREE.DoubleSide }, (o) => new THREE.MeshStandardMaterial(o));
     // ชายผ้า: แผ่นผ้าที่ไล่ตามผิวลำตัวลงมา (คำนวณจุดบนผิวทุกแถว ไม่จมเข้าไปในหิมะ)
     const tail = (x: number, len: number, swing: number, side: number) => {
       const rows = 12;
@@ -557,7 +596,7 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
       const endX = x + Math.sin(2.2) * swing;
       const endY = neckY - 0.03 - len;
       const endZ = (Math.max(surfZ(endX, endY), neckR * 0.9) + 0.05) * side;
-      for (let k = 0; k < 5; k++) fig.add(at(mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.04, 4), scarfMat), endX + (k - 2) * 0.02, endY - 0.018, endZ));
+      for (let k = 0; k < 5; k++) fig.add(at(mesh(G("Cylinder36", [0.005, 0.005, 0.04, 4], () => new THREE.CylinderGeometry(0.005, 0.005, 0.04, 4)), scarfMat), endX + (k - 2) * 0.02, endY - 0.018, endZ));
     };
     if (p.scarfStyle === "wrap") tail(0.09, 0.26, -0.03, 1);
     if (p.scarfStyle === "long") {
@@ -565,7 +604,7 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
       tail(-0.07, 0.34, 0.04, 1);
     }
     if (p.scarfStyle === "knot") {
-      fig.add(at(mesh(new THREE.SphereGeometry(0.06, 14, 10), scarfMat), neckR * 0.72, neckY - 0.02, neckR * 0.85));
+      fig.add(at(mesh(G("Sphere37", [0.06, 14, 10], () => new THREE.SphereGeometry(0.06, 14, 10)), scarfMat), neckR * 0.72, neckY - 0.02, neckR * 0.85));
       tail(neckR * 0.7, 0.24, -0.05, 1);
       tail(neckR * 0.9, 0.18, 0.03, 1);
     }
@@ -573,14 +612,14 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
     const b = bow(COLOR_HEX[p.scarf] ?? 0xc81e3a, 1.4);
     fig.add(at(b, 0, neckY, neckR + 0.04));
   } else if (p.scarfStyle === "cape") {
-    const capeMat = new THREE.MeshStandardMaterial({ map: knitTex(p.scarf), roughness: 0.9, side: THREE.DoubleSide });
-    const cape = mesh(new THREE.CylinderGeometry(neckR * 1.05, chest.r * 1.18, chest.r * 0.9, 40, 1, true, Math.PI * 0.2, Math.PI * 1.6), capeMat);
+    const capeMat = M("Stan25", { map: knitTex(p.scarf), roughness: 0.9, side: THREE.DoubleSide }, (o) => new THREE.MeshStandardMaterial(o));
+    const cape = mesh(G("Cylinder38", [neckR * 1.05, chest.r * 1.18, chest.r * 0.9, 40, 1, true, Math.PI * 0.2, Math.PI * 1.6], () => new THREE.CylinderGeometry(neckR * 1.05, chest.r * 1.18, chest.r * 0.9, 40, 1, true, Math.PI * 0.2, Math.PI * 1.6)), capeMat);
     cape.rotation.y = Math.PI;
     fig.add(at(cape, 0, neckY - chest.r * 0.38, 0));
-    const trim = mesh(new THREE.TorusGeometry(neckR * 1.05, 0.035, 10, 32), fur);
+    const trim = mesh(G("Torus39", [neckR * 1.05, 0.035, 10, 32], () => new THREE.TorusGeometry(neckR * 1.05, 0.035, 10, 32)), fur);
     trim.rotation.x = Math.PI / 2;
     fig.add(at(trim, 0, neckY + 0.02, 0));
-    fig.add(at(mesh(new THREE.SphereGeometry(0.03, 10, 8), new THREE.MeshStandardMaterial({ color: 0xe8b84a, metalness: 0.9, roughness: 0.25 })), 0, neckY, neckR * 1.08));
+    fig.add(at(mesh(G("Sphere40", [0.03, 10, 8], () => new THREE.SphereGeometry(0.03, 10, 8)), M("Stan26", { color: 0xe8b84a, metalness: 0.9, roughness: 0.25 }, (o) => new THREE.MeshStandardMaterial(o))), 0, neckY, neckR * 1.08));
   }
 
   // ---------- กระดุม ----------
@@ -592,15 +631,15 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
       let b: THREE.Object3D;
       if (p.buttons === "coal") b = coal(0.03);
       else if (p.buttons === "gold") {
-        b = mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.014, 20), new THREE.MeshStandardMaterial({ color: 0xe8b84a, metalness: 0.9, roughness: 0.25 }));
+        b = mesh(G("Cylinder41", [0.032, 0.032, 0.014, 20], () => new THREE.CylinderGeometry(0.032, 0.032, 0.014, 20)), M("Stan27", { color: 0xe8b84a, metalness: 0.9, roughness: 0.25 }, (o) => new THREE.MeshStandardMaterial(o)));
         b.rotation.x = Math.PI / 2;
       } else if (p.buttons === "candy") {
-        b = mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.016, 24), [new THREE.MeshStandardMaterial({ color: 0xffffff }), new THREE.MeshPhysicalMaterial({ map: peppermintTex(), roughness: 0.2, clearcoat: 1 }), new THREE.MeshStandardMaterial({ color: 0xffffff })] as unknown as THREE.Material);
+        b = mesh(G("Cylinder42", [0.036, 0.036, 0.016, 24], () => new THREE.CylinderGeometry(0.036, 0.036, 0.016, 24)), [M("Stan28", { color: 0xffffff }, (o) => new THREE.MeshStandardMaterial(o)), M("Phys29", { map: peppermintTex(), roughness: 0.2, clearcoat: 1 }, (o) => new THREE.MeshPhysicalMaterial(o)), M("Stan30", { color: 0xffffff }, (o) => new THREE.MeshStandardMaterial(o))] as unknown as THREE.Material);
         b.rotation.x = Math.PI / 2;
       } else {
         const g = new THREE.Group();
-        g.add(mesh(new THREE.SphereGeometry(0.034, 16, 12), new THREE.MeshPhysicalMaterial({ color: ornCols[k], roughness: 0.12, metalness: 0.4, clearcoat: 1 })));
-        g.add(at(mesh(new THREE.CylinderGeometry(0.011, 0.012, 0.014, 10), new THREE.MeshStandardMaterial({ color: 0xe8b84a, metalness: 0.9, roughness: 0.3 })), 0, 0.037, 0));
+        g.add(mesh(G("Sphere43", [0.034, 16, 12], () => new THREE.SphereGeometry(0.034, 16, 12)), M("Phys31", { color: ornCols[k], roughness: 0.12, metalness: 0.4, clearcoat: 1 }, (o) => new THREE.MeshPhysicalMaterial(o))));
+        g.add(at(mesh(G("Cylinder44", [0.011, 0.012, 0.014, 10], () => new THREE.CylinderGeometry(0.011, 0.012, 0.014, 10)), M("Stan32", { color: 0xe8b84a, metalness: 0.9, roughness: 0.3 }, (o) => new THREE.MeshStandardMaterial(o))), 0, 0.037, 0));
         b = g;
       }
       b.position.copy(pos);
@@ -631,18 +670,18 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
     const right = stickArm(1, p.arms === "wave" ? 0.55 : 0);
     hand = right;
     if (p.arms === "mittens") {
-      const mit = new THREE.MeshStandardMaterial({ map: knitTex(p.scarf), roughness: 0.95 });
+      const mit = M("Stan33", { map: knitTex(p.scarf), roughness: 0.95 }, (o) => new THREE.MeshStandardMaterial(o));
       for (const [h, s] of [
         [left, -1],
         [right, 1],
       ] as const) {
         const g = new THREE.Group();
-        const palm = mesh(new THREE.SphereGeometry(0.05, 14, 10), mit);
+        const palm = mesh(G("Sphere45", [0.05, 14, 10], () => new THREE.SphereGeometry(0.05, 14, 10)), mit);
         palm.scale.set(1, 1.2, 0.8);
         g.add(palm);
-        const thumb = mesh(new THREE.SphereGeometry(0.022, 10, 8), mit);
+        const thumb = mesh(G("Sphere46", [0.022, 10, 8], () => new THREE.SphereGeometry(0.022, 10, 8)), mit);
         g.add(at(thumb, -s * 0.03, 0.02, 0.03));
-        const cuff = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.03, 14), fur);
+        const cuff = mesh(G("Cylinder47", [0.04, 0.04, 0.03, 14], () => new THREE.CylinderGeometry(0.04, 0.04, 0.03, 14)), fur);
         g.add(at(cuff, 0, -0.055, 0));
         g.position.copy(h);
         g.rotation.z = -s * 0.6;
@@ -657,7 +696,7 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
     wingShape.bezierCurveTo(0.3, 0.04, 0.3, -0.04, 0.33, -0.08);
     wingShape.bezierCurveTo(0.2, -0.04, 0.12, -0.1, 0, 0);
     const geo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2 });
-    const wm = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.4, sheen: 1, sheenColor: new THREE.Color(0xffe9a8), emissive: 0x3a3020, emissiveIntensity: 0.2 });
+    const wm = M("Phys34", { color: 0xffffff, roughness: 0.4, sheen: 1, sheenColor: new THREE.Color(0xffe9a8), emissive: 0x3a3020, emissiveIntensity: 0.2 }, (o) => new THREE.MeshPhysicalMaterial(o));
     for (const s of [-1, 1]) {
       const w = mesh(geo, wm);
       w.scale.set(s, 1, 1);
@@ -668,37 +707,37 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
   // ของในมือ: ถือที่มือขวา ถ้าไม่มีแขนจะวางแนบหน้าอก
   if (p.hold !== "none") {
     const item = new THREE.Group();
-    const goldM = new THREE.MeshStandardMaterial({ color: 0xe8b84a, metalness: 0.9, roughness: 0.25 });
+    const goldM = M("Stan35", { color: 0xe8b84a, metalness: 0.9, roughness: 0.25 }, (o) => new THREE.MeshStandardMaterial(o));
     if (p.hold === "candy") {
       const path = new THREE.CatmullRomCurve3([new THREE.Vector3(0, -0.22, 0), new THREE.Vector3(0, 0.12, 0), new THREE.Vector3(0.03, 0.2, 0), new THREE.Vector3(0.09, 0.22, 0), new THREE.Vector3(0.12, 0.17, 0)]);
-      item.add(mesh(new THREE.TubeGeometry(path, 40, 0.018, 10, false), new THREE.MeshPhysicalMaterial({ map: knitTex("candy"), roughness: 0.25, clearcoat: 1 })));
+      item.add(mesh(new THREE.TubeGeometry(path, 40, 0.018, 10, false), M("Phys36", { map: knitTex("candy"), roughness: 0.25, clearcoat: 1 }, (o) => new THREE.MeshPhysicalMaterial(o))));
     } else if (p.hold === "lantern") {
-      item.add(at(mesh(new THREE.TorusGeometry(0.03, 0.006, 6, 14, Math.PI), std(0x2a2a33, 0.4, 0.5)), 0, 0.03, 0));
-      item.add(at(mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.02, 8), std(0x2a2a33, 0.4, 0.5)), 0, 0.0, 0));
-      item.add(at(mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.1, 8), new THREE.MeshStandardMaterial({ color: 0xffd38a, emissive: 0xffb347, emissiveIntensity: 1.4 })), 0, -0.06, 0));
-      item.add(at(mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.02, 8), std(0x2a2a33, 0.4, 0.5)), 0, -0.12, 0));
+      item.add(at(mesh(G("Torus48", [0.03, 0.006, 6, 14, Math.PI], () => new THREE.TorusGeometry(0.03, 0.006, 6, 14, Math.PI)), std(0x2a2a33, 0.4, 0.5)), 0, 0.03, 0));
+      item.add(at(mesh(G("Cylinder49", [0.05, 0.06, 0.02, 8], () => new THREE.CylinderGeometry(0.05, 0.06, 0.02, 8)), std(0x2a2a33, 0.4, 0.5)), 0, 0.0, 0));
+      item.add(at(mesh(G("Cylinder50", [0.04, 0.045, 0.1, 8], () => new THREE.CylinderGeometry(0.04, 0.045, 0.1, 8)), M("Stan37", { color: 0xffd38a, emissive: 0xffb347, emissiveIntensity: 1.4 }, (o) => new THREE.MeshStandardMaterial(o))), 0, -0.06, 0));
+      item.add(at(mesh(G("Cylinder51", [0.055, 0.05, 0.02, 8], () => new THREE.CylinderGeometry(0.055, 0.05, 0.02, 8)), std(0x2a2a33, 0.4, 0.5)), 0, -0.12, 0));
     } else if (p.hold === "gift") {
-      item.add(at(mesh(new THREE.BoxGeometry(0.16, 0.14, 0.16), new THREE.MeshPhysicalMaterial({ color: 0xc81e3a, roughness: 0.4, clearcoat: 0.5 })), 0, -0.04, 0));
-      item.add(at(mesh(new THREE.BoxGeometry(0.165, 0.145, 0.03), goldM), 0, -0.04, 0));
-      item.add(at(mesh(new THREE.BoxGeometry(0.03, 0.145, 0.165), goldM), 0, -0.04, 0));
+      item.add(at(mesh(G("Box52", [0.16, 0.14, 0.16], () => new THREE.BoxGeometry(0.16, 0.14, 0.16)), M("Phys38", { color: 0xc81e3a, roughness: 0.4, clearcoat: 0.5 }, (o) => new THREE.MeshPhysicalMaterial(o))), 0, -0.04, 0));
+      item.add(at(mesh(G("Box53", [0.165, 0.145, 0.03], () => new THREE.BoxGeometry(0.165, 0.145, 0.03)), goldM), 0, -0.04, 0));
+      item.add(at(mesh(G("Box54", [0.03, 0.145, 0.165], () => new THREE.BoxGeometry(0.03, 0.145, 0.165)), goldM), 0, -0.04, 0));
       item.add(at(bow(0xe8b84a, 0.8), 0, 0.04, 0));
     } else if (p.hold === "wand") {
-      item.add(at(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.3, 6), std(0xf6f3ee, 0.4)), 0, -0.02, 0));
-      item.add(at(mesh(new THREE.ExtrudeGeometry(starShape(0.06, 0.026), { depth: 0.015, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: 0xffd76a, emissive: 0xffb000, emissiveIntensity: 0.9 })), 0, 0.15, -0.007));
+      item.add(at(mesh(G("Cylinder55", [0.008, 0.008, 0.3, 6], () => new THREE.CylinderGeometry(0.008, 0.008, 0.3, 6)), std(0xf6f3ee, 0.4)), 0, -0.02, 0));
+      item.add(at(mesh(new THREE.ExtrudeGeometry(starShape(0.06, 0.026), { depth: 0.015, bevelEnabled: false }), M("Stan39", { color: 0xffd76a, emissive: 0xffb000, emissiveIntensity: 0.9 }, (o) => new THREE.MeshStandardMaterial(o))), 0, 0.15, -0.007));
     } else if (p.hold === "pine") {
-      item.add(at(mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.05, 10), std(0x8a3b22, 0.7)), 0, -0.1, 0));
-      for (let k = 0; k < 3; k++) item.add(at(mesh(new THREE.ConeGeometry(0.08 - k * 0.018, 0.1, 12), std(0x1b6b3f, 0.8)), 0, -0.04 + k * 0.06, 0));
-      item.add(at(mesh(new THREE.OctahedronGeometry(0.018), goldM), 0, 0.16, 0));
+      item.add(at(mesh(G("Cylinder56", [0.045, 0.035, 0.05, 10], () => new THREE.CylinderGeometry(0.045, 0.035, 0.05, 10)), std(0x8a3b22, 0.7)), 0, -0.1, 0));
+      for (let k = 0; k < 3; k++) item.add(at(mesh(G("Cone57", [0.08 - k * 0.018, 0.1, 12], () => new THREE.ConeGeometry(0.08 - k * 0.018, 0.1, 12)), std(0x1b6b3f, 0.8)), 0, -0.04 + k * 0.06, 0));
+      item.add(at(mesh(G("Octahedron58", [0.018], () => new THREE.OctahedronGeometry(0.018)), goldM), 0, 0.16, 0));
     } else if (p.hold === "mug") {
-      const cup = mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.09, 16, 1, true), new THREE.MeshStandardMaterial({ color: 0xc81e3a, roughness: 0.4, side: THREE.DoubleSide }));
+      const cup = mesh(G("Cylinder59", [0.045, 0.04, 0.09, 16, 1, true], () => new THREE.CylinderGeometry(0.045, 0.04, 0.09, 16, 1, true)), M("Stan40", { color: 0xc81e3a, roughness: 0.4, side: THREE.DoubleSide }, (o) => new THREE.MeshStandardMaterial(o)));
       item.add(at(cup, 0, -0.04, 0));
-      item.add(at(mesh(new THREE.CircleGeometry(0.042, 16).rotateX(-Math.PI / 2), std(0x5a2e1a, 0.4)), 0, -0.005, 0));
-      item.add(at(mesh(new THREE.TorusGeometry(0.022, 0.007, 6, 12), std(0xc81e3a, 0.4)), 0.05, -0.04, 0));
+      item.add(at(mesh(G("Circle60", [0.042, 16], () => new THREE.CircleGeometry(0.042, 16).rotateX(-Math.PI / 2)), std(0x5a2e1a, 0.4)), 0, -0.005, 0));
+      item.add(at(mesh(G("Torus61", [0.022, 0.007, 6, 12], () => new THREE.TorusGeometry(0.022, 0.007, 6, 12)), std(0xc81e3a, 0.4)), 0.05, -0.04, 0));
       for (const [x, z] of [
         [0.01, 0.01],
         [-0.015, -0.01],
       ])
-        item.add(at(mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), std(0xffffff, 0.8)), x, 0.005, z));
+        item.add(at(mesh(G("Box62", [0.02, 0.02, 0.02], () => new THREE.BoxGeometry(0.02, 0.02, 0.02)), std(0xffffff, 0.8)), x, 0.005, z));
     }
     if (hand) item.position.copy(hand).add(new THREE.Vector3(0.03, 0.02, 0.04));
     else item.position.copy(onChest(0.6, chest.y - chest.r * 0.15, 0.06));
@@ -709,20 +748,20 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
   const brooch = onChest(-0.55, chest.y + chest.r * 0.38, 0.01);
   if (p.acc === "glasses") {
     const wire = std(0x8a6a2a, 0.3, 0.8);
-    for (const s of [-1, 1]) fig.add(faceTo(mesh(new THREE.TorusGeometry(0.045, 0.006, 6, 24), wire), onHead(s * eyeTh, eyePh, 0.025)));
+    for (const s of [-1, 1]) fig.add(faceTo(mesh(G("Torus63", [0.045, 0.006, 6, 24], () => new THREE.TorusGeometry(0.045, 0.006, 6, 24)), wire), onHead(s * eyeTh, eyePh, 0.025)));
     const a = onHead(-0.12, eyePh + 0.02, 0.03);
     const b = onHead(0.12, eyePh + 0.02, 0.03);
     fig.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, onHead(0, eyePh + 0.05, 0.035), b]), 6, 0.005, 5), wire));
   } else if (p.acc === "bow") {
     fig.add(at(bow(0xc81e3a, 1.3), 0, neckY - 0.08, neckR + 0.08));
   } else if (p.acc === "bell") {
-    const bl = mesh(bellGeo(0.8), new THREE.MeshStandardMaterial({ color: 0xe8b84a, metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }));
+    const bl = mesh(bellGeo(0.8), M("Stan41", { color: 0xe8b84a, metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }, (o) => new THREE.MeshStandardMaterial(o)));
     fig.add(at(bl, 0, neckY - 0.09, neckR + 0.07));
   } else if (p.acc === "snowflake") {
-    const ice = new THREE.MeshPhysicalMaterial({ color: 0xbfe9ff, roughness: 0.1, clearcoat: 1, emissive: 0x0c4a6e, emissiveIntensity: 0.3 });
+    const ice = M("Phys42", { color: 0xbfe9ff, roughness: 0.1, clearcoat: 1, emissive: 0x0c4a6e, emissiveIntensity: 0.3 }, (o) => new THREE.MeshPhysicalMaterial(o));
     const g = new THREE.Group();
     for (let k = 0; k < 3; k++) {
-      const bar = mesh(new THREE.BoxGeometry(0.11, 0.012, 0.012), ice);
+      const bar = mesh(G("Box64", [0.11, 0.012, 0.012], () => new THREE.BoxGeometry(0.11, 0.012, 0.012)), ice);
       bar.rotation.z = (k * Math.PI) / 3;
       g.add(bar);
     }
@@ -730,76 +769,76 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
   } else if (p.acc === "holly") {
     const g = new THREE.Group();
     for (const s of [-1, 1]) {
-      const leaf = mesh(new THREE.SphereGeometry(0.03, 10, 6), new THREE.MeshPhysicalMaterial({ color: 0x1b6b3f, roughness: 0.3, clearcoat: 0.6 }));
+      const leaf = mesh(G("Sphere65", [0.03, 10, 6], () => new THREE.SphereGeometry(0.03, 10, 6)), M("Phys43", { color: 0x1b6b3f, roughness: 0.3, clearcoat: 0.6 }, (o) => new THREE.MeshPhysicalMaterial(o)));
       leaf.scale.set(1.7, 0.6, 0.35);
       leaf.rotation.z = s * 0.5;
       g.add(at(leaf, s * 0.035, 0, 0));
     }
-    for (let k = 0; k < 3; k++) g.add(at(mesh(new THREE.SphereGeometry(0.014, 8, 6), new THREE.MeshPhysicalMaterial({ color: 0xc8102e, roughness: 0.2, clearcoat: 1 })), (k - 1) * 0.016, 0.012, 0.012));
+    for (let k = 0; k < 3; k++) g.add(at(mesh(G("Sphere66", [0.014, 8, 6], () => new THREE.SphereGeometry(0.014, 8, 6)), M("Phys44", { color: 0xc8102e, roughness: 0.2, clearcoat: 1 }, (o) => new THREE.MeshPhysicalMaterial(o))), (k - 1) * 0.016, 0.012, 0.012));
     fig.add(faceTo(g, brooch));
   } else if (p.acc === "medal") {
     const g = new THREE.Group();
-    g.add(at(mesh(new THREE.BoxGeometry(0.04, 0.06, 0.008), std(0x2f6fd6, 0.6)), 0, 0.04, 0));
-    g.add(mesh(new THREE.ExtrudeGeometry(starShape(0.04, 0.018), { depth: 0.01, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.003, bevelSegments: 1 }), new THREE.MeshStandardMaterial({ color: 0xe8b84a, metalness: 0.9, roughness: 0.2 })));
+    g.add(at(mesh(G("Box67", [0.04, 0.06, 0.008], () => new THREE.BoxGeometry(0.04, 0.06, 0.008)), std(0x2f6fd6, 0.6)), 0, 0.04, 0));
+    g.add(mesh(new THREE.ExtrudeGeometry(starShape(0.04, 0.018), { depth: 0.01, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.003, bevelSegments: 1 }), M("Stan45", { color: 0xe8b84a, metalness: 0.9, roughness: 0.2 }, (o) => new THREE.MeshStandardMaterial(o))));
     fig.add(faceTo(g, brooch));
   }
 
   // ---------- ฐาน ----------
   if (p.legs === "snow") {
-    const drift = mesh(new THREE.SphereGeometry(0.5, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), snow);
+    const drift = mesh(G("Sphere68", [0.5, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2], () => new THREE.SphereGeometry(0.5, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2)), snow);
     drift.scale.set(1.15, 0.22, 1);
     root.add(drift);
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * Math.PI * 2 + 0.4;
-      const lump = mesh(new THREE.SphereGeometry(0.1, 12, 8), snow);
+      const lump = mesh(G("Sphere69", [0.1, 12, 8], () => new THREE.SphereGeometry(0.1, 12, 8)), snow);
       lump.scale.set(1.3, 0.55, 1);
       root.add(at(lump, Math.cos(a) * 0.48, 0.02, Math.sin(a) * 0.42));
     }
   } else if (p.legs === "boots") {
     for (const s of [-1, 1]) {
       const boot = new THREE.Group();
-      const m = new THREE.MeshPhysicalMaterial({ color: 0x5a3220, roughness: 0.4, clearcoat: 0.5 });
-      const shaft = mesh(new THREE.CylinderGeometry(0.075, 0.08, 0.12, 16), m);
+      const m = M("Phys46", { color: 0x5a3220, roughness: 0.4, clearcoat: 0.5 }, (o) => new THREE.MeshPhysicalMaterial(o));
+      const shaft = mesh(G("Cylinder70", [0.075, 0.08, 0.12, 16], () => new THREE.CylinderGeometry(0.075, 0.08, 0.12, 16)), m);
       boot.add(at(shaft, 0, 0.08, 0));
-      const toe = mesh(new THREE.SphereGeometry(0.085, 16, 10), m);
+      const toe = mesh(G("Sphere71", [0.085, 16, 10], () => new THREE.SphereGeometry(0.085, 16, 10)), m);
       toe.scale.set(0.95, 0.55, 1.4);
       boot.add(at(toe, 0, 0.04, 0.06));
-      boot.add(at(mesh(new THREE.TorusGeometry(0.078, 0.022, 8, 18).rotateX(Math.PI / 2), fur), 0, 0.14, 0));
+      boot.add(at(mesh(G("Torus72", [0.078, 0.022, 8, 18], () => new THREE.TorusGeometry(0.078, 0.022, 8, 18).rotateX(Math.PI / 2)), fur), 0, 0.14, 0));
       root.add(at(boot, s * 0.14, 0, 0.18));
     }
   } else if (p.legs === "gift") {
     const box = new THREE.Group();
-    box.add(at(mesh(new THREE.BoxGeometry(0.72, 0.3, 0.72), new THREE.MeshPhysicalMaterial({ color: 0x1f7a4d, roughness: 0.4, clearcoat: 0.5 })), 0, 0.15, 0));
-    const gold = new THREE.MeshStandardMaterial({ color: 0xe8b84a, metalness: 0.8, roughness: 0.3 });
-    box.add(at(mesh(new THREE.BoxGeometry(0.74, 0.305, 0.1), gold), 0, 0.15, 0));
-    box.add(at(mesh(new THREE.BoxGeometry(0.1, 0.305, 0.74), gold), 0, 0.15, 0));
+    box.add(at(mesh(G("Box73", [0.72, 0.3, 0.72], () => new THREE.BoxGeometry(0.72, 0.3, 0.72)), M("Phys47", { color: 0x1f7a4d, roughness: 0.4, clearcoat: 0.5 }, (o) => new THREE.MeshPhysicalMaterial(o))), 0, 0.15, 0));
+    const gold = M("Stan48", { color: 0xe8b84a, metalness: 0.8, roughness: 0.3 }, (o) => new THREE.MeshStandardMaterial(o));
+    box.add(at(mesh(G("Box74", [0.74, 0.305, 0.1], () => new THREE.BoxGeometry(0.74, 0.305, 0.1)), gold), 0, 0.15, 0));
+    box.add(at(mesh(G("Box75", [0.1, 0.305, 0.74], () => new THREE.BoxGeometry(0.1, 0.305, 0.74)), gold), 0, 0.15, 0));
     const bw = bow(0xe8b84a, 1.6);
     box.add(at(bw, 0.24, 0.31, 0.3));
     root.add(box);
   } else if (p.legs === "sled") {
-    const wood = new THREE.MeshStandardMaterial({ color: 0xa8643a, roughness: 0.6 });
-    const red = new THREE.MeshPhysicalMaterial({ color: 0xc81e3a, roughness: 0.35, clearcoat: 0.6 });
-    for (let k = -2; k <= 2; k++) root.add(at(mesh(new THREE.BoxGeometry(0.62, 0.025, 0.11), wood), 0, 0.17, k * 0.13));
+    const wood = M("Stan49", { color: 0xa8643a, roughness: 0.6 }, (o) => new THREE.MeshStandardMaterial(o));
+    const red = M("Phys50", { color: 0xc81e3a, roughness: 0.35, clearcoat: 0.6 }, (o) => new THREE.MeshPhysicalMaterial(o));
+    for (let k = -2; k <= 2; k++) root.add(at(mesh(G("Box76", [0.62, 0.025, 0.11], () => new THREE.BoxGeometry(0.62, 0.025, 0.11)), wood), 0, 0.17, k * 0.13));
     for (const s of [-1, 1]) {
       const pts = [new THREE.Vector3(s * 0.25, 0.02, -0.4), new THREE.Vector3(s * 0.25, 0.02, 0.32), new THREE.Vector3(s * 0.25, 0.12, 0.46), new THREE.Vector3(s * 0.25, 0.2, 0.4)];
       root.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.018, 8), red));
-      for (const z of [-0.25, 0.2]) root.add(at(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.15, 6), red), s * 0.25, 0.09, z));
+      for (const z of [-0.25, 0.2]) root.add(at(mesh(G("Cylinder77", [0.012, 0.012, 0.15, 6], () => new THREE.CylinderGeometry(0.012, 0.012, 0.15, 6)), red), s * 0.25, 0.09, z));
     }
   } else if (p.legs === "skates") {
     for (const s of [-1, 1]) {
       const boot = new THREE.Group();
-      const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, clearcoat: 0.6 });
-      boot.add(at(mesh(new THREE.CylinderGeometry(0.065, 0.07, 0.11, 14), m), 0, 0.1, 0));
-      const toe = mesh(new THREE.SphereGeometry(0.075, 14, 10), m);
+      const m = M("Phys51", { color: 0xffffff, roughness: 0.35, clearcoat: 0.6 }, (o) => new THREE.MeshPhysicalMaterial(o));
+      boot.add(at(mesh(G("Cylinder78", [0.065, 0.07, 0.11, 14], () => new THREE.CylinderGeometry(0.065, 0.07, 0.11, 14)), m), 0, 0.1, 0));
+      const toe = mesh(G("Sphere79", [0.075, 14, 10], () => new THREE.SphereGeometry(0.075, 14, 10)), m);
       toe.scale.set(0.9, 0.5, 1.4);
       boot.add(at(toe, 0, 0.065, 0.05));
-      boot.add(at(mesh(new THREE.BoxGeometry(0.012, 0.035, 0.26), std(0xc9d3dc, 0.15, 1)), 0, 0.015, 0.03));
+      boot.add(at(mesh(G("Box80", [0.012, 0.035, 0.26], () => new THREE.BoxGeometry(0.012, 0.035, 0.26)), std(0xc9d3dc, 0.15, 1)), 0, 0.015, 0.03));
       root.add(at(boot, s * 0.13, 0, 0.16));
     }
   }
 
   if (opts.contact !== false) {
-    const contact = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), new THREE.MeshBasicMaterial({ color: 0x0b2a1f, transparent: true, opacity: 0.18, depthWrite: false }));
+    const contact = new THREE.Mesh(G("Circle81", [0.55, 32], () => new THREE.CircleGeometry(0.55, 32)), M("Basi52", { color: 0x0b2a1f, transparent: true, opacity: 0.18, depthWrite: false }, (o) => new THREE.MeshBasicMaterial(o)));
     contact.rotation.x = -Math.PI / 2;
     contact.position.y = 0.006;
     root.add(contact);
@@ -813,9 +852,14 @@ export function buildSnowman(input: Partial<Record<string, unknown>>, opts: { co
 export function disposeSnowman(o: THREE.Object3D) {
   o.traverse((c) => {
     const m = c as THREE.Mesh;
-    m.geometry?.dispose?.();
+    // รูปทรงที่ใช้ร่วมกันทั้งระบบ ห้ามคืนหน่วยความจำ ตัวอื่นยังใช้อยู่
+    if (!m.geometry?.userData?.shared) m.geometry?.dispose?.();
     const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-    if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-    else mat?.dispose?.();
+    // วัสดุที่ใช้ร่วมกันทั้งระบบ ห้ามคืนหน่วยความจำ ไม่งั้นตัวถัดไปต้องคอมไพล์เชเดอร์ใหม่
+    const drop = (x: THREE.Material) => {
+      if (!x.userData?.shared) x.dispose();
+    };
+    if (Array.isArray(mat)) mat.forEach(drop);
+    else if (mat) drop(mat);
   });
 }
