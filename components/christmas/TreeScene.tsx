@@ -17,7 +17,6 @@ import { createOrnamentLayer } from "./ornamentLayer";
 import { createTreeAura } from "./treeAura";
 import { createTreeGrove, GROVE_SPOTS } from "./treeGrove";
 import { buildPlaza } from "./plazaScenery";
-import { createWetFloor } from "./wetFloor";
 import { drawGiantBoard, type BoardStyle } from "./skyArt";
 import { DEFAULT_GIANT_LOOK, parseGiantLook, type GiantLook } from "@/lib/christmas/giant";
 import { buildWishVillage } from "./wishVillage";
@@ -60,7 +59,8 @@ export type TreeSceneHandle = {
   celebrate: () => void; // ฉลองต้นครบ 999 คำอวยพร (ออร่า พลุ ประกายทอง)
   locate: (target: LocateTarget) => void;
   huntHint: () => HuntHint | null; // ย่านของกล่องของขวัญที่ยังไม่เจอซึ่งใกล้ที่สุด
-  snowMove: (x: number, y: number) => void; // จอยสติ๊กโหมดปาหิมะ (-1..1, y บวก = เดินหน้า)
+  snowMove: (x: number, y: number) => void; // จอยสติ๊กโหมดปาหิมะและโหมดเดินสำรวจ (-1..1, y บวก = เดินหน้า)
+  explore: (on: boolean) => void; // โหมดเดินสำรวจ: กล้องลงมาระดับสายตา เดินดูลานได้เอง
   visitZone: (kind: ZoneKind | null) => void; // กล้องบินไปที่สถานที่ (null = กลับมุมเดิม)
   startSkate: () => void;
   stopSkate: () => void;
@@ -127,6 +127,7 @@ type Props = {
   onSnowTap?: () => void; // แตะสั้น ๆ ในโหมดปาหิมะ (ยังไม่ได้กดค้าง) ใช้บอกวิธีเล่น
   // สถานะการจับเมาส์ในโหมดปาหิมะแบบเกมยิง: off = ใช้ไม่ได้ (จอสัมผัสหรือเบราว์เซอร์ไม่รองรับ)
   onSnowLock?: (state: "off" | "locked" | "unlocked") => void;
+  onExplore?: (on: boolean) => void; // โหมดเดินสำรวจเริ่ม/จบ (ฉากเป็นคนบอก เพราะอาจปฏิเสธเมื่อกำลังทำอย่างอื่นอยู่)
   onMeteor?: () => void; // ดาวตกวิ่งผ่านกล้องโทรทรรศน์
   onScopeLock?: (locked: boolean) => void; // กล้องโทรทรรศน์ล็อกเป้าอยู่หรือไม่ (ลากจอเองแล้วจะปลดล็อก)
   onRide?: (s: { riding: boolean; height: number; atTop: boolean; turns: number; boarding: boolean }) => void;
@@ -221,7 +222,7 @@ function mergeStaticMeshes(root: THREE.Group, keep: Set<THREE.Object3D>) {
 const TREE_VARIANT: TreeVariant = "classic";
 
 // ฉากต้นคริสต์มาสด้วย Three.js: ใบไม้แบบจุดระยิบ ไฟประดับ ลูกบอลโลหะ หิมะ และพลุ
-export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onSpin, onTour, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
+export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
   const snowingRef = useRef(snowing);
   snowingRef.current = snowing;
   const mountRef = useRef<HTMLDivElement>(null);
@@ -245,8 +246,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     setMarker: (slot: number | null) => void;
     setPickMode: (mode: false | "doll" | "giant", taken: number[], giant?: { taken: number[]; held: number[]; spot: number | null } | null) => void;
   } | null>(null);
-  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onSpin, onTour, onZoneTap, onPileGift, onSkateStar, onSkateSpin });
-  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onMeteor, onScopeLock, onRide, onSpin, onTour, onZoneTap, onPileGift, onSkateStar, onSkateSpin };
+  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, onZoneTap, onPileGift, onSkateStar, onSkateSpin });
+  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, onZoneTap, onPileGift, onSkateStar, onSkateSpin };
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   // ค่าล่าสุดของข้อมูลห้อง: ฉากสร้างแบบแบ่งช่วง ข้อมูลที่มาระหว่างนั้นจะถูกใส่ให้ครบตอนฉากพร้อม
@@ -393,7 +394,9 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const groundSize = LAND_R * 2 + 8;
     // ลานเป็นวงกลมแบ่งเป็นวงย่อยหลายชั้น (ยังมีลอนหิมะได้) ไม่มีมุมสี่เหลี่ยมลอยให้เห็นทะลุ
     const groundRadius = groundSize / 2 + 4;
-    const groundGeo = new THREE.RingGeometry(0, groundRadius, 180, 90);
+    // ลอนหิมะมีคลื่นยาวสุดราวสามหน่วย แบ่งวงละราวหนึ่งหน่วยก็พอ
+    // (เดิม 180x90 = 32,400 สามเหลี่ยม ซึ่งต้องวาดซ้ำในรอบเงาด้วยทุกครั้ง)
+    const groundGeo = new THREE.RingGeometry(0, groundRadius, 150, 44);
     groundGeo.rotateX(-Math.PI / 2);
     const gp = groundGeo.getAttribute("position") as THREE.BufferAttribute;
     for (let i = 0; i < gp.count; i++) {
@@ -441,17 +444,9 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const plaza = buildPlaza({ gate: ZONE_GATE, glowTex, small: isSmall });
     plaza.group.name ||= "plaza";
     scene.add(plaza.group);
-    // ลานหินเปียกหลังหิมะละลาย: สะท้อนไฟโคมกับต้นคริสต์มาสลงพื้น (เครื่องเล็กไม่เปิด)
-    const wet = createWetFloor({
-      radius: 6.9, // เท่าแผ่นลานหิน (6.8) ไม่ล้นออกไปบนพื้นหิมะ
-      y: 0.016,
-      small: isSmall,
-      // พื้นหิมะกับตัวพื้นเปียกเองไม่ต้องอยู่ในภาพสะท้อน คนเดินก็ตัดออกเพื่อความลื่น
-      hide: () => [ground, skirt, underside, people.group],
-    });
-    if (wet) scene.add(wet.mesh);
-    let slowAvg = 16;
-    let slowOver = 0;
+    // (ลานหินเปียกเคยใช้ภาพสะท้อนจริง คือเรนเดอร์ฉากซ้ำอีกรอบทุกสองเฟรม
+    //  ราคาแพงเกินกว่าที่ได้ และขอบวงของแผ่นสะท้อนเห็นเป็นวงบนหิมะ
+    //  ตอนนี้ความเปียกอยู่ในวัสดุของลานเองแล้ว (roughnessMap ใน plazaScenery) ไม่มีรอบวาดเพิ่ม)
 
     // ---------- ลูกบอลคำอวยพร: ห้อยจากกิ่งจริง รองรับได้ถึง 999 ลูก (ornamentLayer.ts) ----------
     let forceDetail: boolean | null = null; // ตอนพัฒนาเท่านั้น
@@ -643,7 +638,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         walkTimer = window.setTimeout(() => {
           camAnim = null;
           walking = true;
-          snowGame.placeTargets();
+          if (snowOn) snowGame.placeTargets();
         }, 1120);
       } else {
         walking = false;
@@ -657,7 +652,29 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         walkTimer = window.setTimeout(() => (controls.enabled = true), 1020);
       }
     }
+    // โหมดเดินสำรวจ: ใช้ระบบเดินชุดเดียวกับโหมดปาหิมะ (กล้องระดับสายตา จอยสติ๊ก/WASD ลากจอหันมอง
+    // ชนของในฉากด้วยแผนที่เดินได้ชุดเดียวกับผู้คนในลาน) แต่ไม่มีเป้าและไม่มีการปา
+    let exploring = false;
+    function setExplore(on: boolean) {
+      if (on === exploring) return;
+      // กำลังทำอย่างอื่นที่ยึดกล้องอยู่ ไม่แย่งกล้องมา
+      if (on && (!sceneBuilt || snowOn || skating || scoping || riding || spinning || atZone || zoneAway)) {
+        callbacks.current.onExplore?.(false);
+        return;
+      }
+      exploring = on;
+      if (on && touring()) setTour(false);
+      endGesture();
+      setSnowInput(on);
+      renderer.domElement.style.cursor = "";
+      callbacks.current.onExplore?.(on);
+    }
     const onKey = (e: KeyboardEvent) => {
+      // Esc ระหว่างเดินสำรวจ = กลับไปมุมมองเดิม (ไม่มีอย่างอื่นให้ Esc ทำในโหมดนี้)
+      if (exploring && e.type === "keydown" && e.key === "Escape") {
+        setExplore(false);
+        return;
+      }
       if (!walking && !skating) return;
       const a = document.activeElement as HTMLElement | null;
       if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable || a.tagName === "BUTTON")) return;
@@ -1046,6 +1063,16 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         floatStick(mount, true, e.clientX, e.clientY);
         return;
       }
+      if (exploring && sceneBuilt) {
+        // เดินสำรวจ: ลากที่ไหนก็หันมอง ไม่มีการเล็งหรือจับเมาส์
+        try {
+          renderer.domElement.setPointerCapture(e.pointerId);
+        } catch {
+          /* บางเบราว์เซอร์ไม่รองรับ */
+        }
+        gesture = { id: e.pointerId, x: e.clientX, y: e.clientY, mode: "look", timer: 0, coarse: e.pointerType !== "mouse" };
+        return;
+      }
       if (!snowOn || !sceneBuilt) return;
       if (canLock && !lockBroken) {
         // ยังไม่ได้จับเมาส์: คลิกแรกคือการเข้าเกม (ไม่ใช่การปา) เหมือนเกมยิงทั่วไป
@@ -1117,6 +1144,11 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         return;
       }
       if (skating) return;
+      if (exploring) {
+        down = null;
+        endGesture();
+        return;
+      }
       if (snowOn) {
         down = null;
         if (locked) {
@@ -1253,6 +1285,13 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         return;
       }
       if (skating) return;
+      if (exploring) {
+        if (!gesture || gesture.id !== e.pointerId || !walking) return;
+        walker.look(e.clientX - gesture.x, e.clientY - gesture.y);
+        gesture.x = e.clientX;
+        gesture.y = e.clientY;
+        return;
+      }
       if (snowOn) {
         if (locked) {
           // เมาส์ถูกจับไว้: ค่าที่ได้คือระยะที่ขยับ ไม่ใช่พิกัดบนจอ
@@ -1386,12 +1425,30 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const startedAt = performance.now();
     let lastFrameAt = startedAt;
     let lastGovAt = startedAt;
+    // จอ 120Hz (MacBook รุ่นใหม่ จอเกม) ขอภาพ 120 ครั้งต่อวินาที ฉากนี้เคลื่อนไหวช้า
+    // เกิน 60 ภาพต่อวินาทีแทบไม่ต่างด้วยตา แต่การ์ดจอทำงานเป็นเท่าตัว เปิดทิ้งไว้สักพักเครื่องจะร้อน
+    // แล้วลดความเร็วตัวเอง กลายเป็นยิ่งเปิดนานยิ่งกระตุก จึงข้ามเฟรมให้เหลือราว 60
+    // เกณฑ์ผ่อนลงครึ่งจังหวะจอ จอ 60Hz และ 75Hz จึงไม่ถูกข้ามเฟรมจนเหลือครึ่งเดียว
+    const TARGET_FRAME_MS = 16.67;
+    let lastDrawAt = performance.now();
+    let lastTickAt = lastDrawAt;
+    let rafGap = 16.67;
     function frame() {
       // ระหว่างหน้าเปิด (ลูกแก้วหิมะ) ฉากหลักหยุดวาด เครื่องจึงทำงานภาพเดียว
       if (document.documentElement.dataset.intro === "on") {
         raf = requestAnimationFrame(frame);
         return;
       }
+      const nowRaw = performance.now();
+      const gap = nowRaw - lastTickAt;
+      lastTickAt = nowRaw;
+      if (gap > 0 && gap < 60) rafGap += (gap - rafGap) * 0.1;
+      // ข้ามเฟรมเฉพาะจอที่เร็วกว่า 100Hz ขึ้นไป จอ 60/75/90Hz วาดทุกจังหวะตามเดิม
+      if (rafGap < 10.2 && nowRaw - lastDrawAt < TARGET_FRAME_MS - rafGap * 0.5) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      lastDrawAt = nowRaw;
       const t = (performance.now() - startedAt) / 1000;
       if (focusDecorGroup) {
         // โยกตัวเบา ๆ และกระโดดนิดหนึ่ง เหมือนกำลังทักทาย
@@ -1665,19 +1722,6 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         renderer.shadowMap.needsUpdate = true;
         shadowFrames--;
       }
-      // เครื่องไหนวาดไม่ทัน ให้ปิดพื้นสะท้อนเองโดยอัตโนมัติ
-      // (ภาพสะท้อนต้องเรนเดอร์ฉากซ้ำอีกรอบ เป็นของชิ้นแรกที่ควรตัดทิ้งเมื่อเฟรมตก)
-      if (wet?.enabled()) {
-        slowAvg += (Math.min(60, now - lastFrameAt) - slowAvg) * 0.05;
-        if (slowAvg > 26) {
-          slowOver += 1;
-          if (slowOver > 90) {
-            wet.setEnabled(false);
-            if (process.env.NODE_ENV !== "production") console.info("[xmas] ปิดพื้นสะท้อนอัตโนมัติ เฟรมเฉลี่ย " + Math.round(slowAvg) + "ms");
-          }
-        } else slowOver = 0;
-      }
-      wet?.update(renderer, scene, camera);
       renderer.render(scene, camera);
       raf = requestAnimationFrame(frame);
     }
@@ -3156,6 +3200,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       zoomBy: (factor: number) => zoomBy(factor),
       resetView: () => resetView(),
       tour: (on: boolean) => setTour(on),
+      explore: (on: boolean) => setExplore(on),
       depart: () => {
         // ลอยขึ้นไปเหนือลานและถอยออก มองลงมาที่ต้นไม้ เหมือนเครื่องบินกำลังขึ้น
         const dir = camera.position.clone().setY(0);
@@ -3259,7 +3304,6 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       ornLayer.dispose();
       aura.dispose();
       grove.dispose();
-      wet?.dispose();
       window.clearTimeout(navTimer);
       people.dispose();
       gifts.dispose();

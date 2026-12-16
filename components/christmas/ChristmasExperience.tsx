@@ -369,6 +369,21 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const coarse = useCoarsePointer();
   const snowScore = useSnowScore();
   const snowMove = useCallback((x: number, y: number) => treeRef.current?.snowMove(x, y), []);
+  // ---------- โหมดเดินสำรวจ ----------
+  // ใช้ระบบเดินชุดเดียวกับโหมดปาหิมะ (กล้องระดับสายตา จอยสติ๊ก/WASD ลากจอหันมอง) แต่ไม่มีการปา
+  // ฉากเป็นคนบอกว่าเข้าโหมดได้จริงไหม เพราะอาจกำลังนั่งชิงช้าหรืออยู่ในโซนอยู่
+  const [exploring, setExploring] = useState(false);
+  const startExplore = useCallback(() => {
+    setHuntOpen(false);
+    setSnowPlay(false);
+    if (place) {
+      setSkating(false);
+      setPlace(null);
+      treeRef.current?.visitZone(null);
+    }
+    window.setTimeout(() => treeRef.current?.explore(true), place ? 420 : 0);
+  }, [place]);
+  const stopExplore = useCallback(() => treeRef.current?.explore(false), []);
   const startSnow = useCallback(() => {
     setHuntOpen(false);
     if (place) {
@@ -663,6 +678,10 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   useEffect(() => {
     if (zoneOpen || pickMode || giantPick !== null || studioOpen || decorOpen || focus) setSnowPlay(false);
   }, [zoneOpen, pickMode, giantPick, studioOpen, decorOpen, focus]);
+  // เช่นเดียวกับโหมดเดินสำรวจ: ไปทำอย่างอื่นที่ต้องใช้กล้องหรือแตะฉาก = ออกจากโหมดเดิน
+  useEffect(() => {
+    if (zoneOpen || pickMode || giantPick !== null || studioOpen || decorOpen || focus || snowPlay) treeRef.current?.explore(false);
+  }, [zoneOpen, pickMode, giantPick, studioOpen, decorOpen, focus, snowPlay]);
   const [giantPicked, setGiantPicked] = useState<{ spot: number; at: number } | null>(null);
   const [pickNote, setPickNote] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
   // แผงแขวนลูกบอลเปิดได้เฉพาะตอนเลือกแขวน ปิดเองเมื่อเข้าโซนหรือโต๊ะการ์ด
@@ -1450,6 +1469,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           onSnowSplat={() => setSplatN((n) => n + 1)}
           onSnowTap={() => notify("ok", coarse ? "แตะค้างไว้นิ่ง ๆ สักครู่เพื่อเล็ง แล้วปล่อยเพื่อปา" : "กดเมาส์ค้างไว้นิ่ง ๆ สักครู่เพื่อเล็ง แล้วปล่อยเพื่อปา")}
           onSnowLock={setSnowLock}
+          onExplore={setExploring}
           onMeteor={() => setMeteorSeen((n) => n + 1)}
           onScopeLock={setScopeLocked}
           onRide={setRide}
@@ -1764,6 +1784,15 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       {snowPlay && !zoneOpen && <SnowAim state={snowLock} />}
       {snowPlay && !zoneOpen && coarse && <SnowJoystick onMove={snowMove} />}
       {snowPlay && <SnowSplat n={splatN} />}
+      {exploring && !zoneOpen && (
+        <div className="xexp-hud" role="status">
+          <span className="xexp-hint">{coarse ? "ลากจอเพื่อหันมอง · จอยสติ๊กมุมซ้ายล่างเพื่อเดิน" : "ลากเมาส์เพื่อหันมอง · W A S D หรือลูกศรเพื่อเดิน"}</span>
+          <button type="button" className="xexp-exit" onClick={stopExplore}>
+            ออกจากโหมดเดิน
+          </button>
+        </div>
+      )}
+      {exploring && !zoneOpen && coarse && <SnowJoystick onMove={snowMove} />}
       {snowTut && <SnowballTutorial coarse={coarse} fps={snowLock !== "off"} onClose={() => setSnowTut(false)} />}
       {webglOk && giftDone && <SceneLoader dataReady={state !== null || loadError} />}
       {/* สถานที่: แผงล่าง หน้าจอลานสเก็ต โรงงานห่อของขวัญ ป้ายของขวัญ และพลุพร้อมกันทุกจังหวัด */}
@@ -1998,6 +2027,15 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               <span className="xsb-chip-ball" aria-hidden />
               ปาหิมะ
               {snowScore.score > 0 && <b>{snowScore.score}</b>}
+            </button>
+          )}
+          {!missionOpen && (
+            <button type="button" className="xsb-chip xexp-chip" onClick={startExplore}>
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden>
+                <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+                <circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              </svg>
+              เดินสำรวจ
             </button>
           )}
           {!missionOpen && <CoinChip coins={coins} onOpen={() => setShopOpen(true)} />}

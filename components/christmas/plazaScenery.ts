@@ -10,6 +10,62 @@ export type Plaza = { group: THREE.Group; update: (t: number, reduced: boolean) 
 
 const PLAZA_R = 6.8;
 
+// แผนที่ความหยาบของลาน: noise สามขนาดซ้อนกันให้เป็นแอ่งใหญ่ปนรอยเปียกเล็ก ๆ
+// ค่าที่เก็บคือ "ความหยาบ" โดยตรง แอ่งน้ำหยาบน้อย (มันเงา) หินที่แห้งกว่าหยาบมาก
+function wetnessTexture(size = 512): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d")!;
+  const img = g.createImageData(size, size);
+  const d = img.data;
+  // noise แบบตารางสุ่มแล้วไล่ค่าระหว่างจุด ถูกกว่า perlin จริงและพอสำหรับลายพื้น
+  const grid = (n: number, seed: number) => {
+    const v = new Float32Array((n + 1) * (n + 1));
+    let a = seed >>> 0;
+    for (let i = 0; i < v.length; i++) {
+      a = (a * 1664525 + 1013904223) >>> 0;
+      v[i] = a / 4294967296;
+    }
+    return (x: number, y: number) => {
+      const fx = x * n;
+      const fy = y * n;
+      const ix = Math.floor(fx);
+      const iy = Math.floor(fy);
+      const tx = fx - ix;
+      const ty = fy - iy;
+      const sx = tx * tx * (3 - 2 * tx);
+      const sy = ty * ty * (3 - 2 * ty);
+      const i00 = v[iy * (n + 1) + ix];
+      const i10 = v[iy * (n + 1) + ix + 1];
+      const i01 = v[(iy + 1) * (n + 1) + ix];
+      const i11 = v[(iy + 1) * (n + 1) + ix + 1];
+      return (i00 * (1 - sx) + i10 * sx) * (1 - sy) + (i01 * (1 - sx) + i11 * sx) * sy;
+    };
+  };
+  const n1 = grid(4, 1337);
+  const n2 = grid(11, 7331);
+  const n3 = grid(27, 4242);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const v = y / size;
+      let w = n1(u, v) * 0.62 + n2(u, v) * 0.28 + n3(u, v) * 0.1;
+      // ดันให้แยกเป็นแอ่งเปียกกับหินแห้งชัดขึ้น ไม่ใช่เทาเรียบทั้งแผ่น
+      w = Math.max(0, Math.min(1, (w - 0.34) * 2.2));
+      w = w * w * (3 - 2 * w);
+      const rough = 0.92 - w * 0.78;
+      const i = (y * size + x) * 4;
+      const b = Math.round(rough * 255);
+      d[i] = d[i + 1] = d[i + 2] = b;
+      d[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  return tex;
+}
+
 // ลายพื้นลาน: หินปูสีอ่อน รอยต่อเป็นวงและเส้นรัศมี วงทอง และเกล็ดหิมะทอง 8 จุด ขอบนอกจางเข้าหิมะ
 function plazaTexture() {
   const S = 1024;
@@ -164,7 +220,25 @@ export function buildPlaza(opts: { gate: { x: number; z: number }; glowTex: THRE
   // ---------- พื้นลาน ----------
   const plazaGeo = G(new THREE.CircleGeometry(PLAZA_R, 96));
   plazaGeo.rotateX(-Math.PI / 2);
-  const plaza = new THREE.Mesh(plazaGeo, M(new THREE.MeshStandardMaterial({ map: T(plazaTexture()), transparent: true, roughness: 0.9, depthWrite: false })));
+  // หินเปียก: แผนที่ความหยาบทำให้บางส่วนของลานเป็นแอ่งมันเงา รับไฟโคมกับไฟโคนต้นเป็นประกาย
+  // (เมื่อก่อนใช้การเรนเดอร์ฉากซ้ำเพื่อทำภาพสะท้อนจริง ซึ่งกินแรงเป็นเท่าตัวและขอบวงเห็นชัด)
+  const plazaRough = T(wetnessTexture(512));
+  plazaRough.wrapS = plazaRough.wrapT = THREE.RepeatWrapping;
+  plazaRough.repeat.set(2.2, 2.2);
+  const plaza = new THREE.Mesh(
+    plazaGeo,
+    M(
+      new THREE.MeshStandardMaterial({
+        map: T(plazaTexture()),
+        roughnessMap: plazaRough,
+        roughness: 1,
+        metalness: 0.12,
+        envMapIntensity: 1.6,
+        transparent: true,
+        depthWrite: false,
+      }),
+    ),
+  );
   plaza.position.y = 0.006;
   plaza.receiveShadow = true;
   plaza.renderOrder = 1;
