@@ -180,13 +180,18 @@ export function SnowmanImage({ parts, view = "full", size = 256, className, alt 
   const key = JSON.stringify(parts) + view + size;
   useEffect(() => {
     let alive = true;
-    const hit = requestSnowmanImage(parts, view, size, (u) => alive && setUrl(u));
-    setUrl(hit);
+    // ถ้ายังไม่มีรูป คืนค่า null แล้วรอเรียกกลับ ห้ามเขียนทับค่าที่เรียกกลับมาแล้ว
+    const hit = requestSnowmanImage(parts, view, size, (u) => {
+      if (alive) setUrl(u);
+    });
+    if (hit !== null) setUrl(hit);
     return () => {
       alive = false;
     };
     // key รวมค่าทุกอย่างที่ใช้วาดแล้ว
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return url ? <img src={url} alt={alt} className={className} draggable={false} /> : <span className={`${className ?? ""} is-loading`} aria-hidden />;
+  // url เป็น "" แปลว่าวาดไม่ได้ (ไม่มีการ์ดจอ) ไม่ต้องหมุนรอค้างไว้
+  if (url) return <img src={url} alt={alt} className={className} draggable={false} />;
+  return <span className={`${className ?? ""} ${url === null ? "is-loading" : ""}`} aria-hidden />;
 }
