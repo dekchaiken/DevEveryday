@@ -443,7 +443,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     scene.add(plaza.group);
     // ลานหินเปียกหลังหิมะละลาย: สะท้อนไฟโคมกับต้นคริสต์มาสลงพื้น (เครื่องเล็กไม่เปิด)
     const wet = createWetFloor({
-      radius: 7.6,
+      radius: 6.9, // เท่าแผ่นลานหิน (6.8) ไม่ล้นออกไปบนพื้นหิมะ
       y: 0.016,
       small: isSmall,
       // พื้นหิมะกับตัวพื้นเปียกเองไม่ต้องอยู่ในภาพสะท้อน คนเดินก็ตัดออกเพื่อความลื่น
@@ -1351,6 +1351,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       };
       // เล่นกล้องพาทัวร์ซ้ำได้ตอนพัฒนา (ของจริงเล่นครั้งเดียวหลังผู้ใช้ใหม่ทำการ์ดเสร็จ)
       (window as unknown as { __xmasTour?: unknown }).__xmasTour = (on = true) => setTour(!!on);
+      (window as unknown as { __xmasScene?: unknown }).__xmasScene = () => ({ scene, camera, renderer });
       // ตั้งจำนวนต้นอนุสรณ์ด้านหลังเอง (ห้องจริงต้องแขวนครบ 999 ถึงจะเพิ่มทีละต้น)
       (window as unknown as { __xmasRounds?: unknown }).__xmasRounds = (n: number) => grove.setRounds(n);
       (window as unknown as { __xmasCam?: unknown }).__xmasCam = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {

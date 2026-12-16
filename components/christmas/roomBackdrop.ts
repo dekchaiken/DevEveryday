@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Landmark, SceneKind } from "@/lib/christmas/rooms";
+import { createAurora } from "./aurora";
 
 type Built = { group: THREE.Group; update: (t: number, reduced: boolean) => void; dispose: () => void };
 
@@ -217,6 +218,25 @@ export function buildBackdrop(kind: SceneKind, landmarks: Landmark[], small: boo
     group.add(m);
     return m;
   };
+
+  // ---------- แนวเขาหิมะไกลสุด ----------
+  // ขอบฟ้าเดิมจบลงที่ตึกหรือดอยแล้วเป็นฟ้าเปล่า เลยไม่รู้สึกว่าเป็นสถานที่
+  // วงนี้อยู่ไกลกว่าทุกอย่าง (196 เทียบกับตึกที่ 118-150) จึงเป็นชั้นหลังสุดเสมอ
+  // ไม่ได้แทนที่ดอยของฉาก hills ที่อยู่ใกล้กว่า แต่ไปต่อท้ายให้ลึกขึ้นอีกชั้น
+  {
+    const scale = kind === "sea" ? 0.5 : kind === "rice" ? 0.72 : 1;
+    const far = ridge(196, 46 * scale, 5, 0x16273c, 0x8aa2c0, 0.75);
+    const m = new THREE.Mesh(far.geo, vc({ fog: false }));
+    m.renderOrder = -1;
+    group.add(m);
+  }
+
+  // ---------- แสงเหนือ ----------
+  {
+    const au = createAurora({ small });
+    group.add(au.mesh);
+    updates.push(au.update);
+  }
 
   if (kind === "city") {
     // ตึกทั่วขอบฟ้า สูงที่สุดด้านหลังต้นไม้ (ย่านใจกลางเมือง)
