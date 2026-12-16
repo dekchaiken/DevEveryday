@@ -99,7 +99,7 @@ const FRAG = /* glsl */ `
   uniform float uRadius;   // รัศมีของแผ่นพื้น ใช้ไล่ให้ขอบจางหายไปกับหิมะ
   uniform float uScale;    // ขนาดลายความเปียกเทียบกับพื้นที่จริง
   uniform vec3 uTint;
-  uniform vec3 uDeep; // สีน้ำบนหินเปียก รองไว้ใต้ภาพสะท้อน
+  uniform float uCut; // ความสว่างขั้นต่ำที่จะถือว่าเป็น "แสง" ในภาพสะท้อน
   varying vec4 vProj;
   varying vec3 vWorld;
 
@@ -107,22 +107,25 @@ const FRAG = /* glsl */ `
     float wet = texture2D(tWet, vWorld.xz / uScale + 0.37).r;
 
     // ยิ่งแห้งยิ่งอ่านภาพสะท้อนที่ระดับหยาบ (เบลอ) ยิ่งเปียกยิ่งคม
-    float bias = (1.0 - wet) * 2.4;
+    float bias = (1.0 - wet) * 1.5;
     vec3 refl = texture2DProj(tReflect, vProj, bias).rgb;
 
     // มองเฉียงพื้นยิ่งสะท้อนแรง มองตั้งฉากยิ่งเห็นหิน (เฟรสเนล)
     vec3 viewDir = normalize(cameraPosition - vWorld);
-    float fres = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 1.7);
+    float fres = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 1.6);
 
     // ขอบลานจางหายไปกับพื้นหิมะ ไม่ให้เห็นเป็นเส้นตัด
-    float edge = 1.0 - smoothstep(uRadius * 0.74, uRadius, length(vWorld.xz));
+    float edge = 1.0 - smoothstep(uRadius * 0.72, uRadius, length(vWorld.xz));
 
-    // หินเปียกเข้มกว่าหินแห้งเสมอ ถ้าเอาภาพสะท้อนไปทาบบนหินสีอ่อนเฉย ๆ
-    // พื้นจะยังสว่างจนแทบไม่เห็นว่าเปียก จึงวางสีน้ำเข้มรองไว้ก่อนแล้วค่อยบวกภาพสะท้อน
-    vec3 col = uDeep + refl * uTint * mix(0.62, 1.15, fres);
+    // เอาเฉพาะส่วนที่ "สว่าง" ในภาพสะท้อนมาบวกเข้ากับพื้น (โคม ดาว ซุ้มไฟ)
+    // ส่วนที่มืดอย่างท้องฟ้ากลางคืนไม่เพิ่มอะไรเลย
+    // ถ้าเอาทั้งภาพมาทาบแบบปกติ ส่วนมืดจะกลายเป็นคราบเทาบนลานหินสีอ่อน
+    // และยังไปกลบแอ่งไฟอุ่นใต้เสาโคมที่วาดอยู่ชั้นล่างด้วย
+    float lum = dot(refl, vec3(0.299, 0.587, 0.114));
+    float lit = smoothstep(uCut, uCut + 0.42, lum);
 
-    float a = wet * edge * mix(0.62, 1.0, fres) * uStrength;
-    gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+    vec3 col = refl * uTint * lit * wet * edge * mix(0.55, 1.0, fres) * uStrength;
+    gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -157,16 +160,18 @@ export function createWetFloor(opts: {
       tReflect: { value: target.texture },
       tWet: { value: wetTex },
       textureMatrix: { value: textureMatrix },
-      uStrength: { value: 1.25 },
+      uStrength: { value: 1.15 },
       uRadius: { value: opts.radius },
       uScale: { value: 15 },
       uTint: { value: new THREE.Color(0xd7e4f2) },
-      uDeep: { value: new THREE.Color(0x0c1724) },
+      uCut: { value: 0.13 },
     },
     vertexShader: VERT,
     fragmentShader: FRAG,
     transparent: true,
     depthWrite: false,
+    // บวกแสงเข้าไปอย่างเดียว ไม่ไปลดความสว่างของพื้นหรือของที่วาดไว้ก่อน
+    blending: THREE.AdditiveBlending,
   });
 
   // จานกลมในระนาบ XY แล้วหมุนลงนอน ทิศตั้งฉากในพิกัดของตัวเองจึงเป็น +Z เหมือน Reflector
