@@ -1398,6 +1398,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       // เล่นกล้องพาทัวร์ซ้ำได้ตอนพัฒนา (ของจริงเล่นครั้งเดียวหลังผู้ใช้ใหม่ทำการ์ดเสร็จ)
       (window as unknown as { __xmasTour?: unknown }).__xmasTour = (on = true) => setTour(!!on);
       (window as unknown as { __xmasScene?: unknown }).__xmasScene = () => ({ scene, camera, renderer });
+      // ชุดคำสั่งเต็มของฉาก (ใส่คำอวยพร ตุ๊กตา บ้านหิมะเองได้) ใช้ตอนทำคลิปแนะนำและตอนตรวจงาน
+      (window as unknown as { __xmasApi?: unknown }).__xmasApi = () => api.current;
       // ตั้งจำนวนต้นอนุสรณ์ด้านหลังเอง (ห้องจริงต้องแขวนครบ 999 ถึงจะเพิ่มทีละต้น)
       (window as unknown as { __xmasRounds?: unknown }).__xmasRounds = (n: number) => grove.setRounds(n);
       (window as unknown as { __xmasCam?: unknown }).__xmasCam = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {
