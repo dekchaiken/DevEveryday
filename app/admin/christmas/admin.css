@@ -858,3 +858,74 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+
+/* ---------- คู่มือตั้งค่าแบบทีละขั้น (Stripe และ Discord) ---------- */
+.adm-steps {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 0 0 0 22px;
+  counter-reset: step;}
+.adm-steps > li {
+  padding-left: 6px;
+  line-height: 1.7;}
+.adm-steps > li > b {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 15px;
+  color: var(--adm-ink, #f3efe6);}
+.adm-steps p {
+  margin: 0 0 8px;
+  color: var(--adm-ink-2, rgba(243, 239, 230, 0.72));
+  font-size: 13.5px;}
+.adm-steps code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.07);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12.5px;
+  word-break: break-all;}
+.adm-steps .adm-toolbar {
+  margin-top: 10px;}
+
+/* แถวค่าที่กดคัดลอกได้ */
+.adm-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 8px 0 10px;
+  padding: 8px 10px;
+  border: 1px solid rgba(232, 209, 154, 0.22);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.22);}
+.adm-copy-label {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: rgba(243, 239, 230, 0.55);}
+.adm-copy-val {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  color: #ffe9b8;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 13px;
+  word-break: break-all;}
+.adm-copy-val.is-wrap {
+  white-space: normal;
+  line-height: 1.6;}
+.adm-copy .adm-btn {
+  flex: 0 0 auto;}
+
+/* ตัวเลือกของหน้าจ่ายเงิน Stripe ในการ์ดคู่มือ */
+.adm-stripe-opts {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(232, 209, 154, 0.18);}
+.adm-sub {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: var(--adm-ink, #f3efe6);}
+.adm-stripe-opts .adm-hint {
+  margin-top: 4px;}

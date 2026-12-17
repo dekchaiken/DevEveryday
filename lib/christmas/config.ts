@@ -14,6 +14,9 @@ export type ChristmasConfig = {
   customMax: number; // ยอดสูงสุดที่กรอกเอง (บาท)
   decorPrice: number; // ราคาตุ๊กตาหิมะ Exclusive ต่อตัว (บาท) จ่ายทุกครั้งที่วาง 1 ตัว
   messagePrice: number; // ราคาข้อความอวยพรขึ้นจอ (บาท)
+  stripeMethods: "both" | "card" | "promptpay"; // วิธีจ่ายที่เปิดให้เลือกบนหน้า Checkout ของ Stripe
+  stripeExpireMin: number; // หน้าจ่ายเงินหมดอายุในกี่นาที (Stripe รับ 30 ถึง 1440)
+  stripeDescriptor: string; // ข้อความที่จะขึ้นในรายการเดินบัญชีของผู้จ่าย (ภาษาอังกฤษ ไม่เกิน 22 ตัว)
   blockedWords: string[]; // คำต้องห้ามเพิ่มเติมที่แอดมินกำหนด
   celebrateMessage: string; // ข้อความจากแอดมินที่ขึ้นตอนต้นคริสต์มาสแขวนครบ 999 คำอวยพร
   activities: ActivityConfig;
@@ -27,6 +30,9 @@ export const DEFAULT_CONFIG: ChristmasConfig = {
   customMax: 5000,
   decorPrice: 29,
   messagePrice: 19,
+  stripeMethods: "both",
+  stripeExpireMin: 60,
+  stripeDescriptor: "",
   blockedWords: [],
   celebrateMessage: "ขอบคุณทุกคำอวยพรที่ช่วยกันแขวนจนต้นคริสต์มาสของเราเต็มต้น ขอให้ทุกคนมีความสุข สุขภาพแข็งแรง และสมหวังในทุกสิ่งตลอดปีใหม่นี้",
   activities: DEFAULT_ACTIVITIES,
@@ -78,6 +84,18 @@ export function validateConfig(input: Record<string, unknown>): { value: Christm
     typeof input.celebrateMessage === "string" && input.celebrateMessage.trim() ? input.celebrateMessage.trim().slice(0, 400) : DEFAULT_CONFIG.celebrateMessage;
   const activities = validateActivities(input.activities);
   if ("error" in activities) return activities;
+  // ตัวเลือกของ Stripe: ไม่ได้ส่งมาก็ใช้ค่าเดิม
+  const sm = input.stripeMethods;
+  const stripeMethods = sm === "card" || sm === "promptpay" || sm === "both" ? sm : DEFAULT_CONFIG.stripeMethods;
+  const expMin = input.stripeExpireMin === undefined ? DEFAULT_CONFIG.stripeExpireMin : Number(input.stripeExpireMin);
+  // Stripe รับอายุหน้าจ่ายเงินระหว่าง 30 นาที ถึง 24 ชั่วโมงเท่านั้น
+  if (!Number.isInteger(expMin) || expMin < 30 || expMin > 1440) return { error: "อายุหน้าจ่ายเงินต้องอยู่ระหว่าง 30–1440 นาที" };
+  const descRaw = typeof input.stripeDescriptor === "string" ? input.stripeDescriptor.trim() : DEFAULT_CONFIG.stripeDescriptor;
+  // ข้อความในรายการเดินบัญชีรับได้เฉพาะตัวอักษรอังกฤษ ตัวเลข และสัญลักษณ์บางตัว ไม่เกิน 22 ตัว
+  if (descRaw && !/^[A-Za-z0-9 .\-]{1,22}$/.test(descRaw)) {
+    return { error: "ข้อความในรายการเดินบัญชีใช้ได้เฉพาะ A–Z a–z 0–9 เว้นวรรค จุด และขีด ไม่เกิน 22 ตัว" };
+  }
+
   return {
     value: {
       activities: activities.value,
@@ -88,6 +106,9 @@ export function validateConfig(input: Record<string, unknown>): { value: Christm
       customMax,
       decorPrice,
       messagePrice,
+      stripeMethods,
+      stripeExpireMin: expMin,
+      stripeDescriptor: descRaw,
       blockedWords,
       celebrateMessage,
     },

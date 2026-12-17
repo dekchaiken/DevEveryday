@@ -18,6 +18,9 @@ const fromBkkInput = (v: string) => {
 type Config = {
   enabled: boolean;
   payMode: "manual" | "gateway" | "paynoi" | "stripe";
+  stripeMethods: "both" | "card" | "promptpay";
+  stripeExpireMin: number;
+  stripeDescriptor: string;
   presetPrices: number[];
   customMin: number;
   customMax: number;
@@ -227,6 +230,20 @@ export default function AdminConsole() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+
+// แถวค่าที่ต้องคัดลอกไปวางที่อื่น (ชื่อตัวแปร ลิงก์ หรือรายการเหตุการณ์)
+function CopyRow({ label, value, copied, onCopy, wrap = false }: { label: string; value: string; copied: string; onCopy: (v: string, label: string) => void; wrap?: boolean }) {
+  return (
+    <div className="adm-copy">
+      <span className="adm-copy-label">{label}</span>
+      <code className={wrap ? "adm-copy-val is-wrap" : "adm-copy-val"}>{value}</code>
+      <button type="button" className="adm-btn" onClick={() => onCopy(value, value)}>
+        {copied === value ? "คัดลอกแล้ว" : "คัดลอก"}
+      </button>
     </div>
   );
 }
@@ -1492,6 +1509,26 @@ function Settings({ dash, reload, toast }: { dash: Dash; reload: () => void; toa
   const [saving, setSaving] = useState(false);
   const [check, setCheck] = useState<{ configured: boolean; ok: boolean; note: string } | null>(null);
   const [testNote, setTestNote] = useState("");
+  const [stripeCheck, setStripeCheck] = useState<{ ok: boolean; note: string } | null>(null);
+  const [copied, setCopied] = useState("");
+  // ที่อยู่เว็บจริงของเครื่องนี้ ใช้ประกอบลิงก์ webhook ให้คัดลอกไปวางที่ Stripe ได้เลย
+  const [origin, setOrigin] = useState("");
+  useEffect(() => setOrigin(window.location.origin), []);
+  async function copyText(text: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(label);
+      window.setTimeout(() => setCopied(""), 1800);
+    } catch {
+      toast("bad", "คัดลอกไม่ได้ ให้ลากเลือกข้อความแล้วคัดลอกเอง");
+    }
+  }
+  async function runStripeCheck() {
+    const res = await fetch("/api/admin/christmas/stripe-check", { cache: "no-store" });
+    const data = (await res.json()) as { ok: boolean; note: string };
+    setStripeCheck(data);
+    toast(data.ok ? "ok" : "bad", data.note);
+  }
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -1504,6 +1541,7 @@ function Settings({ dash, reload, toast }: { dash: Dash; reload: () => void; toa
         presetPrices: presets.split(",").map((x) => Number(x.trim())).filter((x) => x > 0),
         customMin: Number(form.customMin),
         customMax: Number(form.customMax),
+        stripeExpireMin: Number(form.stripeExpireMin),
       }),
     });
     const data = (await res.json()) as { error?: string };
@@ -1573,6 +1611,203 @@ function Settings({ dash, reload, toast }: { dash: Dash; reload: () => void; toa
           {check && <span className={check.ok ? "adm-ok" : "adm-bad"}>{check.note}</span>}
           {testNote && !check && <span className="adm-muted">{testNote}</span>}
         </div>
+      </section>
+
+      {/* ---------- คู่มือตั้งค่า Stripe แบบทีละขั้น ---------- */}
+      <section className="adm-card">
+        <header className="adm-card-head">
+          <h2>ตั้งค่า Stripe (พร้อมเพย์และบัตร)</h2>
+          <span className="adm-muted">ทำตามทีละขั้น ใช้เวลาประมาณ 10 นาที</span>
+        </header>
+
+        <div className="adm-conn">
+          <div>
+            <Pill ok={Boolean(dash.env.stripe)} label="คีย์ลับ" />
+            <small>{dash.env.stripe ? (dash.env.stripeTest ? "ตั้งแล้ว · โหมดทดสอบ (เงินไม่ออกจริง)" : "ตั้งแล้ว · โหมดรับเงินจริง") : "ยังไม่ตั้ง STRIPE_SECRET_KEY"}</small>
+          </div>
+          <div>
+            <Pill ok={Boolean(dash.env.stripeHook)} label="ลายเซ็นเว็บฮุก" />
+            <small>{dash.env.stripeHook ? "ตั้งแล้ว รับแจ้งเตือนจาก Stripe ได้" : "ยังไม่ตั้ง STRIPE_WEBHOOK_SECRET"}</small>
+          </div>
+          <div>
+            <Pill ok={form.payMode === "stripe"} label="เลือกใช้อยู่" />
+            <small>{form.payMode === "stripe" ? "หน้าเว็บกำลังรับเงินผ่าน Stripe" : "ตอนนี้ใช้วิธีอื่นอยู่ เลือก Stripe ได้ที่ช่อง “วิธีชำระ” ด้านล่าง"}</small>
+          </div>
+        </div>
+
+        <ol className="adm-steps">
+          <li>
+            <b>สมัคร Stripe แล้วเปิดโหมดทดสอบ</b>
+            <p>
+              สมัครฟรีที่{" "}
+              <a className="adm-link" href="https://dashboard.stripe.com/register" target="_blank" rel="noopener noreferrer">
+                dashboard.stripe.com
+              </a>{" "}
+              เข้าไปแล้วสลับสวิตช์ <b>Test mode</b> ที่มุมขวาบนให้เปิดไว้ก่อน ตอนนี้เงินยังไม่ออกจริง
+            </p>
+            <p>
+              จากนั้นเปิดวิธีจ่ายที่{" "}
+              <a className="adm-link" href="https://dashboard.stripe.com/test/settings/payment_methods" target="_blank" rel="noopener noreferrer">
+                Settings → Payment methods
+              </a>{" "}
+              ให้เปิดทั้ง <b>Card</b> และ <b>PromptPay</b>
+            </p>
+          </li>
+
+          <li>
+            <b>คัดลอกคีย์ลับมาใส่ในเว็บ</b>
+            <p>
+              ไปที่{" "}
+              <a className="adm-link" href="https://dashboard.stripe.com/test/apikeys" target="_blank" rel="noopener noreferrer">
+                Developers → API keys
+              </a>{" "}
+              กด <b>Reveal test key</b> ของ <b>Secret key</b> (ขึ้นต้นด้วย <code>sk_test_</code>) แล้วคัดลอกมา
+            </p>
+            <p>
+              เอาไปใส่เป็นตัวแปรชื่อนี้ ใน Vercel → Project → Settings → Environment Variables
+              (ถ้ารันในเครื่องให้ใส่ในไฟล์ <code>.env.local</code>)
+            </p>
+            <CopyRow label="ชื่อตัวแปร" value="STRIPE_SECRET_KEY" copied={copied} onCopy={copyText} />
+            <p className="adm-hint">
+              คีย์ลับห้ามแปะในแชท ห้ามใส่ในโค้ดหน้าเว็บ และห้าม commit ขึ้น git
+              ถ้าเผลอหลุดออกไปให้กด Roll key ที่หน้า API keys ทันที
+            </p>
+          </li>
+
+          <li>
+            <b>บอก Stripe ให้ส่งผลการจ่ายกลับมาที่เว็บ</b>
+            <p>
+              ไปที่{" "}
+              <a className="adm-link" href="https://dashboard.stripe.com/test/webhooks" target="_blank" rel="noopener noreferrer">
+                Developers → Webhooks
+              </a>{" "}
+              กด <b>Add endpoint</b> แล้ววางที่อยู่นี้
+            </p>
+            <CopyRow label="Endpoint URL" value={`${origin}/api/christmas/webhook/stripe`} copied={copied} onCopy={copyText} />
+            <p>ในช่อง Select events ให้ติ๊ก 5 เหตุการณ์นี้</p>
+            <CopyRow label="เหตุการณ์ที่ต้องติ๊ก" value="checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, checkout.session.expired, charge.refunded" copied={copied} onCopy={copyText} wrap />
+            <p className="adm-hint">
+              ถ้าทดสอบในเครื่องตัวเอง ใช้คำสั่ง <code>stripe listen --forward-to localhost:3000/api/christmas/webhook/stripe</code>{" "}
+              แทนการเพิ่ม endpoint แล้วเอา <code>whsec_</code> ที่คำสั่งพิมพ์ออกมาไปใช้ในขั้นถัดไป
+            </p>
+          </li>
+
+          <li>
+            <b>คัดลอกลายเซ็นของเว็บฮุกมาใส่</b>
+            <p>
+              หลังกดสร้าง endpoint แล้ว ในหน้านั้นจะมี <b>Signing secret</b> (ขึ้นต้นด้วย <code>whsec_</code>) กด Reveal แล้วคัดลอกมาใส่เป็นตัวแปรชื่อนี้
+            </p>
+            <CopyRow label="ชื่อตัวแปร" value="STRIPE_WEBHOOK_SECRET" copied={copied} onCopy={copyText} />
+            <p className="adm-hint">
+              ค่านี้คือสิ่งที่ทำให้เว็บรู้ว่าข้อความที่ส่งมาเป็นของ Stripe จริง ถ้าไม่ตั้ง ระบบจะปฏิเสธทุกข้อความที่ส่งเข้ามา
+              และ <b>ของโหมดทดสอบกับโหมดจริงเป็นคนละค่า</b> ตอนสลับไปรับเงินจริงต้องสร้าง endpoint ใหม่แล้วเอาค่าใหม่มาใส่
+            </p>
+          </li>
+
+          <li>
+            <b>Redeploy แล้วกลับมากดทดสอบ</b>
+            <p>
+              ใส่ตัวแปรใน Vercel แล้วต้อง <b>Redeploy</b> หนึ่งครั้งค่าถึงจะมีผล จากนั้นกดปุ่มทดสอบด้านล่าง
+              ถ้าขึ้นว่าสำเร็จ ให้เลือก <b>วิธีชำระ = Stripe Checkout</b> ในการ์ดถัดไปแล้วกดบันทึก
+            </p>
+            <div className="adm-toolbar">
+              <button type="button" className="adm-btn" onClick={runStripeCheck}>
+                ทดสอบการเชื่อม Stripe
+              </button>
+              {stripeCheck && <span className={stripeCheck.ok ? "adm-ok" : "adm-bad"}>{stripeCheck.note}</span>}
+            </div>
+          </li>
+
+          <li>
+            <b>ลองจ่ายจริงหนึ่งรอบในโหมดทดสอบ</b>
+            <p>
+              เปิดหน้าเว็บ กดสนับสนุน แล้วจ่ายด้วยบัตรทดสอบของ Stripe
+              <br />
+              เลขบัตร <code>4242 4242 4242 4242</code> · วันหมดอายุเป็นวันไหนก็ได้ในอนาคต · CVC สามหลักอะไรก็ได้
+            </p>
+            <p>
+              จ่ายเสร็จแล้วต้องเห็นว่า รายการในหน้า “คำสั่งซื้อ” เปลี่ยนเป็น <b>จ่ายแล้ว</b> เอง
+              และมีข้อความเด้งเข้า Discord ถ้าตั้งไว้
+            </p>
+            <p className="adm-hint">
+              ก่อนเปลี่ยนเป็นคีย์จริง ลองให้ครบสี่ข้อนี้: เปิดลิงก์หน้าจ่ายสำเร็จเองโดยไม่จ่ายต้องไม่ได้ของ ·
+              ยิงเว็บฮุกปลอมต้องถูกปฏิเสธ · ส่งเหตุการณ์เดิมซ้ำต้องได้ของครั้งเดียว · กดคืนเงินแล้วของต้องหาย
+              (รันอัตโนมัติได้ด้วย <code>node scripts/stripe-check.mjs</code>)
+            </p>
+          </li>
+        </ol>
+
+        <div className="adm-form adm-stripe-opts">
+          <h3 className="adm-sub">ตัวเลือกของหน้าจ่ายเงิน</h3>
+          <label>
+            <span>วิธีจ่ายที่เปิดให้เลือก</span>
+            <select value={form.stripeMethods} onChange={(e) => set("stripeMethods", e.target.value as Config["stripeMethods"])}>
+              <option value="both">พร้อมเพย์และบัตร (แนะนำ)</option>
+              <option value="promptpay">พร้อมเพย์อย่างเดียว</option>
+              <option value="card">บัตรอย่างเดียว</option>
+            </select>
+            <small className="adm-hint">ต้องเปิดวิธีนั้นที่ Stripe ด้วย ไม่งั้นหน้าจ่ายเงินจะสร้างไม่สำเร็จ</small>
+          </label>
+          <label>
+            <span>หน้าจ่ายเงินหมดอายุใน (นาที)</span>
+            <input
+              type="number"
+              min={30}
+              max={1440}
+              value={form.stripeExpireMin}
+              onChange={(e) => set("stripeExpireMin", Number(e.target.value) as Config["stripeExpireMin"])}
+            />
+            <small className="adm-hint">Stripe รับได้ 30 ถึง 1440 นาที · หมดอายุแล้วลูกค้าต้องกดสั่งใหม่ · บ้านหิมะ Exclusive จะไม่เกิน 60 นาทีเสมอเพราะจองจุดไว้เท่านั้น</small>
+          </label>
+          <label>
+            <span>ข้อความในรายการเดินบัญชีของผู้จ่าย</span>
+            <input
+              value={form.stripeDescriptor}
+              maxLength={22}
+              placeholder="เช่น DEVEVERYDAY XMAS"
+              onChange={(e) => set("stripeDescriptor", e.target.value as Config["stripeDescriptor"])}
+            />
+            <small className="adm-hint">ใช้ได้เฉพาะ A–Z a–z 0–9 เว้นวรรค จุด และขีด ไม่เกิน 22 ตัว · ช่วยให้คนจำได้ว่าจ่ายอะไร ลดการทักว่าโดนหักเงินมั่ว · เว้นว่างได้</small>
+          </label>
+          <p className="adm-hint">
+            ค่าสามอย่างนี้บันทึกพร้อมกับการตั้งค่าอื่นในการ์ด “ตั้งค่าการสนับสนุน” ด้านล่าง (กดปุ่มบันทึกที่นั่นครั้งเดียว)
+          </p>
+        </div>
+      </section>
+
+      {/* ---------- คู่มือตั้งค่าแจ้งเตือนเข้า Discord ---------- */}
+      <section className="adm-card">
+        <header className="adm-card-head">
+          <h2>แจ้งเตือนเข้า Discord</h2>
+          <Pill ok={dash.env.alerts} label={dash.env.alerts ? "ตั้งแล้ว" : "ยังไม่ตั้ง"} />
+        </header>
+        <ol className="adm-steps">
+          <li>
+            <b>สร้าง Webhook ในห้อง Discord</b>
+            <p>
+              เปิด Discord → คลิกขวาที่ห้องที่อยากให้แจ้งเตือน → <b>Edit Channel</b> → <b>Integrations</b> → <b>Webhooks</b> →{" "}
+              <b>New Webhook</b> → ตั้งชื่อแล้วกด <b>Copy Webhook URL</b>
+            </p>
+          </li>
+          <li>
+            <b>เอา URL มาใส่เป็นตัวแปรนี้</b>
+            <CopyRow label="ชื่อตัวแปร" value="XMAS_ALERT_WEBHOOK_URL" copied={copied} onCopy={copyText} />
+            <p className="adm-hint">ใส่ใน Vercel แล้ว Redeploy เหมือนกัน · ใช้กับ Slack ได้ด้วยโดยไม่ต้องแก้อะไร</p>
+          </li>
+          <li>
+            <b>กดส่งข้อความทดสอบ</b>
+            <p>ถ้าตั้งถูก จะมีข้อความเด้งเข้าห้อง Discord ทันที</p>
+            <div className="adm-toolbar">
+              <button type="button" className="adm-btn" onClick={testAlert}>
+                ส่งข้อความทดสอบเข้า Discord
+              </button>
+              {testNote && <span className="adm-muted">{testNote}</span>}
+            </div>
+          </li>
+        </ol>
+        <p className="adm-hint">
+          ระบบจะแจ้งเตือนเมื่อ มีคำสั่งซื้อใหม่ · จ่ายเงินสำเร็จ (บอกยอด ช่องทาง ชนิดของ ชื่อผู้ซื้อ ห้อง และรหัสคำสั่ง) · มีการคืนเงิน
+        </p>
       </section>
 
       <section className="adm-card">

@@ -72,15 +72,16 @@ export async function createCheckoutSession(opts: {
   successUrl: string;
   cancelUrl: string;
   expiresInMs?: number;
+  methods?: "both" | "card" | "promptpay"; // วิธีจ่ายที่เปิดให้เลือก (ตั้งได้ในหน้าแอดมิน)
+  descriptor?: string; // ข้อความในรายการเดินบัญชีของผู้จ่าย
 }): Promise<StripeSession> {
   // Stripe นับเงินบาทเป็นสตางค์ 99 บาท = 9900
   const satang = Math.round(opts.amountBaht * 100);
   // Stripe ให้ตั้งเวลาหมดอายุได้ระหว่าง 30 นาที ถึง 24 ชั่วโมง
   const ttl = Math.min(24 * 60 * 60 * 1000, Math.max(30 * 60 * 1000, opts.expiresInMs ?? 60 * 60 * 1000));
-  return call<StripeSession>("/checkout/sessions", {
+  const methods = opts.methods === "card" ? ["card"] : opts.methods === "promptpay" ? ["promptpay"] : ["card", "promptpay"];
+  const params: Record<string, string | number> = {
     mode: "payment",
-    "payment_method_types[0]": "card",
-    "payment_method_types[1]": "promptpay",
     "line_items[0][quantity]": 1,
     "line_items[0][price_data][currency]": "thb",
     "line_items[0][price_data][unit_amount]": satang,
@@ -92,7 +93,11 @@ export async function createCheckoutSession(opts: {
     success_url: opts.successUrl,
     cancel_url: opts.cancelUrl,
     expires_at: Math.floor((Date.now() + ttl) / 1000),
-  });
+  };
+  methods.forEach((m, i) => (params[`payment_method_types[${i}]`] = m));
+  // ข้อความที่ขึ้นในรายการเดินบัญชีของผู้จ่าย ช่วยให้คนจำได้ว่าจ่ายอะไร ลดการทักว่าโดนหักเงินมั่ว
+  if (opts.descriptor) params["payment_intent_data[statement_descriptor_suffix]"] = opts.descriptor.slice(0, 22);
+  return call<StripeSession>("/checkout/sessions", params);
 }
 
 export async function retrieveCheckoutSession(id: string): Promise<StripeSession> {
