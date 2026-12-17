@@ -7,7 +7,7 @@ import type { DecorPick } from "@/lib/christmas/decor";
 import type { GiantLook } from "@/lib/christmas/giant";
 import { GIANT_CAPACITY, isBlockedGiantSpot } from "@/lib/christmas/slots";
 
-export type OrderStatus = "awaiting_payment" | "paid" | "cancelled";
+export type OrderStatus = "awaiting_payment" | "paid" | "cancelled" | "refunded";
 // giant = ตุ๊กตาหิมะยักษ์ (Exclusive ประจำห้อง) | support = สนับสนุนทีม DevEveryday
 // decor = ตุ๊กตาหิมะ Exclusive ที่วางได้ไม่จำกัด (จ่ายต่อตัว)
 // message = ข้อความอวยพรขึ้นจอ (ไม่มีป้าย) · decor = ตุ๊กตาหิมะ Exclusive จ่ายต่อตัว
@@ -25,7 +25,7 @@ export type Order = {
   social?: Social; // ลิงก์โซเชียลของผู้สนับสนุน
   decor?: DecorPick; // ชิ้นส่วนตุ๊กตา (เฉพาะ decor)
   look?: GiantLook; // ลุคตุ๊กตายักษ์ (เฉพาะ giant)
-  mode: "manual" | "gateway" | "paynoi";
+  mode: "manual" | "gateway" | "paynoi" | "stripe";
   payAmountSatang?: number; // ยอดที่ต้องโอนเป็นสตางค์ (paynoi) เช่น 10024 = 100.24 บาท
   status: OrderStatus;
   createdAt: number;
@@ -33,6 +33,7 @@ export type Order = {
   providerRef: string; // เลขอ้างอิงจาก Omise (ถ้ามี)
   qrPayload: string; // ข้อความ PromptPay (โหมด manual)
   qrImage: string; // ลิงก์รูป QR จาก Omise (โหมด gateway)
+  payUrl?: string; // ลิงก์หน้าจ่ายเงินของ Stripe (โหมด stripe)
 };
 
 export type Giant = { orderId: string; name: string; message: string; amount: number; paidAt: number; spot: number; social?: Social; look?: GiantLook };
@@ -214,6 +215,7 @@ export function toPreview(o: Order): OrderPreview {
     mode: o.mode,
     qrPayload: o.qrPayload,
     qrImage: o.qrImage,
+    payUrl: o.payUrl,
     kind: o.kind,
     name: o.name,
     createdAt: o.createdAt,

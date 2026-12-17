@@ -16,6 +16,8 @@ import { listDecor, parseDecorPick } from "@/lib/christmas/decor";
 import { parseGiantLook } from "@/lib/christmas/giant";
 import { notifyAdmin } from "@/lib/christmas/notify";
 import { createPaynoiTransaction, paynoiConfigured } from "@/lib/christmas/paynoi";
+import { createCheckoutSession, stripeConfigured } from "@/lib/christmas/stripe";
+import { HOLD_MS } from "@/lib/christmas/orders";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -146,6 +148,26 @@ export async function POST(req: Request) {
       base.providerRef = created.transId;
       base.qrImage = created.qrImage;
       base.payAmountSatang = created.amountSatang;
+    } else if (config.payMode === "stripe") {
+      // Stripe Checkout แบบ hosted: ไม่มีฟอร์มกรอกบัตรในเว็บเรา ลูกค้าไปจ่ายที่หน้าของ Stripe
+      // ราคาที่ส่งไปคือ amount ที่คำนวณจากตารางราคาฝั่งเซิร์ฟเวอร์ด้านบนเสมอ ไม่ใช่ตัวเลขจากหน้าเว็บ
+      if (!stripeConfigured()) {
+        if (spot >= 0) await releaseGiantSpot(room.id, spot, id);
+        return NextResponse.json({ error: "ระบบ Stripe ยังไม่ได้ตั้งค่า" }, { status: 503 });
+      }
+      const origin = new URL(req.url).origin;
+      const session = await createCheckoutSession({
+        amountBaht: amount,
+        orderId: id,
+        room: room.id,
+        label: kind === "giant" ? `บ้านหิมะ Exclusive · ${room.name}` : kind === "decor" ? `ตุ๊กตาหิมะ Exclusive · ${room.name}` : kind === "message" ? `ข้อความขึ้นจอ · ${room.name}` : `สนับสนุนทีม · ${room.name}`,
+        successUrl: `${origin}/Christmas?room=${room.id}&pay=${id}&session_id={CHECKOUT_SESSION_ID}`,
+        cancelUrl: `${origin}/Christmas?room=${room.id}&pay=${id}&cancel=1`,
+        expiresInMs: HOLD_MS,
+      });
+      base.providerRef = session.id;
+      base.payUrl = session.url ?? "";
+      if (!base.payUrl) throw new Error("Stripe ไม่ได้ส่งลิงก์หน้าจ่ายเงินกลับมา");
     } else {
       const charge = await createPromptPayCharge(amount, id);
       base.providerRef = charge.id;
@@ -159,7 +181,8 @@ export async function POST(req: Request) {
   await saveOrder(base);
   const label = kind === "giant" ? "Exclusive" : kind === "decor" ? `ตุ๊กตา Exclusive ช่อง ${decor!.slot + 1}` : "สนับสนุนทีม";
   // บันทึกและแจ้งแอดมินทำต่อหลังตอบลูกค้าไปแล้ว ผู้ซื้อจึงได้ QR เร็วขึ้นและไม่เสี่ยงหมดเวลาเพราะรอเว็บฮุก
-  const how = config.payMode === "manual" ? "รอโอนและยืนยัน" : config.payMode === "paynoi" ? "รอโอนผ่าน paynoi (ยืนยันอัตโนมัติ)" : "รอชำระผ่าน Omise";
+  const how =
+    config.payMode === "manual" ? "รอโอนและยืนยัน" : config.payMode === "paynoi" ? "รอโอนผ่าน paynoi (ยืนยันอัตโนมัติ)" : config.payMode === "stripe" ? "รอชำระผ่าน Stripe (พร้อมเพย์หรือบัตร)" : "รอชำระผ่าน Omise";
   after(async () => {
     await writeLog({ type: "order", room: room.id, actor: maskIp(ip), text: `${label} ฿${amount} · ${name} · ${config.payMode} · รอชำระ` });
     await notifyAdmin(`🛒 มีคำสั่งใหม่ ${label} ฿${amount} · ${name} · ห้อง ${room.name} · ${how}`);

@@ -61,8 +61,12 @@ async function confirmLocked(orderId: string, providerRef: string) {
   const now = Date.now();
   const paid = await markPaid(orderId, providerRef, now);
   if (paid) await writeLog({ type: "paid", room: paid.room, actor: paid.mode, text: `ชำระแล้ว ฿${paid.amount} · ${paid.name} (${paid.kind})` });
-  // การชำระอัตโนมัติจาก Omise แจ้งเตือนทันที (การยืนยันด้วยมือแอดมินรู้อยู่แล้วจึงไม่แจ้ง)
-  if (paid && paid.mode !== "manual") await notifyAdmin(`💰 ชำระแล้วผ่าน Omise ฿${paid.amount} · ${paid.name} (${paid.kind}) · ห้อง ${paid.room}`);
+  // การชำระอัตโนมัติแจ้งเตือนเข้า Discord ทันที (การยืนยันด้วยมือแอดมินรู้อยู่แล้วจึงไม่แจ้ง)
+  if (paid && paid.mode !== "manual") {
+    const via = paid.mode === "stripe" ? "Stripe" : paid.mode === "paynoi" ? "paynoi" : "Omise";
+    const what = paid.kind === "giant" ? "บ้านหิมะ Exclusive" : paid.kind === "decor" ? "ตุ๊กตา Exclusive" : paid.kind === "message" ? "ข้อความขึ้นจอ" : "สนับสนุนทีม";
+    await notifyAdmin(`💰 มีคนจ่ายเงินแล้ว ฿${paid.amount} ผ่าน ${via}\n· ${what} · โดย ${paid.name}\n· ห้อง ${paid.room} · รหัส ${paid.id.slice(0, 8)}`);
+  }
   if (paid && paid.kind === "decor" && paid.decor) {
     const placed = await placePaidDecor(paid.room, paid.id, paid.name, paid.social ?? {}, paid.decor);
     await writeLog({

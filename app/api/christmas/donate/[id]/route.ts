@@ -3,6 +3,7 @@ import { getOrder, toPreview } from "@/lib/christmas/orders";
 import { retrieveCharge } from "@/lib/christmas/omise";
 import { checkPaynoiTransaction, paynoiMatches } from "@/lib/christmas/paynoi";
 import { chargeMatches, confirmPayment, mayCheckProvider } from "@/lib/christmas/payments";
+import { retrieveCheckoutSession, sessionMatches } from "@/lib/christmas/stripe";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +31,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     try {
       const check = await checkPaynoiTransaction(order.providerRef);
       if (paynoiMatches(check, order.payAmountSatang)) order = (await confirmPayment(order.id, order.providerRef)) ?? order;
+    } catch {
+      /* ยังตรวจไม่ได้ ลองใหม่รอบถัดไป */
+    }
+  }
+  if (check && order.status === "awaiting_payment" && order.mode === "stripe") {
+    // หน้าจ่ายสำเร็จไม่ได้ปลดล็อกเอง: ฝั่งเซิร์ฟเวอร์ไปถาม Stripe ด้วยรหัส Session ที่เราเก็บไว้ตอนสร้างคำสั่ง
+    // ไม่เชื่อค่าใด ๆ ที่มากับ URL และต้องตรงทั้งรหัสคำสั่ง ยอด และสกุลเงินจึงจะปลดล็อก
+    try {
+      const s = await retrieveCheckoutSession(order.providerRef);
+      if (sessionMatches(order, s)) order = (await confirmPayment(order.id, s.payment_intent || s.id)) ?? order;
     } catch {
       /* ยังตรวจไม่ได้ ลองใหม่รอบถัดไป */
     }

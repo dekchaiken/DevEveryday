@@ -17,7 +17,7 @@ const fromBkkInput = (v: string) => {
 
 type Config = {
   enabled: boolean;
-  payMode: "manual" | "gateway" | "paynoi";
+  payMode: "manual" | "gateway" | "paynoi" | "stripe";
   presetPrices: number[];
   customMin: number;
   customMax: number;
@@ -30,7 +30,7 @@ type Config = {
 type Order = { id: string; room: string; kind: string; amount: number; name: string; message: string; mode: string; status: string; createdAt: number; paidAt: number | null; providerRef: string };
 type Dash = {
   config: Config;
-  env: { storage: boolean; omise: boolean; promptpay: boolean; alerts: boolean; paynoi: boolean };
+  env: { storage: boolean; omise: boolean; promptpay: boolean; alerts: boolean; paynoi: boolean; stripe?: boolean; stripeHook?: boolean; stripeTest?: boolean };
   totals: { online: number; ornaments: number; revenue: number; paidCount: number; awaitingCount: number; giantTaken: number; giantCapacity: number };
   rooms: { id: string; name: string; online: number; capacity: number; ornaments: number; giants: number; giant: { name: string; message: string; amount: number } | null }[];
   orders: Order[];
@@ -58,7 +58,7 @@ const NAV: { id: Section; label: string }[] = [
 ];
 const TITLE: Record<Section, string> = Object.fromEntries(NAV.map((n) => [n.id, n.label])) as Record<Section, string>;
 
-const STATUS_TH: Record<string, string> = { awaiting_payment: "รอชำระ", paid: "จ่ายแล้ว", cancelled: "ยกเลิก" };
+const STATUS_TH: Record<string, string> = { awaiting_payment: "รอชำระ", paid: "จ่ายแล้ว", cancelled: "ยกเลิก", refunded: "คืนเงินแล้ว" };
 const KIND_TH: Record<string, string> = { giant: "Exclusive", support: "สนับสนุนทีม", decor: "ตุ๊กตา Exclusive", message: "ข้อความขึ้นจอ" };
 const LOG_TH: Record<string, string> = {
   ornament: "แขวนลูกบอล",
@@ -1547,6 +1547,18 @@ function Settings({ dash, reload, toast }: { dash: Dash; reload: () => void; toa
             <small>{dash.env.paynoi ? "มีคีย์และเลขพร้อมเพย์แล้ว" : "ยังไม่ตั้ง PAYNOI_API_KEY / PAYNOI_ACCOUNT"}</small>
           </div>
           <div>
+            <Pill ok={Boolean(dash.env.stripe && dash.env.stripeHook)} label="Stripe" />
+            <small>
+              {!dash.env.stripe
+                ? "ยังไม่ตั้ง STRIPE_SECRET_KEY"
+                : !dash.env.stripeHook
+                  ? "มีคีย์แล้ว แต่ยังไม่ตั้ง STRIPE_WEBHOOK_SECRET"
+                  : dash.env.stripeTest
+                    ? "พร้อมใช้ · โหมดทดสอบ (เงินไม่ออกจริง)"
+                    : "พร้อมใช้ · โหมดรับเงินจริง"}
+            </small>
+          </div>
+          <div>
             <Pill ok={dash.env.alerts} label="แจ้งเตือน Webhook" />
             <small>{dash.env.alerts ? "ส่งแจ้งเตือนคำสั่งใหม่และการชำระแล้ว" : "ยังไม่ตั้ง XMAS_ALERT_WEBHOOK_URL"}</small>
           </div>
@@ -1577,6 +1589,7 @@ function Settings({ dash, reload, toast }: { dash: Dash; reload: () => void; toa
               <option value="manual">โอน PromptPay แล้วแอดมินยืนยันเอง</option>
               <option value="gateway">Omise ยืนยันอัตโนมัติ</option>
               <option value="paynoi">paynoi ตรวจการโอนเข้า KBank อัตโนมัติ</option>
+              <option value="stripe">Stripe Checkout (พร้อมเพย์และบัตร) ยืนยันอัตโนมัติ</option>
             </select>
           </label>
           {/* บอกตรงนี้เลยว่าโหมดที่เลือกต้องตั้งตัวแปรอะไรบ้าง ถ้าไม่ตั้งจะรับเงินไม่ได้ */}
@@ -1587,7 +1600,9 @@ function Settings({ dash, reload, toast }: { dash: Dash; reload: () => void; toa
                 ? "PAYNOI_API_KEY และ PAYNOI_ACCOUNT"
                 : form.payMode === "gateway"
                   ? "OMISE_SECRET_KEY"
-                  : "XMAS_PROMPTPAY_ID (เบอร์พร้อมเพย์ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก)"}
+                  : form.payMode === "stripe"
+                    ? "STRIPE_SECRET_KEY และ STRIPE_WEBHOOK_SECRET (ตั้ง webhook ไปที่ /api/christmas/webhook/stripe)"
+                    : "XMAS_PROMPTPAY_ID (เบอร์พร้อมเพย์ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก)"}
             </b>{" "}
             ถ้ายังไม่ตั้ง หน้าเว็บจะขึ้นว่าปิดรับการสนับสนุนชั่วคราว
           </p>

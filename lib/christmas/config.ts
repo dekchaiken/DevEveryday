@@ -1,14 +1,14 @@
 // การตั้งค่าระบบคริสต์มาส (โหมดชำระเงิน ราคา ฯลฯ) เก็บใน Redis และแก้ได้จากหน้า admin
 import { cmd, storeConfigured } from "@/lib/redis";
 
-export type PayMode = "manual" | "gateway" | "paynoi";
+export type PayMode = "manual" | "gateway" | "paynoi" | "stripe";
 
 import { DEFAULT_ACTIVITIES, type ActivityConfig } from "./activities";
 export { DEFAULT_ACTIVITIES, type ActivityConfig };
 
 export type ChristmasConfig = {
   enabled: boolean; // เปิดรับการสนับสนุนหรือไม่
-  payMode: PayMode; // manual = PromptPay QR แอดมินยืนยันเอง, gateway = Omise อัตโนมัติ
+  payMode: PayMode; // manual = PromptPay QR แอดมินยืนยันเอง, gateway = Omise, paynoi = โอนเข้าบัญชี, stripe = Stripe Checkout (พร้อมเพย์และบัตร)
   presetPrices: number[]; // ราคาปุ่มเลือกเร็ว (บาท)
   customMin: number; // ยอดขั้นต่ำที่กรอกเอง (บาท)
   customMax: number; // ยอดสูงสุดที่กรอกเอง (บาท)
@@ -56,7 +56,8 @@ export async function setConfig(next: ChristmasConfig) {
 
 // ตรวจค่าที่ส่งมาจากหน้า admin ให้อยู่ในช่วงที่ยอมรับได้
 export function validateConfig(input: Record<string, unknown>): { value: ChristmasConfig } | { error: string } {
-  const payMode = input.payMode === "gateway" ? "gateway" : input.payMode === "paynoi" ? "paynoi" : input.payMode === "manual" ? "manual" : null;
+  const MODES: PayMode[] = ["manual", "gateway", "paynoi", "stripe"];
+  const payMode = MODES.includes(input.payMode as PayMode) ? (input.payMode as PayMode) : null;
   if (!payMode) return { error: "โหมดชำระเงินไม่ถูกต้อง" };
   const presets = Array.isArray(input.presetPrices) ? input.presetPrices.map(Number) : [];
   if (presets.length < 1 || presets.length > 6 || presets.some((p) => !Number.isInteger(p) || p < 1 || p > 100000)) {
