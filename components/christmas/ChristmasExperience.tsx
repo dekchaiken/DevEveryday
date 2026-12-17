@@ -361,6 +361,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const [ringsTaken, setRingsTaken] = useState(0);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
+  const [plazaShot, setPlazaShot] = useState(false); // รูปที่เปิดอยู่มาจากปุ่มถ่ายลาน (ไม่ใช่จากชิงช้าสวรรค์)
   // เหรียญเทศกาลและร้านแลกสิทธิ์แขวนที่ตลาด
   const [coins, setCoins] = useState(0);
   const [shopOpen, setShopOpen] = useState(false);
@@ -1758,6 +1759,39 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               <span>อันดับ</span>
             </button>
           </div>
+          <button
+            type="button"
+            className="xmas-guide-btn xmas-photo-btn"
+            aria-label="ถ่ายรูปลานไปแชร์"
+            title="ถ่ายรูปลานไปแชร์"
+            disabled={photoBusy || !sceneReady}
+            onClick={async () => {
+              const shot = treeRef.current?.snapshot() ?? "";
+              if (!shot) return notify("err", "เครื่องนี้ถ่ายรูปจากฉากสามมิติไม่ได้");
+              setPhotoBusy(true);
+              try {
+                const { drawPlazaPhoto } = await import("./ridePhoto");
+                const mine = myInRoom[0];
+                setPlazaShot(true);
+                setPhoto(
+                  await drawPlazaPhoto({
+                    roomName: room.name,
+                    hung,
+                    goal: TREE_CAPACITY,
+                    rank: race && race.rank > 0 ? race.rank : null,
+                    wish: mine?.wish,
+                    by: mine?.name,
+                    shot,
+                  }),
+                );
+              } catch {
+              } finally {
+                setPhotoBusy(false);
+              }
+            }}
+          >
+            <Icon name="sparkle" size={15} />
+          </button>
           <button type="button" className="xmas-guide-btn" aria-label="ดูคู่มือการใช้งาน" title="ดูคู่มือการใช้งาน" onClick={() => setGuideOn(true)}>
             ?
           </button>
@@ -1912,6 +1946,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             const shot = treeRef.current?.snapshot() ?? "";
             if (!shot) return notify("err", "เครื่องนี้ถ่ายรูปจากฉากสามมิติไม่ได้");
             setPhotoBusy(true);
+            setPlazaShot(false);
             try {
               const { drawRidePhoto } = await import("./ridePhoto");
               setPhoto(await drawRidePhoto({ roomName: room.name, height: ride.height, hung: hung, shot }));
@@ -1938,15 +1973,15 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             <button className="xsup-x" onClick={() => setPhoto(null)} aria-label="ปิด">
               <Icon name="close" size={18} />
             </button>
-            <span className="xmas-mission-kicker">โปสการ์ดจากที่สูง</span>
-            <img src={photo} alt="รูปวิวลานจากชิงช้าสวรรค์" />
+            <span className="xmas-mission-kicker">{plazaShot ? `โปสการ์ดจาก${room.name}` : "โปสการ์ดจากที่สูง"}</span>
+            <img src={photo} alt={plazaShot ? `รูปต้นคริสต์มาสของ${room.name}` : "รูปวิวลานจากชิงช้าสวรรค์"} />
             <div className="xfr-photo-act">
               <button
                 type="button"
                 className="xpl-cta"
                 onClick={async () => {
                   const { downloadPhoto } = await import("./ridePhoto");
-                  downloadPhoto(photo, `ferris-${room.id}-${Date.now()}.png`);
+                  downloadPhoto(photo, `${plazaShot ? "tree" : "ferris"}-${room.id}-${Date.now()}.png`);
                 }}
               >
                 บันทึกรูป
