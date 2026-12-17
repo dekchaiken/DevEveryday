@@ -208,6 +208,11 @@ const ROUTE_SMOOTH = ROUTE_SAMPLES.map((_, i) => {
 });
 const ROUTE_CURVE = new THREE.CatmullRomCurve3(ROUTE_SMOOTH, false, "catmullrom", 0.5);
 
+// จุดบนเส้นทางบินของซานตา (u = 0 ถึง 1) ใช้คำนวณว่าของขวัญถูกปล่อยจากตรงไหน
+export function sleighPointAt(u: number, out: THREE.Vector3): THREE.Vector3 {
+  return ROUTE_CURVE.getPointAt(Math.min(1, Math.max(0, u)), out);
+}
+
 export function buildSleighFlight(): SleighFlight {
   const group = new THREE.Group();
   const rig = new THREE.Group();

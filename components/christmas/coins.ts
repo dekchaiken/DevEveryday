@@ -4,9 +4,9 @@
 // แล้วส่งทุก 4 วินาที หรือทันทีตอนออกจากหน้า เพื่อไม่ให้ยิงคำขอถี่เกินจำเป็น
 import { getClientId } from "./clientId";
 
-export type CoinSource = "snow" | "skate" | "ring" | "gift";
+export type CoinSource = "snow" | "skate" | "ring" | "gift" | "santa";
 
-const pending: Record<CoinSource, number> = { snow: 0, skate: 0, ring: 0, gift: 0 };
+const pending: Record<CoinSource, number> = { snow: 0, skate: 0, ring: 0, gift: 0, santa: 0 };
 let timer: number | null = null;
 let balance = 0;
 const listeners = new Set<(coins: number) => void>();
