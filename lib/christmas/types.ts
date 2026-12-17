@@ -88,9 +88,10 @@ export type ChristmasState = {
 // ข้อมูลคำสั่งสนับสนุนที่ส่งให้หน้าเว็บ (ไม่มีข้อมูลภายในของระบบ)
 export type OrderPreview = {
   id: string;
-  status: "awaiting_payment" | "paid" | "cancelled";
+  status: "awaiting_payment" | "paid" | "cancelled" | "refunded";
   amount: number;
-  mode: "manual" | "gateway" | "paynoi";
+  mode: "manual" | "gateway" | "paynoi" | "stripe";
+  payUrl?: string; // ลิงก์หน้าจ่ายเงินของ Stripe (โหมด stripe)
   payAmount?: string; // ยอดที่ต้องโอนพร้อมสตางค์ (paynoi)
   kind?: string; // giant | decor | message | support
   name?: string;

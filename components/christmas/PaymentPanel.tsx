@@ -113,17 +113,34 @@ export function PaymentPanel({
         <span className="xmas-pay-pulse" aria-hidden />
         รอการชำระเงิน · {Math.floor(seconds / 60)}:{ss}
       </div>
+      {/* Stripe: ไม่มี QR ในเว็บเรา ลูกค้าไปจ่ายที่หน้าของ Stripe (พร้อมเพย์หรือบัตร) แล้วเด้งกลับมา
+          หน้านี้ยังถามสถานะจากเซิร์ฟเวอร์ตามปกติ และเซิร์ฟเวอร์เป็นคนไปถาม Stripe อีกที */}
+      {order.mode === "stripe" ? (
+        <div className="xmas-pay-stripe">
+          {order.payUrl ? (
+            <a className="xmas-submit" href={order.payUrl} target="_blank" rel="noopener noreferrer">
+              ไปหน้าจ่ายเงิน (พร้อมเพย์หรือบัตร)
+            </a>
+          ) : (
+            <span className="xmas-hint">กำลังเตรียมหน้าจ่ายเงิน…</span>
+          )}
+          <p className="xmas-pay-note">จ่ายเสร็จแล้วกลับมาที่หน้านี้ ระบบจะยืนยันให้เองภายในไม่กี่วินาที</p>
+        </div>
+      ) : (
       <div className="xmas-pay-qr">
         {order.mode === "manual" && qr && <img src={qr} alt="QR PromptPay" width={220} height={220} />}
         {(order.mode === "gateway" || order.mode === "paynoi") && order.qrImage && <img src={order.qrImage} alt="QR PromptPay" width={220} height={220} />}
         {!qr && !order.qrImage && <span className="xmas-hint">กำลังสร้าง QR…</span>}
       </div>
+      )}
       <p className="xmas-pay-amount">ยอดที่ต้องโอน ฿{order.payAmount ?? order.amount}</p>
-      <ol className="xmas-pay-steps">
-        <li>เปิดแอปธนาคารหรือทรูมันนี่แล้วเลือกสแกน QR</li>
-        <li>ตรวจว่ายอดตรงกับ ฿{order.payAmount ?? order.amount} (รวมสตางค์ทุกหลัก)</li>
-        <li>รอระบบยืนยัน หน้านี้จะอัปเดตเองไม่ต้องรีเฟรช</li>
-      </ol>
+      {order.mode !== "stripe" && (
+        <ol className="xmas-pay-steps">
+          <li>เปิดแอปธนาคารหรือทรูมันนี่แล้วเลือกสแกน QR</li>
+          <li>ตรวจว่ายอดตรงกับ ฿{order.payAmount ?? order.amount} (รวมสตางค์ทุกหลัก)</li>
+          <li>รอระบบยืนยัน หน้านี้จะอัปเดตเองไม่ต้องรีเฟรช</li>
+        </ol>
+      )}
       {order.mode === "manual" && <p className="xmas-pay-note">โหมดนี้ทีมงานจะตรวจยอดและยืนยันให้หลังเงินเข้า</p>}
       {order.mode === "paynoi" && <p className="xmas-pay-note">โอนยอดนี้เป๊ะ ระบบจะตรวจการโอนและยืนยันให้อัตโนมัติ ไม่ต้องส่งสลิป</p>}
       <div className="xmas-pay-warn" role="alert">

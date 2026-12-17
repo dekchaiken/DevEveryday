@@ -5,6 +5,7 @@ import { listOrders } from "@/lib/christmas/orders";
 import { persistent, roomCounts, roomTotals } from "@/lib/christmas/store";
 import { GIANT_CAPACITY } from "@/lib/christmas/slots";
 import { alertsConfigured } from "@/lib/christmas/notify";
+import { stripeConfigured, stripeTestMode, stripeWebhookConfigured } from "@/lib/christmas/stripe";
 import { paynoiConfigured } from "@/lib/christmas/paynoi";
 
 export const runtime = "nodejs";
@@ -29,6 +30,9 @@ export async function GET() {
     omise: Boolean(process.env.OMISE_SECRET_KEY),
     promptpay: Boolean(process.env.XMAS_PROMPTPAY_ID),
     alerts: alertsConfigured(),
+    stripe: stripeConfigured(),
+    stripeHook: stripeWebhookConfigured(),
+    stripeTest: stripeTestMode(),
     paynoi: paynoiConfigured(),
   };
   return NextResponse.json({
