@@ -765,6 +765,9 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const [justMade, setJustMade] = useState<ShareSubject | null>(null);
   // กล้องพาทัวร์ลาน: เล่นให้ผู้ใช้ใหม่ดูครั้งเดียวหลังทำการ์ดใบแรกเสร็จ
   const [tour, setTour] = useState({ on: false, step: 0, total: 0, caption: "" });
+  // สิ่งที่รอขึ้นหลังทัวร์จบ (ผู้ใช้ใหม่ทำการ์ดใบแรกเสร็จแล้วพาทัวร์ก่อน)
+  const afterTourRef = useRef<ShareSubject | null>(null);
+  const tourOnRef = useRef(false);
 
   // ความเคลื่อนไหวสด ๆ ในห้อง: บอกเบา ๆ ว่ามีคนมาแขวนเพิ่ม
   // รวมหลายคนในช่วงสั้น ๆ ให้เป็นบรรทัดเดียว ไม่ให้เด้งรัว ๆ จนรำคาญ
@@ -1526,7 +1529,15 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           onScopeLock={setScopeLocked}
           onRide={setRide}
           onSpin={setSpin}
-          onTour={setTour}
+          onTour={(t) => {
+            setTour(t);
+            tourOnRef.current = t.on;
+            if (!t.on && afterTourRef.current) {
+              const pending = afterTourRef.current;
+              afterTourRef.current = null;
+              window.setTimeout(() => setJustMade(pending), 500);
+            }
+          }}
           key={room.id}
         />
       ) : (
@@ -2684,10 +2695,24 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             rememberMyCard(card.id);
             setMineIds(myCardIds());
             notify("ok", "การ์ดของคุณถูกส่งไปโซนคำอวยพรแล้ว");
-            setJustMade({ kind: "card", card });
             refreshCards();
-            // ผู้ใช้ใหม่เพิ่งทำการ์ดใบแรกเสร็จ: พากล้องทัวร์ลานให้ดูว่ามีอะไรบ้าง
-            if (firstCard) window.setTimeout(() => treeRef.current?.tour(true), 700);
+            if (firstCard) {
+              // ผู้ใช้ใหม่เพิ่งทำการ์ดใบแรก: พาทัวร์ลานก่อน แล้วค่อยชวนแชร์ตอนทัวร์จบ
+              // (ถ้าเปิดแผงชวนแชร์ทันที ผู้ใช้จะแตะปิดแผงแล้วทัวร์ถูกยกเลิกกลางคัน)
+              afterTourRef.current = { kind: "card", card };
+              window.setTimeout(() => {
+                treeRef.current?.tour(true);
+                // ถ้าทัวร์เริ่มไม่ได้ (กล้องติดโหมดอื่นอยู่) ก็ขึ้นแผงชวนแชร์ตามปกติ ไม่ให้ค้างหาย
+                window.setTimeout(() => {
+                  if (!afterTourRef.current || tourOnRef.current) return;
+                  const pending = afterTourRef.current;
+                  afterTourRef.current = null;
+                  setJustMade(pending);
+                }, 900);
+              }, 700);
+            } else {
+              setJustMade({ kind: "card", card });
+            }
           }}
         />
       )}

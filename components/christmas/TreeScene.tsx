@@ -2203,10 +2203,14 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         return;
       }
       if (tourStep < 0) return;
+      // ยังไม่ถึงช็อตสุดท้าย แปลว่าถูกขัดจังหวะ ต้องพากล้องกลับมุมเดิม
+      // ไม่งั้นกล้องจะค้างอยู่กลางอากาศตรงที่หยุดพอดี
+      const cut = tourStep < tourShots.length - 1;
       tourStep = -1;
       camAnim = null;
       controls.enabled = true;
       controls.update();
+      if (cut) animateCam(HOME_POS.clone(), HOME_TGT.clone(), reduced ? 1 : 900);
       callbacks.current.onTour?.({ on: false, step: 0, total: tourShots.length, caption: "" });
     }
 
@@ -2327,6 +2331,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       window.clearTimeout(scopeTimer);
       scoping = false;
       observatory.sky.visible = on;
+      // ม่านแสงเหนือสว่างกว่าดาวมาก ถ้าไม่หรี่ลงจะกลบดาวในกล้องจนไม่เหลืออะไรให้ดู
+      backdrop.setAuroraDim(on ? 1 : 0);
       if (on) {
         controls.enabled = false;
         camera.fov = 14;

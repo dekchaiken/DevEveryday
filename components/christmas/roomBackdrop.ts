@@ -6,7 +6,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Landmark, SceneKind } from "@/lib/christmas/rooms";
 import { createAurora } from "./aurora";
 
-type Built = { group: THREE.Group; update: (t: number, reduced: boolean) => void; dispose: () => void };
+type Built = { group: THREE.Group; update: (t: number, reduced: boolean) => void; setAuroraDim: (k: number) => void; dispose: () => void };
 
 // สุ่มแบบกำหนดผลได้ ทุกเครื่องเห็นฉากเดียวกัน
 function rng(seed: number) {
@@ -192,6 +192,7 @@ export function buildBackdrop(kind: SceneKind, landmarks: Landmark[], small: boo
   const has = (l: Landmark) => landmarks.includes(l);
   const vc = (opts: THREE.MeshBasicMaterialParameters = {}) => basic({ vertexColors: true, side: THREE.DoubleSide, ...opts });
   const glow = glowTex();
+  let auroraDim: (k: number) => void = () => {};
   const sprite = (color: number, size: number, pos: THREE.Vector3, opacity = 0.8) => {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     s.scale.setScalar(size);
@@ -236,6 +237,7 @@ export function buildBackdrop(kind: SceneKind, landmarks: Landmark[], small: boo
     const au = createAurora({ small });
     group.add(au.mesh);
     updates.push(au.update);
+    auroraDim = au.setDim;
   }
 
   if (kind === "city") {
@@ -641,6 +643,8 @@ export function buildBackdrop(kind: SceneKind, landmarks: Landmark[], small: boo
 
   return {
     group,
+    // หรี่ม่านแสงเหนือ (0 = ปกติ, 1 = หรี่สุด) ใช้ตอนส่องกล้องดูดาว ไม่งั้นแสงจะกลบดาวจนไม่เห็น
+    setAuroraDim: (k: number) => auroraDim(k),
     update: (t, r) => updates.forEach((u) => u(t, r)),
     dispose: () =>
       group.traverse((o) => {
