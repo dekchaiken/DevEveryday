@@ -163,7 +163,10 @@ export async function POST(req: Request) {
         label: kind === "giant" ? `บ้านหิมะ Exclusive · ${room.name}` : kind === "decor" ? `ตุ๊กตาหิมะ Exclusive · ${room.name}` : kind === "message" ? `ข้อความขึ้นจอ · ${room.name}` : `สนับสนุนทีม · ${room.name}`,
         successUrl: `${origin}/Christmas?room=${room.id}&pay=${id}&session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${origin}/Christmas?room=${room.id}&pay=${id}&cancel=1`,
-        expiresInMs: HOLD_MS,
+        // บ้านหิมะ Exclusive จองจุดไว้แค่ HOLD_MS หน้าจ่ายเงินจึงต้องไม่อยู่นานกว่าจุดที่จองไว้
+        expiresInMs: kind === "giant" ? Math.min(HOLD_MS, config.stripeExpireMin * 60 * 1000) : config.stripeExpireMin * 60 * 1000,
+        methods: config.stripeMethods,
+        descriptor: config.stripeDescriptor,
       });
       base.providerRef = session.id;
       base.payUrl = session.url ?? "";
