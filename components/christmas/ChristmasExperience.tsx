@@ -35,6 +35,7 @@ import { useBoard } from "./useBoard";
 import { RankPanel } from "./RankPanel";
 import { Icon } from "./Icon";
 import { isMusicPlaying, startMusic, stopMusic } from "./music";
+import { loadSfxSetting, setSfxMuted, sfx } from "./sfx";
 import { useDecor } from "./useDecor";
 import { consumeJourney, markInternalNav, markJourney } from "./skipIntro";
 import { JourneyVeil } from "./JourneyVeil";
@@ -360,6 +361,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const [ringsTaken, setRingsTaken] = useState(0);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
+  const [plazaShot, setPlazaShot] = useState(false); // รูปที่เปิดอยู่มาจากปุ่มถ่ายลาน (ไม่ใช่จากชิงช้าสวรรค์)
   // เหรียญเทศกาลและร้านแลกสิทธิ์แขวนที่ตลาด
   const [coins, setCoins] = useState(0);
   const [shopOpen, setShopOpen] = useState(false);
@@ -491,6 +493,34 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       setHuntFound([]);
     }
   }, [huntSeed]);
+  // ---------- ของขวัญที่ซานตาโปรยระหว่างบิน ----------
+  // ตำแหน่งและเวลาคำนวณจากเวลาเซิร์ฟเวอร์ ทุกคนในห้องเห็นตรงกัน ส่วนการเก็บเป็นของแต่ละเครื่อง
+  const santaKeysRef = useRef<string[]>([]);
+  const santaToldRef = useRef<number>(-1);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("xmas-santa-gifts");
+      const list = raw ? (JSON.parse(raw) as string[]) : [];
+      // เก็บไว้เฉพาะรอบบินล่าสุด ๆ ไม่ให้บวมไปเรื่อย
+      santaKeysRef.current = Array.isArray(list) ? list.slice(-60) : [];
+    } catch {
+      santaKeysRef.current = [];
+    }
+    treeRef.current?.setSantaFound(santaKeysRef.current);
+  }, []);
+  const onSantaGift = useCallback((key: string, left: number) => {
+    if (santaKeysRef.current.includes(key)) return;
+    santaKeysRef.current = [...santaKeysRef.current, key].slice(-60);
+    try {
+      localStorage.setItem("xmas-santa-gifts", JSON.stringify(santaKeysRef.current));
+    } catch {
+      /* โหมดส่วนตัว: นับได้เฉพาะรอบนี้ */
+    }
+    earnCoins("santa", 1);
+    sfx("gift");
+    notifyRef.current("ok", left > 0 ? `เก็บของขวัญจากซานตาได้ · ยังเหลืออีก ${left} กล่องในลาน` : "เก็บของขวัญจากซานตาได้ครบทุกกล่องแล้ว");
+  }, []);
+
   const onGiftFound = useCallback(
     (i: number, total: number) => {
       setHuntFound((prev) => {
@@ -502,6 +532,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           /* โหมดส่วนตัว: นับได้เฉพาะรอบนี้ */
         }
         earnCoins("gift", 1);
+        sfx("gift");
         const fortune = HUNT_FORTUNES[(i + huntSeed.length) % HUNT_FORTUNES.length];
         notifyRef.current("ok", `เจอของขวัญ ${next.length}/${total} · ${fortune}`);
         if (next.length >= total) {
@@ -551,6 +582,9 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     } catch {
       /* ไม่มีที่เก็บค่า ใช้ค่าเริ่มต้น */
     }
+    // ปุ่มเสียงอันเดียวคุมทั้งเพลงคลอและเสียงประกอบ
+    setSfxMuted(!wantMusic);
+    loadSfxSetting();
     if (!wantMusic) return;
     const start = () => {
       if (isMusicPlaying()) return;
@@ -569,6 +603,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     if (next) startMusic();
     else stopMusic();
     setMusicOn(next);
+    setSfxMuted(!next);
     try {
       localStorage.setItem("xmas-music", next ? "on" : "off");
     } catch {
@@ -1082,6 +1117,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     }
     // เห็นพลุและออร่าพุ่งรอบต้นก่อน แล้วข้อความจากแอดมินค่อยขึ้นตามมา
     treeRef.current?.celebrate();
+    sfx("cheer");
     // เปิดฉากฉลองเกือบทันที ตัวคอมโพเนนต์จัดจังหวะเอง (แถบดำ เลขนับขึ้น แล้วค่อยมีแผง)
     window.setTimeout(() => setCelebrateOpen(true), 500);
     fetch("/api/christmas/config")
@@ -1184,6 +1220,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       mineJustHung.current.add(data.ornament.id);
       setMyOrns(myOrnamentIds());
       const leftNow = typeof data.left === "number" ? data.left : null;
+      sfx("hang");
       notify("ok", leftNow === null ? "แขวนคำอวยพรของคุณบนต้นแล้ว" : leftNow > 0 ? `แขวนแล้ว · แขวนได้อีก ${leftNow} ลูกในห้องนี้` : "แขวนแล้ว · ครบสิทธิ์ในห้องนี้แล้ว ขอบคุณนะ");
       setJustMade({ kind: "ornament", ornament: data.ornament });
       setPick(null);
@@ -1443,6 +1480,16 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           crowd={{ count: online?.count ?? 0, seed: room.id }}
           hunt={{ seed: huntSeed, found: huntFound }}
           onGiftFound={onGiftFound}
+          onSantaGift={onSantaGift}
+          onSantaDrop={() => {
+            sfx("drop");
+            // บอกครั้งเดียวต่อรอบบิน ไม่ให้เด้งทุกกล่อง
+            const flight = Math.floor(Date.now() / 120000);
+            if (santaToldRef.current !== flight) {
+              santaToldRef.current = flight;
+              notifyRef.current("ok", "ซานตาโปรยของขวัญลงในลานแล้ว ลองมองหาดูสิ");
+            }
+          }}
           greetName={profile?.name ?? ""}
           play={play}
           gifts={acts.santa ? gifts : []}
@@ -1451,6 +1498,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           onSkateStar={(n) => {
             setSkateStars(n);
             earnCoins("skate", 1);
+            sfx("star");
             setSkateBest((b) => {
               const nb = Math.max(b, n);
               try {
@@ -1464,9 +1512,13 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           onSnowHit={(kind, pts) => {
             snowScore.add(kind, pts);
             earnCoins("snow", pts);
+            sfx("hit");
           }}
           onSnowThrow={snowScore.thrown}
-          onSnowSplat={() => setSplatN((n) => n + 1)}
+          onSnowSplat={() => {
+            setSplatN((n) => n + 1);
+            sfx("miss");
+          }}
           onSnowTap={() => notify("ok", coarse ? "แตะค้างไว้นิ่ง ๆ สักครู่เพื่อเล็ง แล้วปล่อยเพื่อปา" : "กดเมาส์ค้างไว้นิ่ง ๆ สักครู่เพื่อเล็ง แล้วปล่อยเพื่อปา")}
           onSnowLock={setSnowLock}
           onExplore={setExploring}
@@ -1707,10 +1759,43 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               <span>อันดับ</span>
             </button>
           </div>
+          <button
+            type="button"
+            className="xmas-guide-btn xmas-photo-btn"
+            aria-label="ถ่ายรูปลานไปแชร์"
+            title="ถ่ายรูปลานไปแชร์"
+            disabled={photoBusy || !sceneReady}
+            onClick={async () => {
+              const shot = treeRef.current?.snapshot() ?? "";
+              if (!shot) return notify("err", "เครื่องนี้ถ่ายรูปจากฉากสามมิติไม่ได้");
+              setPhotoBusy(true);
+              try {
+                const { drawPlazaPhoto } = await import("./ridePhoto");
+                const mine = myInRoom[0];
+                setPlazaShot(true);
+                setPhoto(
+                  await drawPlazaPhoto({
+                    roomName: room.name,
+                    hung,
+                    goal: TREE_CAPACITY,
+                    rank: race && race.rank > 0 ? race.rank : null,
+                    wish: mine?.wish,
+                    by: mine?.name,
+                    shot,
+                  }),
+                );
+              } catch {
+              } finally {
+                setPhotoBusy(false);
+              }
+            }}
+          >
+            <Icon name="sparkle" size={15} />
+          </button>
           <button type="button" className="xmas-guide-btn" aria-label="ดูคู่มือการใช้งาน" title="ดูคู่มือการใช้งาน" onClick={() => setGuideOn(true)}>
             ?
           </button>
-          <button type="button" className={`xmas-music-toggle ${musicOn ? "is-on" : ""}`} aria-pressed={musicOn} aria-label={musicOn ? "ปิดเพลงคลอ" : "เปิดเพลงคลอ"} onClick={toggleMusic}>
+          <button type="button" className={`xmas-music-toggle ${musicOn ? "is-on" : ""}`} aria-pressed={musicOn} aria-label={musicOn ? "ปิดเสียง" : "เปิดเสียง"} title={musicOn ? "ปิดเสียง (เพลงคลอและเสียงประกอบ)" : "เปิดเสียง"} onClick={toggleMusic}>
             <Icon name="music" size={15} />
             <span className="xmas-music-bars" aria-hidden>
               <i />
@@ -1861,6 +1946,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             const shot = treeRef.current?.snapshot() ?? "";
             if (!shot) return notify("err", "เครื่องนี้ถ่ายรูปจากฉากสามมิติไม่ได้");
             setPhotoBusy(true);
+            setPlazaShot(false);
             try {
               const { drawRidePhoto } = await import("./ridePhoto");
               setPhoto(await drawRidePhoto({ roomName: room.name, height: ride.height, hung: hung, shot }));
@@ -1887,15 +1973,15 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             <button className="xsup-x" onClick={() => setPhoto(null)} aria-label="ปิด">
               <Icon name="close" size={18} />
             </button>
-            <span className="xmas-mission-kicker">โปสการ์ดจากที่สูง</span>
-            <img src={photo} alt="รูปวิวลานจากชิงช้าสวรรค์" />
+            <span className="xmas-mission-kicker">{plazaShot ? `โปสการ์ดจาก${room.name}` : "โปสการ์ดจากที่สูง"}</span>
+            <img src={photo} alt={plazaShot ? `รูปต้นคริสต์มาสของ${room.name}` : "รูปวิวลานจากชิงช้าสวรรค์"} />
             <div className="xfr-photo-act">
               <button
                 type="button"
                 className="xpl-cta"
                 onClick={async () => {
                   const { downloadPhoto } = await import("./ridePhoto");
-                  downloadPhoto(photo, `ferris-${room.id}-${Date.now()}.png`);
+                  downloadPhoto(photo, `${plazaShot ? "tree" : "ferris"}-${room.id}-${Date.now()}.png`);
                 }}
               >
                 บันทึกรูป
@@ -1951,6 +2037,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             setGiftTotal((n) => n + 1);
             setPlace(null);
             treeRef.current?.dropGift(g);
+            sfx("place");
             notify("ok", "วางของขวัญใต้ต้นแล้ว ทุกคนในห้องเห็นกล่องของคุณ");
           }}
         />
@@ -2347,6 +2434,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             setDecorSlot(null);
             refreshDecor();
             treeRef.current?.locate({ kind: "decor", slot: d.slot });
+            sfx("place");
             notify("ok", `วางตุ๊กตาหิมะของ ${d.name} รอบต้นแล้ว`);
             setJustMade({ kind: "snowman", decor: d });
           }}

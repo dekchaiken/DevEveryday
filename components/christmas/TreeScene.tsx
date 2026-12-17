@@ -29,6 +29,7 @@ import { createSceneOptimizer } from "./sceneOptimizer";
 import { buildRailway } from "./plazaRailway";
 import { buildPlazaCrowd } from "./plazaCrowd";
 import { areaName, buildGiftHunt } from "./giftHunt";
+import { buildSantaDrop } from "./santaDrop";
 import { buildSnowballGame, type SnowHitKind } from "./snowballGame";
 import { createSnowWalker } from "./snowWalker";
 import { buildGiftPile } from "./giftPile";
@@ -59,6 +60,7 @@ export type TreeSceneHandle = {
   celebrate: () => void; // ฉลองต้นครบ 999 คำอวยพร (ออร่า พลุ ประกายทอง)
   locate: (target: LocateTarget) => void;
   huntHint: () => HuntHint | null; // ย่านของกล่องของขวัญที่ยังไม่เจอซึ่งใกล้ที่สุด
+  setSantaFound: (keys: string[]) => void; // ของขวัญจากซานตาที่เครื่องนี้เก็บไปแล้ว
   snowMove: (x: number, y: number) => void; // จอยสติ๊กโหมดปาหิมะและโหมดเดินสำรวจ (-1..1, y บวก = เดินหน้า)
   explore: (on: boolean) => void; // โหมดเดินสำรวจ: กล้องลงมาระดับสายตา เดินดูลานได้เอง
   visitZone: (kind: ZoneKind | null) => void; // กล้องบินไปที่สถานที่ (null = กลับมุมเดิม)
@@ -119,6 +121,8 @@ type Props = {
   crowd: { count: number; seed: string }; // จำนวนคนออนไลน์ในโซนนี้ และรหัสโซนสำหรับจัดตำแหน่ง
   hunt?: { seed: string; found: number[] }; // ล่าของขวัญประจำวัน: รหัสวัน+ห้อง และกล่องที่เก็บแล้ว
   onGiftFound?: (index: number, total: number) => void;
+  onSantaGift?: (key: string, left: number) => void; // เก็บของขวัญที่ซานตาโปรย
+  onSantaDrop?: (count: number) => void; // ของขวัญเพิ่งร่อนถึงพื้น
   greetName?: string; // ชื่อผู้ใช้ ให้คนในลานทักด้วยชื่อ
   play?: ScenePlay; // กิจกรรมที่แอดมินเปิดไว้
   onSnowHit?: (kind: SnowHitKind, points: number, perfect: boolean) => void;
@@ -222,7 +226,7 @@ function mergeStaticMeshes(root: THREE.Group, keep: Set<THREE.Object3D>) {
 const TREE_VARIANT: TreeVariant = "classic";
 
 // ฉากต้นคริสต์มาสด้วย Three.js: ใบไม้แบบจุดระยิบ ไฟประดับ ลูกบอลโลหะ หิมะ และพลุ
-export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
+export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, onSantaGift, onSantaDrop, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
   const snowingRef = useRef(snowing);
   snowingRef.current = snowing;
   const mountRef = useRef<HTMLDivElement>(null);
@@ -234,6 +238,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     firework: (color: string) => void;
     setReduced: (v: boolean) => void;
     setHunt: (seed: string, found: number[]) => void;
+    setSantaFound: (keys: string[]) => void; // ของขวัญจากซานตาที่เครื่องนี้เก็บไปแล้ว
     setPlay: (p: ScenePlay) => void;
     setGifts: (list: GiftRecord[], dropId?: string) => void;
     huntHint: () => HuntHint | null; // ย่านของกล่องของขวัญที่ยังไม่เจอ ซึ่งใกล้มุมกล้องที่สุด
@@ -246,8 +251,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     setMarker: (slot: number | null) => void;
     setPickMode: (mode: false | "doll" | "giant", taken: number[], giant?: { taken: number[]; held: number[]; spot: number | null } | null) => void;
   } | null>(null);
-  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, onZoneTap, onPileGift, onSkateStar, onSkateSpin });
-  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, onZoneTap, onPileGift, onSkateStar, onSkateSpin };
+  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, onSantaGift, onSantaDrop, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, onZoneTap, onPileGift, onSkateStar, onSkateSpin });
+  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, onSantaGift, onSantaDrop, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, onZoneTap, onPileGift, onSkateStar, onSkateSpin };
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   // ค่าล่าสุดของข้อมูลห้อง: ฉากสร้างแบบแบ่งช่วง ข้อมูลที่มาระหว่างนั้นจะถูกใส่ให้ครบตอนฉากพร้อม
@@ -504,6 +509,9 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     scene.add(people.group);
     // ล่าของขวัญประจำวัน: วางกล่องเมื่อแผนที่เดินได้พร้อม (ตำแหน่งต้องเดินถึงได้จริง)
     const gifts = buildGiftHunt({ glowTex });
+    // ของขวัญที่ซานตาโปรยระหว่างบิน ตกที่เดิมสำหรับทุกคนในห้อง (คำนวณจากเวลาเซิร์ฟเวอร์)
+    const santaGifts = buildSantaDrop({ glowTex, free: (x, z) => people.navFreeWalk(x, z) });
+    scene.add(santaGifts.group);
     gifts.group.name ||= "gifts";
     scene.add(gifts.group);
     if (process.env.NODE_ENV !== "production")
@@ -1187,6 +1195,17 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         }
         return;
       }
+      const santaIdx = santaGifts.pick(raycaster);
+      if (santaIdx !== null) {
+        const key = santaGifts.keyOf(santaIdx);
+        const pos = santaGifts.collect(santaIdx);
+        if (pos) {
+          burst(pos, 0xffd76a, isSmall ? 50 : 90, 0.6);
+          burst(pos, 0x9fd8ff, isSmall ? 20 : 40, 0.45);
+        }
+        if (key) callbacks.current.onSantaGift?.(key, santaGifts.items().filter((g) => !g.found && g.landed).length);
+        return;
+      }
       const giftIdx = gifts.pick(raycaster);
       if (giftIdx !== null) {
         const pos = gifts.collect(giftIdx);
@@ -1636,6 +1655,10 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       aura.update(frameDt, t, reduced);
       people.update(frameDt, t, reduced);
       gifts.update(t, frameDt);
+      {
+        const r = santaGifts.update(serverNowMs(), frameDt);
+        if (r.landedNow.length) callbacks.current.onSantaDrop?.(r.landedNow.length);
+      }
       snowGame.update(frameDt, t);
 
       if (marker.visible) {
@@ -3103,6 +3126,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         // แคนวาสต้องเป็น touch-action: none เสมอ ไม่งั้นเบราว์เซอร์มือถือแย่งท่าลากไปเลื่อน/ซูมหน้า จนหมุนกล้องติด ๆ ขัด ๆ
         renderer.domElement.style.touchAction = "none";
       },
+      setSantaFound: (keys) => santaGifts.setFound(keys),
       setHunt: (seed, found) => {
         if (seed !== huntSeed) {
           huntSeed = seed;
@@ -3207,6 +3231,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       returnView: () => returnView(),
       locate: (target: LocateTarget) => locate(target),
       huntHint: () => api.current?.huntHint() ?? null,
+      setSantaFound: (keys: string[]) => api.current?.setSantaFound(keys),
       snowMove: (x: number, y: number) => (skating ? skater.setStick(x, y) : walker.setStick(x, y)),
       visitZone: (kind: ZoneKind | null) => visitZone(kind),
       startSkate: () => startSkate(),
@@ -3337,6 +3362,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       window.clearTimeout(navTimer);
       people.dispose();
       gifts.dispose();
+      santaGifts.dispose();
       snowGame.dispose();
       skater.dispose();
       giftPile.dispose();

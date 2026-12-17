@@ -8,7 +8,7 @@ import { cmd, pipeline, storeConfigured } from "@/lib/redis";
 
 // อัตราแลกจากผลของแต่ละเกม คิดจากเวลาเล่นจริงให้ได้ราว 25 เหรียญต่อนาทีเท่ากันทุกเกม
 // (ปาหิมะ ~25 แต้ม/นาที · สเก็ต ~8 ดาว/นาที · ห่วงทอง ~9 ห่วง/นาที · ของขวัญวันละ 5 กล่อง)
-export const COIN_RATE = { snow: 1, skate: 3, ring: 3, gift: 10 } as const;
+export const COIN_RATE = { snow: 1, skate: 3, ring: 3, gift: 10, santa: 4 } as const;
 export type CoinSource = keyof typeof COIN_RATE;
 
 export const COIN_PER_MIN = 90; // เพดานต่อนาที (สูงกว่าคนเล่นเก่งพอสมควร เผื่อเก็บของขวัญรวดเดียว)

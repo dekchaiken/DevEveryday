@@ -434,8 +434,11 @@
 .xmas-music-toggle svg,
 .xmas-snow-toggle svg {
   flex: 0 0 auto;}
+/* จองที่ของแถบคลื่นเสียงไว้เสมอ ไม่งั้นพอเปิดเพลงแล้วปุ่มทั้งแถบจะขยับ
+   ทำให้คลิกแรกของผู้ใช้หลุด (pointerdown กับ pointerup ไปคนละปุ่ม) */
 .xmas-music-bars {
-  display: none;
+  display: inline-flex;
+  visibility: hidden;
   align-items: flex-end;
   gap: 2px;
   height: 12px;}
@@ -445,7 +448,7 @@
   border-radius: 2px;
   background: var(--foil-soft);}
 .xmas-music-toggle.is-on .xmas-music-bars {
-  display: inline-flex;}
+  visibility: visible;}
 .xmas-music-toggle.is-on .xmas-music-bars i {
   animation: xmas-eq 0.9s ease-in-out infinite alternate;}
 .xmas-music-toggle.is-on .xmas-music-bars i:nth-child(2) {
@@ -10087,3 +10090,10 @@ body:has(.xcel) .xact {
     bottom: calc(172px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* ปุ่มถ่ายรูปลานไปแชร์ อยู่ข้างปุ่มคู่มือ */
+.xmas-photo-btn {
+  font-size: 0;}
+.xmas-photo-btn:disabled {
+  opacity: 0.45;
+  cursor: default;}

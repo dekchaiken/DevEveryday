@@ -25,7 +25,7 @@ const ATLAS_MAX = 2048;
 // งบเวลาต่อเฟรม วาดเท่าที่ทันแล้วปล่อยให้หน้าจอได้หายใจ
 const FRAME_BUDGET_MS = 10;
 // จำนวนรูปต่อแผ่น แผ่นแรกเล็กเพื่อให้เห็นรูปไว แผ่นถัด ๆ ไปใหญ่ขึ้นเพื่อลดจำนวนครั้งที่ต้องดึงภาพ
-const sheetCap = () => (sheetNo === 0 ? 8 : 24);
+const sheetCap = () => (sheetNo === 0 ? 6 : 12);
 
 function setup() {
   if (renderer) return true;
@@ -88,17 +88,13 @@ function finish(url: string, job: Job) {
 }
 
 // ตัดแผ่นรวมออกเป็นรูปย่อย ๆ แล้วส่งให้คนที่รออยู่
-async function cut() {
+// ต้องทำในเฟรมเดียวกับที่เพิ่งวาดเสร็จ เพราะบางเบราว์เซอร์ (Safari) ล้างบัฟเฟอร์ภาพข้ามเฟรม
+// และวาดจากผืนผ้าใบ WebGL ลง 2D ตรง ๆ แทน createImageBitmap ซึ่ง Safari ทำกับผืนผ้าใบ WebGL ไม่ได้
+function cut() {
   const s = sheet;
   sheet = null;
   if (!s || !s.done.length) return;
   const r = renderer!;
-  let bmp: ImageBitmap | null = null;
-  try {
-    bmp = await createImageBitmap(r.domElement);
-  } catch {
-    bmp = null;
-  }
   if (!slicer) slicer = document.createElement("canvas");
   const c = slicer;
   c.width = s.size;
@@ -106,14 +102,17 @@ async function cut() {
   const ctx = c.getContext("2d");
   s.done.forEach((job, i) => {
     let url = "";
-    if (bmp && ctx) {
-      ctx.clearRect(0, 0, s.size, s.size);
-      ctx.drawImage(bmp, (i % s.cols) * s.size, Math.floor(i / s.cols) * s.size, s.size, s.size, 0, 0, s.size, s.size);
-      url = c.toDataURL("image/png");
+    if (ctx) {
+      try {
+        ctx.clearRect(0, 0, s.size, s.size);
+        ctx.drawImage(r.domElement, (i % s.cols) * s.size, Math.floor(i / s.cols) * s.size, s.size, s.size, 0, 0, s.size, s.size);
+        url = c.toDataURL("image/png");
+      } catch {
+        url = "";
+      }
     }
     finish(url, job);
   });
-  bmp?.close();
 }
 
 function pump() {
@@ -171,12 +170,9 @@ function step() {
     sheet.done.push(job);
     if (performance.now() - t0 > FRAME_BUDGET_MS) break;
   }
-  const rest = queue.length ? queue : idleQueue;
-  const full = sheet && sheet.done.length >= sheet.cols * sheet.rows;
-  const sizeChanged = sheet && rest.length && rest[0].size !== sheet.size;
-  if (sheet && (!rest.length || full || sizeChanged)) {
+  if (sheet) {
     sheetNo++;
-    void cut();
+    cut();
   }
   if (queue.length || idleQueue.length) pump();
 }
