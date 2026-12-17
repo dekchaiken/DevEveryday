@@ -77,9 +77,11 @@ const FRAG = /* glsl */ `
   }
 `;
 
+// setDim: หรี่ม่านแสงชั่วคราว (0 = เท่าเดิม, 1 = หรี่สุด) ใช้ตอนส่องกล้องดูดาว
 export type Aurora = {
   mesh: THREE.Mesh;
   update: (t: number, reduced: boolean) => void;
+  setDim: (k: number) => void;
   dispose: () => void;
 };
 
@@ -112,6 +114,10 @@ export function createAurora(opts: { small: boolean; atU?: number; radius?: numb
     fog: false,
   });
 
+  const FULL = mat.uniforms.uOpacity.value as number;
+  let dim = 0; // ค่าที่ต้องการ
+  let dimNow = 0; // ค่าปัจจุบัน ค่อย ๆ ไล่ตามเพื่อไม่ให้แสงกระพริบ
+
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = "aurora";
   mesh.position.y = BASE_Y + H / 2;
@@ -123,6 +129,15 @@ export function createAurora(opts: { small: boolean; atU?: number; radius?: numb
     // ลดการเคลื่อนไหว = หยุดม่านไว้เฉย ๆ แต่ยังเห็นแสง
     update: (t, reduced) => {
       if (!reduced) mat.uniforms.uTime.value = t;
+      if (dimNow !== dim) {
+        dimNow += Math.sign(dim - dimNow) * Math.min(Math.abs(dim - dimNow), 0.035);
+        if (Math.abs(dim - dimNow) < 0.004) dimNow = dim;
+        mat.uniforms.uOpacity.value = FULL * (1 - dimNow);
+        mesh.visible = dimNow < 0.999;
+      }
+    },
+    setDim: (k) => {
+      dim = Math.min(1, Math.max(0, k));
     },
     dispose: () => {
       geo.dispose();
