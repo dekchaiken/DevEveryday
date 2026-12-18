@@ -160,6 +160,29 @@
 .xv-ask p {
   margin: 0;
   font-size: 14px;}
+.xv-ask form {
+  display: grid;
+  gap: 10px;}
+.xv-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  text-align: left;}
+.xv-field input {
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  background: #fffdf8;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px; /* 16px ขึ้นไป Safari มือถือจะไม่ซูมหน้าเองตอนแตะช่อง */}
+.xv-field input:focus {
+  outline: 2px solid rgba(192, 53, 76, 0.35);
+  border-color: var(--berry);}
+.xv-err {
+  color: var(--berry);
+  font-size: 13px;}
 .xv-ask div {
   display: flex;
   flex-wrap: wrap;
@@ -425,8 +448,131 @@
     width: 64px;}
 }
 
-/* จอมือถือแคบ ปุ่มกลับเหลือแค่ลูกศร ชื่อหน้าจะได้ไม่โดนปุ่มทับ */
+.xv-lbl {
+  margin-left: 6px;}
+/* จอมือถือแคบ ปุ่มกลับ ย้อนกลับ ทำซ้ำ เหลือแค่ลูกศร ชื่อหน้าซ่อน ปุ่มบันทึกจะได้ไม่ถูกเบียด */
 @media (max-width: 480px) {
-  .xv-back-label {
+  .xv-back-label,
+  .xv-lbl {
     display: none;}
+  .xv-top .xv-title {
+    display: none;}
+  .xv-actions {
+    gap: 5px;}
+}
+
+/* ==========================================================================
+   หน้าหมู่บ้าน (เดินชม)
+   ========================================================================== */
+.xt-card {
+  position: absolute;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 4;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(calc(100% - 24px), 520px);
+  padding: 8px;
+  border: 1px solid var(--hair);
+  border-radius: 20px;
+  background: var(--glass);
+  box-shadow: var(--lift);
+  backdrop-filter: blur(6px);}
+.xt-thumb {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  background: var(--paper-2);
+  object-fit: cover;}
+.xt-info {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.3;}
+.xt-info b {
+  overflow: hidden;
+  font-size: 15.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;}
+.xt-info small {
+  color: var(--ink-2);
+  font-size: 12px;}
+.xt-mine {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #3a2a1c;
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: 2px;}
+.xt-nav {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--hair);
+  border-radius: 50%;
+  background: #fffdf8;
+  color: var(--ink);
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;}
+.xt-nav:disabled {
+  opacity: 0.35;
+  cursor: default;}
+.xt-like {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  background: #fffdf8;
+  color: var(--berry);
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;}
+.xt-like.is-on {
+  border-color: var(--berry);
+  background: var(--berry);
+  color: #fff;}
+.xt-like:disabled {
+  opacity: 0.5;
+  cursor: default;}
+.xt-empty {
+  position: absolute;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 4;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: min(calc(100% - 32px), 380px);
+  padding: 18px;
+  border: 1px solid var(--hair);
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: var(--lift);
+  text-align: center;}
+.xt-empty p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;}
+@media (max-width: 480px) {
+  .xt-card {
+    gap: 6px;
+    padding: 6px;}
+  .xt-thumb {
+    width: 52px;
+    height: 52px;}
+  .xt-nav {
+    width: 40px;
+    height: 40px;}
+  .xt-like {
+    padding: 0 10px;}
 }

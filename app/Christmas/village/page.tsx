@@ -1,17 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import { redirect } from "next/navigation";
-import VillageClient from "@/components/christmas/VillageClient";
+import TownClient from "@/components/christmas/TownClient";
 import { getRoom } from "@/lib/christmas/rooms";
 
 export const metadata: Metadata = {
   title: "หมู่บ้านปั้นหิมะ · DevEveryday",
-  description: "ปั้นตุ๊กตาหิมะเองทีละก้อน แล้วตกแต่งให้เป็นตัวของคุณ",
+  description: "เดินชมตุ๊กตาหิมะที่ทุกคนปั้นเอง ตั้งเรียงรอบต้นคริสต์มาสของจังหวัด แล้วมาปั้นของคุณเอง",
   icons: { icon: "/christmas-icon.svg" },
 };
 
 export const viewport: Viewport = {
   themeColor: "#f8f2e6",
-  // ฉากสามมิติเต็มจอ ไม่ให้ผู้ใช้ซูมหน้าเว็บจนแผงเพี้ยน (ซูมในฉากใช้นิ้วบนลานแทน)
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -19,10 +18,10 @@ export const viewport: Viewport = {
 
 export const dynamic = "force-dynamic";
 
-// โซนแยกสำหรับปั้นตุ๊กตาหิมะเอง คนละคอลเลกชันกับตุ๊กตาในลานหลัก
-export default async function VillagePage({ searchParams }: { searchParams: Promise<{ room?: string }> }) {
-  const { room } = await searchParams;
+// หมู่บ้านของจังหวัด: ตุ๊กตาของทุกคนตั้งเรียงริมถนนวงแหวน ปั้นของตัวเองที่ /Christmas/village/studio
+export default async function VillagePage({ searchParams }: { searchParams: Promise<{ room?: string; focus?: string }> }) {
+  const { room, focus } = await searchParams;
   const found = getRoom(room);
   if (!found) redirect("/Christmas?pick=1");
-  return <VillageClient roomId={found.id} roomName={found.name} />;
+  return <TownClient roomId={found.id} roomName={found.name} focusId={typeof focus === "string" ? focus.slice(0, 64) : null} />;
 }

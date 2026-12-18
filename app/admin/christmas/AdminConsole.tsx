@@ -217,6 +217,7 @@ export default function AdminConsole() {
         {dash && section === "giants" && <GiantsSection dash={dash} reload={load} toast={toast} />}
         {dash && section === "cards" && <CardsSection dash={dash} reload={load} toast={toast} />}
         {dash && section === "data" && <DataSection dash={dash} moderate={moderate} />}
+        {dash && section === "data" && <VillageModeration dash={dash} toast={toast} />}
         {dash && section === "play" && <ActivitiesSection dash={dash} reload={load} toast={toast} />}
         {section === "log" && <LogSection toast={toast} />}
         {dash && section === "filter" && <FilterSection dash={dash} moderate={moderate} reload={load} toast={toast} />}
@@ -1485,6 +1486,79 @@ function GiftModeration({ dash, toast }: { dash: Dash; toast: (t: Toast["tone"],
               <span className="adm-muted">{ago(g.createdAt)}</span>
               <button type="button" className="adm-btn danger" onClick={() => del(g)}>
                 ลบ
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// ตุ๊กตาในหมู่บ้านปั้นหิมะ: รูปย่อทุกตัวของจังหวัด ใหม่สุดก่อน ลบได้ (กดสองครั้งยืนยัน เพราะลบแล้วกู้คืนไม่ได้)
+type Sculpt = { id: string; name: string; createdAt: number; updatedAt: number; likes: number; v: number };
+function VillageModeration({ dash, toast }: { dash: Dash; toast: (t: Toast["tone"], s: string) => void }) {
+  const [room, setRoom] = useState(dash.rooms[0]?.id ?? "bangkok");
+  const [list, setList] = useState<Sculpt[] | null>(null);
+  const [arm, setArm] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    setList(null);
+    setArm(null);
+    const d = (await fetch(`/api/christmas/village?room=${room}`, { cache: "no-store" }).then((r) => r.json())) as { items?: Sculpt[] };
+    setList([...(d.items ?? [])].sort((a, b) => b.updatedAt - a.updatedAt));
+  }, [room]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  async function del(x: Sculpt) {
+    if (arm !== x.id) {
+      setArm(x.id);
+      return;
+    }
+    setArm(null);
+    const res = await fetch("/api/admin/christmas/moderate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "delete_sculpt", room, id: x.id }) });
+    const d = (await res.json()) as { results?: { ok: boolean; note: string }[] };
+    const r = d.results?.[0];
+    toast(r?.ok ? "ok" : "bad", r?.note ?? "ลบไม่สำเร็จ");
+    if (r?.ok) setList((l) => (l ?? []).filter((y) => y.id !== x.id));
+  }
+  return (
+    <section className="adm-card">
+      <header className="adm-card-head">
+        <h2>หมู่บ้านปั้นหิมะ {list ? `· ${list.length} ตัว` : ""}</h2>
+        <select value={room} onChange={(e) => setRoom(e.target.value)} aria-label="เลือกจังหวัด">
+          {dash.rooms.map((r) => (
+            <option key={r.id} value={r.id}>
+              {roomLabel(r.id)}
+            </option>
+          ))}
+        </select>
+      </header>
+      <p className="adm-muted">ตุ๊กตาที่คนปั้นเองแล้วตั้งในหมู่บ้าน ดูรูปย่อแล้วลบตัวที่ไม่เหมาะสมได้ ลบแล้วเจ้าของปั้นตัวใหม่ได้</p>
+      {list === null ? (
+        <p className="adm-muted">กำลังโหลด…</p>
+      ) : list.length === 0 ? (
+        <p className="adm-empty">ยังไม่มีตุ๊กตาในหมู่บ้านนี้</p>
+      ) : (
+        <ul className="adm-gifts">
+          {list.map((x) => (
+            <li key={x.id}>
+              {/* รูปย่อกับชื่ออยู่ในช่องเดียวกัน แถวจึงยังเป็นสามช่องเหมือนรายการของขวัญ */}
+              <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                <img src={`/api/christmas/village/thumb?room=${room}&id=${x.id}&v=${x.v}`} alt="" width={56} height={56} style={{ borderRadius: 10, flex: "0 0 auto" }} />
+                <div style={{ display: "grid", minWidth: 0 }}>
+                  <b>{x.name}</b>
+                  <small>
+                    ♥ {x.likes} · แก้ {x.v} ครั้ง ·{" "}
+                    <a href={`/Christmas/village?room=${room}&focus=${x.id}`} target="_blank" rel="noreferrer">
+                      ดูในหมู่บ้าน
+                    </a>
+                  </small>
+                </div>
+              </div>
+              <span className="adm-muted">{ago(x.updatedAt)}</span>
+              <button type="button" className="adm-btn danger" onClick={() => del(x)}>
+                {arm === x.id ? "กดอีกครั้งเพื่อลบ" : "ลบ"}
               </button>
             </li>
           ))}

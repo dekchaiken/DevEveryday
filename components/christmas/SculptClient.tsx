@@ -1,13 +1,16 @@
 "use client";
 
-// หน้าหมู่บ้านปั้นหิมะ: ฉากปั้นเต็มจอ แถบเครื่องมือมุมขวาล่าง ถาดของตกแต่งด้านซ้าย
-// โซนนี้แยกจากลานหลัก มีตุ๊กตาเป็นคอลเลกชันของตัวเอง ไม่เกี่ยวกับช่องตุ๊กตาในลาน
+// ลานปั้นของหมู่บ้านปั้นหิมะ: ฉากปั้นเต็มจอ แถบเครื่องมือมุมขวาล่าง ถาดของตกแต่งด้านซ้าย
+// ปั้นเสร็จกด "ตั้งในหมู่บ้าน" ตุ๊กตาจะไปยืนในหมู่บ้านของจังหวัดนี้ (คนละหนึ่งตัว บันทึกซ้ำ = แก้ตัวเดิม)
+// ระหว่างปั้นเก็บร่างไว้ในเครื่องเรื่อย ๆ ปิดหน้าไปแล้วกลับมาปั้นต่อได้
+// โซนนี้แยกจากลานหลัก ไม่เกี่ยวกับช่องตุ๊กตาในลาน
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { STAMPS } from "@/lib/christmas/sculpt";
-import { PROP_GROUPS, PROPS } from "./villageProps";
-import { ITEMS_MAX, type SculptApi, type SculptTool, type StudioState } from "./SculptStudio";
+import { STAMPS, packStrokes } from "@/lib/christmas/sculpt";
+import { ITEMS_MAX, NAME_MAX, PROP_GROUPS, PROPS, type SavedWork } from "@/lib/christmas/villageWork";
+import { getClientId } from "./clientId";
+import type { SculptApi, SculptTool, StudioState } from "./SculptStudio";
 import "./village.css";
 
 // ฉากสามมิติโหลดเฉพาะฝั่งเบราว์เซอร์ หน้าจึงขึ้นเร็วและไม่พังตอนเรนเดอร์ฝั่งเซิร์ฟเวอร์
@@ -43,7 +46,28 @@ const COLORS: { hex: number; label: string }[] = [
 const BRUSHED: SculptTool[] = ["add", "sub", "smooth", "drill", "stamp", "paint"];
 const hexCss = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
 
-export default function VillageClient({ roomId, roomName }: { roomId: string; roomName: string }) {
+type Draft = { at: number; work: SavedWork };
+const draftKey = (room: string) => `xmas-vil-draft:${room}`;
+const NAME_KEY = "xmas-vil-name";
+function readDraft(room: string): Draft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey(room)) ?? "null") as Draft | null;
+    return d && typeof d.at === "number" && d.work?.strokes ? d : null;
+  } catch {
+    return null;
+  }
+}
+function dropDraft(room: string) {
+  try {
+    localStorage.removeItem(draftKey(room));
+  } catch {
+    // ที่เก็บในเครื่องใช้ไม่ได้ (โหมดส่วนตัว) ก็แค่ไม่มีร่าง
+  }
+}
+
+type Mine = { id: string; v: number; updatedAt: number; name: string };
+
+export default function SculptClient({ roomId, roomName }: { roomId: string; roomName: string }) {
   const api = useRef<SculptApi | null>(null);
   const binRef = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<StudioState>({ canUndo: false, canRedo: false, strokes: 0, items: 0, selected: false, overBin: false });
@@ -57,10 +81,114 @@ export default function VillageClient({ roomId, roomName }: { roomId: string; ro
   const [picked, setPicked] = useState<string | null>(null);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [askReset, setAskReset] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [mine, setMine] = useState<Mine | null>(null);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState("");
+  const [savedId, setSavedId] = useState<string | null>(null);
 
   const onReady = useCallback((a: SculptApi) => {
     api.current = a;
+    setReady(true);
   }, []);
+
+  // ตอนเปิดหน้า: มีร่างในเครื่องที่ใหม่กว่างานที่บันทึก = ปั้นต่อจากร่าง ไม่งั้นโหลดตัวที่ตั้งไว้ในหมู่บ้านมาแก้
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+    (async () => {
+      try {
+        setName(localStorage.getItem(NAME_KEY) ?? "");
+      } catch {
+        // ไม่มีชื่อที่จำไว้ก็ไม่เป็นไร
+      }
+      const draft = readDraft(roomId);
+      let saved: Mine | null = null;
+      try {
+        const r = await fetch(`/api/christmas/village?room=${roomId}&clientId=${encodeURIComponent(getClientId())}`);
+        const j = (await r.json()) as { items?: (Mine & { id: string })[]; mine?: string | null };
+        const hit = j.items?.find((x) => x.id === j.mine);
+        if (hit) saved = { id: hit.id, v: hit.v, updatedAt: hit.updatedAt, name: hit.name };
+      } catch {
+        // โหลดรายชื่อไม่ได้ (เน็ตหลุด) ยังปั้นได้ตามปกติ แค่ไม่รู้ว่าเคยตั้งไว้
+      }
+      if (!alive) return;
+      setMine(saved);
+      if (saved) setName((n) => n || saved!.name);
+      if (draft && (!saved || draft.at > saved.updatedAt)) {
+        if (api.current?.load(draft.work)) setHint("ปั้นต่อจากที่ค้างไว้ในเครื่องนี้");
+        return;
+      }
+      if (saved) {
+        try {
+          const w = (await (await fetch(`/api/christmas/village/work?room=${roomId}&id=${saved.id}&v=${saved.v}`)).json()) as SavedWork;
+          if (alive && api.current?.load(w)) setHint("โหลดตุ๊กตาของคุณในหมู่บ้านมาแก้ต่อแล้ว");
+        } catch {
+          // โหลดงานเดิมไม่ได้ เริ่มจากตุ๊กตาพื้นฐานไปก่อน
+        }
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [ready, roomId]);
+
+  // เก็บร่างลงเครื่องหลังหยุดมือสักครู่ เฉพาะเมื่อมีการแก้จริง (เปิดหน้ามาเฉย ๆ ไม่ทับร่างเดิม)
+  useEffect(() => {
+    if (!ready || !state.canUndo) return;
+    const id = window.setTimeout(() => {
+      const w = api.current?.work();
+      if (!w) return;
+      try {
+        const draft: Draft = { at: Date.now(), work: { strokes: packStrokes(w.strokes), items: w.items } };
+        localStorage.setItem(draftKey(roomId), JSON.stringify(draft));
+      } catch {
+        // ที่เก็บเต็มหรือใช้ไม่ได้ ข้ามไป งานยังอยู่บนจอ
+      }
+    }, 1500);
+    return () => window.clearTimeout(id);
+  }, [ready, roomId, state]);
+
+  const save = async () => {
+    const a = api.current;
+    const nm = name.trim();
+    if (!a || !nm || saving) return;
+    setSaving(true);
+    setSaveErr("");
+    try {
+      const w = a.work();
+      const res = await fetch("/api/christmas/village", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          room: roomId,
+          clientId: getClientId(),
+          name: nm,
+          work: { strokes: packStrokes(w.strokes), items: w.items },
+          thumb: a.snapshot(),
+        }),
+      });
+      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string; v?: number; error?: string };
+      if (!res.ok || !j.ok || !j.id) {
+        setSaveErr(j.error ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง");
+        return;
+      }
+      try {
+        localStorage.setItem(NAME_KEY, nm);
+      } catch {
+        // จำชื่อไม่ได้ก็ไม่เป็นไร
+      }
+      dropDraft(roomId);
+      setMine({ id: j.id, v: j.v ?? 1, updatedAt: Date.now(), name: nm });
+      setSavedId(j.id);
+    } catch {
+      setSaveErr("เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่");
+    } finally {
+      setSaving(false);
+    }
+  };
   const onState = useCallback((s: StudioState) => setState(s), []);
 
   const choose = (t: SculptTool) => {
@@ -97,22 +225,36 @@ export default function VillageClient({ roomId, roomName }: { roomId: string; ro
   return (
     <main className={state.selected ? "xv has-sel" : "xv"}>
       <header className="xv-top">
-        <Link className="xv-btn" href={`/Christmas?room=${roomId}`} aria-label="กลับลานคริสต์มาส">
-          ← <span className="xv-back-label">ลานคริสต์มาส</span>
+        <Link className="xv-btn" href={`/Christmas/village?room=${roomId}`} aria-label="กลับไปหมู่บ้าน">
+          ← <span className="xv-back-label">หมู่บ้าน</span>
         </Link>
         <div className="xv-title">
-          <b>หมู่บ้านปั้นหิมะ</b>
+          <b>ลานปั้นหิมะ</b>
           <small>{roomName}</small>
         </div>
         <div className="xv-actions">
-          <button type="button" className="xv-btn" onClick={() => api.current?.undo()} disabled={!state.canUndo} title="ย้อนกลับ (Ctrl+Z)">
-            ย้อนกลับ
+          <button type="button" className="xv-btn" onClick={() => api.current?.undo()} disabled={!state.canUndo} title="ย้อนกลับ (Ctrl+Z)" aria-label="ย้อนกลับ">
+            <span aria-hidden>↶</span>
+            <span className="xv-lbl">ย้อนกลับ</span>
           </button>
-          <button type="button" className="xv-btn" onClick={() => api.current?.redo()} disabled={!state.canRedo} title="ทำซ้ำ (Ctrl+Y)">
-            ทำซ้ำ
+          <button type="button" className="xv-btn" onClick={() => api.current?.redo()} disabled={!state.canRedo} title="ทำซ้ำ (Ctrl+Y)" aria-label="ทำซ้ำ">
+            <span aria-hidden>↷</span>
+            <span className="xv-lbl">ทำซ้ำ</span>
           </button>
           <button type="button" className="xv-btn" onClick={() => setAskReset(true)}>
             เริ่มใหม่
+          </button>
+          <button
+            type="button"
+            className="xv-btn is-main"
+            disabled={!ready}
+            onClick={() => {
+              setSavedId(null);
+              setSaveErr("");
+              setSaveOpen(true);
+            }}
+          >
+            {mine ? "บันทึก" : "ตั้งในหมู่บ้าน"}
           </button>
         </div>
       </header>
@@ -127,6 +269,50 @@ export default function VillageClient({ roomId, roomName }: { roomId: string; ro
           ของแต่ง {state.items}/{ITEMS_MAX}
         </p>
 
+        {saveOpen && (
+          <div className="xv-ask" role="dialog" aria-label="ตั้งตุ๊กตาในหมู่บ้าน">
+            {savedId ? (
+              <>
+                <p>
+                  <b>ตั้งในหมู่บ้าน{roomName}แล้ว</b>
+                  <br />
+                  กลับมาแก้ได้ตลอด กดบันทึกอีกครั้งตุ๊กตาในหมู่บ้านจะเปลี่ยนตาม
+                </p>
+                <div>
+                  <Link className="xv-btn is-main" href={`/Christmas/village?room=${roomId}&focus=${savedId}`}>
+                    ไปดูในหมู่บ้าน
+                  </Link>
+                  <button type="button" className="xv-btn" onClick={() => setSaveOpen(false)}>
+                    ปั้นต่อ
+                  </button>
+                </div>
+              </>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void save();
+                }}
+              >
+                <p>{mine ? "บันทึกการแก้ไข ตุ๊กตาในหมู่บ้านจะเปลี่ยนเป็นแบบนี้" : `ตั้งตุ๊กตาตัวนี้ในหมู่บ้าน${roomName} ทุกคนจะเห็น`}</p>
+                <label className="xv-field">
+                  ชื่อตุ๊กตา (หรือชื่อคุณ)
+                  <input value={name} maxLength={NAME_MAX} onChange={(e) => setName(e.target.value)} placeholder="เช่น เจ้าหิมะของฟ้า" autoFocus />
+                </label>
+                {saveErr && <p className="xv-err">{saveErr}</p>}
+                <div>
+                  <button type="submit" className="xv-btn is-main" disabled={saving || !name.trim()}>
+                    {saving ? "กำลังบันทึก…" : mine ? "บันทึก" : "ตั้งในหมู่บ้าน"}
+                  </button>
+                  <button type="button" className="xv-btn" onClick={() => setSaveOpen(false)}>
+                    ยกเลิก
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+
         {askReset && (
           <div className="xv-ask" role="dialog" aria-label="เริ่มใหม่">
             <p>เริ่มปั้นใหม่ทั้งหมด? ที่ปั้นไว้จะหายไป</p>
@@ -136,6 +322,7 @@ export default function VillageClient({ roomId, roomName }: { roomId: string; ro
                 className="xv-btn is-main"
                 onClick={() => {
                   api.current?.reset(true);
+                  dropDraft(roomId);
                   setAskReset(false);
                 }}
               >
@@ -146,6 +333,7 @@ export default function VillageClient({ roomId, roomName }: { roomId: string; ro
                 className="xv-btn"
                 onClick={() => {
                   api.current?.reset(false);
+                  dropDraft(roomId);
                   setAskReset(false);
                   choose("add");
                 }}

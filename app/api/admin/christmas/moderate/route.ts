@@ -4,6 +4,7 @@ import { clearDecor, removeDecor } from "@/lib/christmas/decor";
 import { clearRoomStore, removeEvent, removeOrnament } from "@/lib/christmas/store";
 import { writeLog } from "@/lib/christmas/log";
 import { removeGift } from "@/lib/christmas/gifts";
+import { clearVillage, removeSculpture } from "@/lib/christmas/villageStore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,6 +14,7 @@ type Action =
   | { action: "delete_decor"; room: string; slot: number }
   | { action: "delete_event"; room: string; id: string }
   | { action: "delete_gift"; room: string; id: string }
+  | { action: "delete_sculpt"; room: string; id: string }
   | { action: "clear_room"; room: string };
 
 const ROOM_IDS = new Set(ROOMS.map((r) => r.id));
@@ -40,6 +42,7 @@ export async function POST(req: Request) {
       for (const r of targets) {
         await clearRoomStore(r);
         await clearDecor(r);
+        await clearVillage(r);
         await writeLog({ type: "moderation", room: r, actor: "admin", text: "ล้างข้อมูลทั้งห้อง" });
       }
       results.push({ ok: true, note: `ล้างห้อง ${room}` });
@@ -59,6 +62,10 @@ export async function POST(req: Request) {
       const ok = await removeGift(room, String(it.id));
       if (ok) await writeLog({ type: "moderation", room, actor: "admin", text: `ลบของขวัญใต้ต้น ${String(it.id).slice(0, 8)}` });
       results.push({ ok, note: ok ? "ลบของขวัญแล้ว" : "ไม่พบรายการ" });
+    } else if (it.action === "delete_sculpt") {
+      const ok = await removeSculpture(room, String(it.id));
+      if (ok) await writeLog({ type: "moderation", room, actor: "admin", text: `ลบตุ๊กตาในหมู่บ้านปั้นหิมะ ${String(it.id).slice(0, 8)}` });
+      results.push({ ok, note: ok ? "ลบตุ๊กตาในหมู่บ้านแล้ว" : "ไม่พบรายการ" });
     } else {
       results.push({ ok: false, note: "คำสั่งไม่ถูกต้อง" });
     }

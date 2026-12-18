@@ -1,0 +1,123 @@
+// งานปั้นหนึ่งชิ้นของหมู่บ้านปั้นหิมะ: ลำดับแปรง + ของตกแต่ง
+// และรายชื่อของตกแต่งที่วางได้ (ไม่ใช้ three.js เซิร์ฟเวอร์จึงใช้ตรวจงานที่ส่งมาได้)
+//
+// ทุกอย่างที่เบราว์เซอร์ส่งมาผ่าน parseWork ก่อนเก็บ: ตัวเลขต้องเป็นตัวเลขจริง อยู่ในขอบเขตของลานปั้น
+// และไม่เกินเพดาน ไม่งั้นคนแก้คำขอเองอาจส่งงานที่ทำให้เบราว์เซอร์คนอื่นค้างตอนเล่นแปรงซ้ำ
+import { STROKES_MAX, packStrokes, unpackStrokes, type Packed, type Stroke } from "./sculpt.ts";
+
+// ---------- ของตกแต่ง ----------
+// align บอกว่าแปะแล้ววางตัวยังไง
+//   "out"     แนบผิว แกน +Z ของโมเดลชี้ออกจากผิว +Y ชี้ขึ้นฟ้าให้มากที่สุด (ตา จมูก กระดุม)
+//   "upright" ตั้งตรงเสมอ หันหน้าออกตามจุดที่แปะ (หมวก ของห้อย)
+//   "axis"    อยู่กลางตัวที่ความสูงที่แตะ ขยายตามความกว้างของเนื้อตรงนั้น (ผ้าพันคอ แขน ที่ปิดหู)
+export type PropAlign = "out" | "upright" | "axis";
+export type PropSpec = {
+  k: string;
+  label: string;
+  group: "หัว" | "หน้า" | "ตัว" | "ประดับ";
+  align: PropAlign;
+  r: number; // ขนาดโดยประมาณ ใช้วาดวงแหวนตอนเลือก
+};
+
+export const PROPS: PropSpec[] = [
+  { k: "hatTop", label: "หมวกทรงสูง", group: "หัว", align: "upright", r: 0.3 },
+  { k: "hatSanta", label: "หมวกซานตา", group: "หัว", align: "upright", r: 0.22 },
+  { k: "hatBeanie", label: "หมวกไหมพรม", group: "หัว", align: "upright", r: 0.22 },
+  { k: "earmuff", label: "ที่ปิดหู", group: "หัว", align: "axis", r: 0.22 },
+  { k: "eyes", label: "ดวงตา", group: "หน้า", align: "out", r: 0.11 },
+  { k: "nose", label: "จมูกแครอท", group: "หน้า", align: "out", r: 0.06 },
+  { k: "smile", label: "ปากยิ้ม", group: "หน้า", align: "out", r: 0.1 },
+  { k: "cheeks", label: "แก้มแดง", group: "หน้า", align: "out", r: 0.14 },
+  { k: "scarf", label: "ผ้าพันคอ", group: "ตัว", align: "axis", r: 0.24 },
+  { k: "buttons", label: "กระดุมถ่าน", group: "ตัว", align: "out", r: 0.1 },
+  { k: "arms", label: "แขนกิ่งไม้", group: "ตัว", align: "axis", r: 0.4 },
+  { k: "wreath", label: "พวงหรีด", group: "ประดับ", align: "out", r: 0.14 },
+  { k: "candycane", label: "ไม้เท้าลูกกวาด", group: "ประดับ", align: "upright", r: 0.12 },
+  { k: "gingerbread", label: "คุกกี้ขนมปังขิง", group: "ประดับ", align: "upright", r: 0.12 },
+  { k: "star", label: "ดาว", group: "ประดับ", align: "upright", r: 0.11 },
+  { k: "bell", label: "กระดิ่ง", group: "ประดับ", align: "upright", r: 0.09 },
+  { k: "gift", label: "กล่องของขวัญ", group: "ประดับ", align: "upright", r: 0.12 },
+  { k: "mitten", label: "ถุงมือ", group: "ประดับ", align: "upright", r: 0.09 },
+  { k: "snowflake", label: "เกล็ดหิมะ", group: "ประดับ", align: "out", r: 0.12 },
+];
+export const PROP_GROUPS = ["หัว", "หน้า", "ตัว", "ประดับ"] as const;
+const BY_KIND = new Map(PROPS.map((p) => [p.k, p]));
+export function propSpec(k: string): PropSpec | undefined {
+  return BY_KIND.get(k);
+}
+
+// ---------- งานปั้น ----------
+// ของตกแต่งหนึ่งชิ้น เก็บตำแหน่งสุดท้ายตรง ๆ ไม่คำนวณจากเนื้อหิมะใหม่ ปั้นแก้ทีหลังของจึงไม่กระโดด
+export type Item = { k: string; x: number; y: number; z: number; nx: number; ny: number; nz: number; rot: number; sc: number };
+export type Work = { strokes: Stroke[]; items: Item[] };
+export type SavedWork = { strokes: Packed; items: Item[] };
+
+export const ITEMS_MAX = 30;
+export const NAME_MAX = 24;
+// ตุ๊กตาต่อหนึ่งหมู่บ้าน (หนึ่งจังหวัด) เต็มแล้วคนใหม่ยังปั้นเล่นได้ แต่ตั้งในหมู่บ้านไม่ได้
+export const VILLAGE_MAX = 240;
+// รูปย่อเป็น JPEG ขนาดราว 200px ปกติไม่เกิน 15 KB เผื่อไว้สองเท่าครึ่ง
+export const THUMB_MAX_CHARS = 40000;
+
+// ขอบเขตของลานปั้น (ตรงกับตารางใน SculptStudio) เผื่อนิดหน่อย
+const XZ = 1.3;
+const Y_LO = -0.2;
+const Y_HI = 2.5;
+
+const fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const within = (v: number, lo: number, hi: number) => v >= lo && v <= hi;
+
+function strokeOk(st: Stroke): boolean {
+  if (!within(st.x, -XZ, XZ) || !within(st.z, -XZ, XZ) || !within(st.y, Y_LO, Y_HI)) return false;
+  if (!within(st.s, 0, 1)) return false;
+  // รัศมีใหญ่สุดของแปรงจริงคือเติมบนพื้น (0.22 × 1.3) เผื่อไว้
+  if (!within(st.r, 0, 0.7)) return false;
+  const unit = (n: number | undefined) => n !== undefined && within(n, -1.001, 1.001);
+  if (st.k === "drill" || st.k === "cut" || st.k === "stamp") {
+    if (!unit(st.a) || !unit(st.b) || !unit(st.c)) return false;
+  }
+  if (st.k === "drill" && !within(st.l ?? -1, 0, 1.6)) return false;
+  if (st.k === "stamp" && !(Number.isInteger(st.l) && within(st.l ?? -1, 0, 3))) return false;
+  if (st.k === "paint" && !(Number.isInteger(st.l) && within(st.l ?? -1, 0, 0xffffff))) return false;
+  return true;
+}
+
+function itemOk(it: unknown): it is Item {
+  if (!it || typeof it !== "object") return false;
+  const o = it as Record<string, unknown>;
+  if (typeof o.k !== "string" || !BY_KIND.has(o.k)) return false;
+  for (const key of ["x", "y", "z", "nx", "ny", "nz", "rot", "sc"]) if (!fin(o[key])) return false;
+  const v = o as unknown as Item;
+  if (!within(v.x, -XZ, XZ) || !within(v.z, -XZ, XZ) || !within(v.y, Y_LO, Y_HI)) return false;
+  if (!within(v.nx, -1.001, 1.001) || !within(v.ny, -1.001, 1.001) || !within(v.nz, -1.001, 1.001)) return false;
+  if (!within(v.sc, 0.2, 6) || !within(v.rot, -100, 100)) return false;
+  return true;
+}
+
+// ตรวจงานที่ส่งมา คืนงานที่สะอาดแล้ว หรือข้อความบอกว่าผิดตรงไหน
+export function parseWork(input: unknown): { ok: true; work: SavedWork; strokes: Stroke[] } | { ok: false; error: string } {
+  if (!input || typeof input !== "object") return { ok: false, error: "ไม่มีข้อมูลงานปั้น" };
+  const o = input as Record<string, unknown>;
+  const strokes = unpackStrokes(o.strokes as Packed);
+  if (!strokes) return { ok: false, error: "ข้อมูลการปั้นเสียหาย ลองบันทึกใหม่" };
+  if (strokes.length === 0) return { ok: false, error: "ยังไม่ได้ปั้นอะไรเลย" };
+  if (strokes.length > STROKES_MAX) return { ok: false, error: "งานละเอียดเกินที่เก็บได้" };
+  if (!strokes.some((s) => s.k === "add" || s.k === "stamp")) return { ok: false, error: "ยังไม่มีหิมะให้ตั้งในหมู่บ้าน" };
+  if (!strokes.every(strokeOk)) return { ok: false, error: "ข้อมูลการปั้นผิดรูปแบบ" };
+  const rawItems = Array.isArray(o.items) ? o.items : [];
+  if (rawItems.length > ITEMS_MAX) return { ok: false, error: `ของตกแต่งเกิน ${ITEMS_MAX} ชิ้น` };
+  if (!rawItems.every(itemOk)) return { ok: false, error: "ข้อมูลของตกแต่งผิดรูปแบบ" };
+  // เก็บเฉพาะช่องที่รู้จัก ทิ้งช่องแปลก ๆ ที่อาจแนบมา และปัดทศนิยมให้ข้อมูลเล็กลง
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  const items: Item[] = (rawItems as Item[]).map((it) => ({
+    k: it.k, x: r3(it.x), y: r3(it.y), z: r3(it.z), nx: r3(it.nx), ny: r3(it.ny), nz: r3(it.nz), rot: r3(it.rot), sc: r3(it.sc),
+  }));
+  return { ok: true, work: { strokes: packStrokes(strokes), items }, strokes };
+}
+
+// รูปย่อต้องเป็น JPEG ที่เบราว์เซอร์วาดเอง ไม่รับ SVG หรือชนิดอื่น (SVG ฝังสคริปต์ได้)
+export function parseThumb(input: unknown): string | null {
+  if (typeof input !== "string" || input.length > THUMB_MAX_CHARS) return null;
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(input);
+  return m ? input : null;
+}
