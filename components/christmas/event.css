@@ -1,0 +1,340 @@
+/* ==========================================================================
+   ปุ่มและแผง Event บนหน้าต้นไม้หลัก
+   ปุ่มเป็นบัตรเชิญสีแดงทอง (สีเดียวกับรถไฟและป้าย Exclusive) มีแสงวิ่งผ่าน จุดไฟกะพริบ และลอยเบา ๆ
+   ให้สะดุดตาจากทุกมุมโดยไม่บังต้นไม้
+   ========================================================================== */
+.xev-btn {
+  position: absolute;
+  top: 158px;
+  right: 22px;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 8px;
+  width: 244px;
+  padding: 16px 16px 14px;
+  border: 1px solid rgba(255, 214, 140, 0.85);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 18% 22%, rgba(255, 255, 255, 0.22) 0 1.5px, transparent 2px) 0 0 / 22px 22px,
+    radial-gradient(circle at 62% 70%, rgba(255, 255, 255, 0.16) 0 1px, transparent 1.6px) 0 0 / 30px 30px,
+    linear-gradient(160deg, #d3304a 0%, #a3142e 55%, #7c0d22 100%);
+  color: #fff7e6;
+  font: inherit;
+  text-align: left;
+  box-shadow: 0 16px 36px -14px rgba(163, 20, 46, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  overflow: hidden;
+  animation: xev-float 4.2s ease-in-out infinite;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;}
+.xev-btn:hover {
+  animation-play-state: paused; /* หยุดลอยตอนเอาเมาส์ชี้ กดง่ายขึ้น */
+  box-shadow: 0 20px 44px -12px rgba(163, 20, 46, 1), 0 0 0 3px rgba(255, 214, 140, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);}
+.xev-btn:focus-visible {
+  outline: 3px solid #ffd98a;
+  outline-offset: 3px;}
+/* แสงวิ่งผ่านเหมือนแผ่นฟอยล์ ทุก ๆ สี่วินาที */
+.xev-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 32%, rgba(255, 240, 200, 0.4) 50%, transparent 68%);
+  transform: translateX(-130%);
+  animation: xev-shine 4s ease-in-out infinite 1s;
+  pointer-events: none;}
+@keyframes xev-shine {
+  0%, 68% { transform: translateX(-130%); }
+  100% { transform: translateX(130%); }
+}
+@keyframes xev-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+.xev-tag {
+  position: absolute;
+  top: 0;
+  left: 16px;
+  padding: 2px 9px 3px;
+  border-radius: 0 0 8px 8px;
+  background: linear-gradient(180deg, #ffe3a1, #e0a83a);
+  color: #4a2a04;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;}
+/* จุดไฟสถานะกะพริบ บอกว่ากิจกรรมเปิดอยู่ตอนนี้ */
+.xev-live {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #7dff9e;
+  box-shadow: 0 0 0 0 rgba(125, 255, 158, 0.7);
+  animation: xev-ping 1.8s ease-out infinite;}
+@keyframes xev-ping {
+  0% { box-shadow: 0 0 0 0 rgba(125, 255, 158, 0.7); }
+  100% { box-shadow: 0 0 0 10px rgba(125, 255, 158, 0); }
+}
+.xev-art {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  margin-top: 8px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 40% 30%, #ffffff, #e6eef8 60%, #c2d3e6);
+  color: #a3142e;
+  box-shadow: inset 0 -3px 6px rgba(20, 40, 80, 0.18), 0 4px 10px rgba(0, 0, 0, 0.25);}
+.xev-text {
+  display: grid;
+  gap: 2px;
+  margin-top: 8px;
+  line-height: 1.25;}
+.xev-text b {
+  font-size: 16.5px;}
+.xev-text small {
+  color: rgba(255, 236, 205, 0.88);
+  font-size: 11.5px;}
+.xev-go {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe3a1, #e7b04c);
+  color: #4a2a04;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);}
+.xev-go span {
+  font-size: 18px;
+  line-height: 1;
+  transition: transform 0.2s ease;}
+.xev-btn:hover .xev-go span {
+  transform: translateX(3px);}
+
+/* ซ่อนในทุกโหมดที่กล้องถูกยึด เหมือนเมนูล่าง ไม่ให้เปิดแผงทับกัน */
+.is-snowplay .xev-btn,
+.is-zone .xev-btn,
+.is-exploring .xev-btn,
+.is-skating .xev-btn,
+.is-place .xev-btn,
+.is-leaving .xev-btn {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;}
+
+/* จอมือถือ: เหลือเป็นป้ายเล็กชิดขวา เหนือปุ่มซูม */
+@media (max-width: 759px) {
+  .xev-btn {
+    top: auto;
+    right: 10px;
+    bottom: 250px;
+    grid-template-columns: 1fr;
+    justify-items: center;
+    row-gap: 2px;
+    width: 78px;
+    padding: 18px 6px 9px;
+    border-radius: 16px;
+    text-align: center;}
+  .xev-tag {
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 9.5px;}
+  .xev-live {
+    top: 6px;
+    right: 7px;
+    width: 7px;
+    height: 7px;}
+  .xev-art {
+    width: 40px;
+    height: 40px;
+    margin-top: 2px;}
+  .xev-art .xicon {
+    width: 24px;
+    height: 24px;}
+  .xev-text {
+    margin-top: 2px;}
+  .xev-text b {
+    font-size: 11.5px;
+    line-height: 1.2;}
+  .xev-text small,
+  .xev-go {
+    display: none;}
+  /* ปุ่มหมู่บ้านในเมนูล่างเบียดจนตัวหนังสือล้นบนมือถือ ใช้ป้าย Event นี้เข้าแทน */
+  .xmas-actions [data-village-btn] {
+    display: none;}
+}
+@media (prefers-reduced-motion: reduce) {
+  .xev-btn,
+  .xev-btn::after,
+  .xev-live {
+    animation: none;}
+}
+
+/* ---------- แผงกิจกรรม ---------- */
+.xev-back {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  background: rgba(8, 14, 22, 0.55);
+  backdrop-filter: blur(4px);
+  animation: xev-fade 0.2s ease;}
+@keyframes xev-fade {
+  from { opacity: 0; }
+}
+.xev-panel {
+  position: relative;
+  width: min(100%, 460px);
+  max-height: 100%;
+  overflow-y: auto;
+  border: 1px solid rgba(201, 162, 74, 0.55);
+  border-radius: 22px;
+  background: #f8f2e6;
+  color: #3a2a1c;
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.6);
+  animation: xev-pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);}
+@keyframes xev-pop {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+}
+.xev-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;}
+.xev-hero {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding: 26px 22px 20px;
+  background: linear-gradient(165deg, #d3304a, #8e1028);
+  color: #fff7e6;
+  overflow: hidden;}
+.xev-flakes {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.35) 0 1.6px, transparent 2.2px) 0 0 / 26px 26px,
+    radial-gradient(circle, rgba(255, 255, 255, 0.2) 0 1px, transparent 1.6px) 13px 9px / 34px 34px;
+  animation: xev-snow 9s linear infinite;
+  pointer-events: none;}
+@keyframes xev-snow {
+  to { background-position: 0 260px, 13px 349px; }
+}
+.xev-kicker {
+  position: relative;
+  color: #ffd98a;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;}
+.xev-hero h2 {
+  position: relative;
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.15;
+  text-wrap: balance;}
+.xev-hero p {
+  position: relative;
+  margin: 0;
+  color: rgba(255, 240, 215, 0.92);
+  font-size: 14px;
+  line-height: 1.55;}
+.xev-count {
+  position: relative;
+  justify-self: start;
+  margin-top: 4px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;}
+.xev-steps {
+  display: grid;
+  gap: 10px;
+  padding: 18px 18px 6px;}
+.xev-card {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(138, 90, 51, 0.22);
+  border-radius: 14px;
+  background: #fffdf8;
+  color: #3a2a1c;
+  text-decoration: none;
+  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;}
+.xev-card:hover {
+  border-color: #c0354c;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -12px rgba(58, 42, 28, 0.5);}
+.xev-card b {
+  display: block;
+  font-size: 15px;}
+.xev-card small {
+  display: block;
+  color: rgba(58, 42, 28, 0.66);
+  font-size: 12.5px;
+  line-height: 1.4;}
+.xev-card.is-main {
+  border-color: #c0354c;
+  background: #fdeef0;}
+.xev-num {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #c0354c;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;}
+.xev-ico {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #efe6d4;
+  color: #8a5a33;}
+.xev-soon {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 18px 18px;
+  padding: 12px 14px;
+  border: 1px dashed rgba(138, 90, 51, 0.4);
+  border-radius: 14px;
+  color: #8a5a33;}
+.xev-soon b {
+  display: block;
+  color: #3a2a1c;
+  font-size: 14px;}
+.xev-soon small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.4;}
+@media (prefers-reduced-motion: reduce) {
+  .xev-flakes,
+  .xev-back,
+  .xev-panel {
+    animation: none;}
+}

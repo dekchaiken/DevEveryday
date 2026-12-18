@@ -12,14 +12,22 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { applyStroke, createField, unpackStrokes, type Stroke } from "@/lib/christmas/sculpt";
 import { meshAll, type Mesh } from "@/lib/christmas/sculptMesh";
-import type { Item, SavedWork } from "@/lib/christmas/villageWork";
+import { PROPS, type Item, type SavedWork } from "@/lib/christmas/villageWork";
 import { buildBackdrop, skyEnvironment } from "./villageScene";
 import { buildProp, disposeProp } from "./villageProps";
 import { placeProp } from "./sculptItems";
 import { buildCottage, miniPine, snowSurface, std, type Updater } from "./zoneScenery";
+import { trainCar, trainMaterials } from "./plazaRailway";
 
 export type TownEntry = { id: string; name: string; createdAt: number; likes: number; v: number };
-export type TownApi = { go: (i: number) => void };
+export type TourState = { on: boolean; paused: boolean };
+export type TownApi = {
+  go: (i: number) => void;
+  // รถไฟชมเมือง: ขึ้น/ลง หยุดชั่วคราว และข้ามไปจุดแวะก่อนหน้า/ถัดไป
+  tour: (on: boolean) => void;
+  tourPause: () => void;
+  tourStep: (dir: 1 | -1) => void;
+};
 
 type Props = {
   room: string;
@@ -28,6 +36,7 @@ type Props = {
   start: number;
   onFocus: (i: number) => void;
   onReady: (api: TownApi) => void;
+  onTour: (s: TourState) => void;
 };
 
 // ระยะห่างตุ๊กตาตามแนวถนน และระยะจากกลางถนนถึงตัวตุ๊กตา
@@ -43,6 +52,7 @@ const FULL_MAX = 6; // ตัวละเอียดเต็มพร้อม
 
 type Slot = {
   e: TownEntry;
+  angle: number; // มุมบนวงแหวนถนน ใช้เป็นจุดจอดของรถไฟ
   pos: THREE.Vector3;
   face: THREE.Vector3; // ทิศที่ตุ๊กตาหันไป (ไปทางถนน)
   rotY: number;
@@ -53,6 +63,8 @@ type Slot = {
   state: "idle" | "loading" | "ready" | "failed";
   mesh: THREE.Mesh | null;
   props: THREE.Group | null;
+  want: 0 | 1 | 2; // ระดับที่ควรเป็นตามระยะล่าสุด
+  pending: 0 | 1 | 2; // ระดับที่ส่งไปให้เธรดแยกสร้างอยู่
 };
 
 // รัศมีถนน ขยายตามจำนวนตุ๊กตา (สองข้างทาง) แต่ไม่เล็กกว่าลานรอบต้นไม้
@@ -60,10 +72,10 @@ export function roadRadius(n: number): number {
   return Math.max(10, (Math.ceil(n / 2) * SPACING) / (Math.PI * 2));
 }
 
-export default function VillageTown({ room, entries, mine, start, onFocus, onReady }: Props) {
+export default function VillageTown({ room, entries, mine, start, onFocus, onReady, onTour }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
-  const cbs = useRef({ onFocus, onReady });
-  cbs.current = { onFocus, onReady };
+  const cbs = useRef({ onFocus, onReady, onTour });
+  cbs.current = { onFocus, onReady, onTour };
   const [lost, setLost] = useState(false);
 
   useEffect(() => {
@@ -171,8 +183,8 @@ export default function VillageTown({ room, entries, mine, start, onFocus, onRea
     const lamps = Math.max(6, Math.floor((2 * Math.PI * R) / (SPACING * 2)));
     for (let i = 0; i < lamps; i++) {
       const a = ((i * 2 + 0.5) * SPACING) / R + Math.PI / 2;
-      // อยู่แนวเดียวกับตุ๊กตา (ไม่ยื่นลงถนน) คนยืนดูจากถนนจะไม่โดนเสาบัง
-      const x = Math.cos(a) * (R + SIDE), z = Math.sin(a) * (R + SIDE);
+      // ถอยไปหลังแถวตุ๊กตาฝั่งนอก (ระหว่างตุ๊กตากับบ้าน) ยืนดูจากถนนหรือนั่งรถไฟจะไม่มีเสามาบังกลางภาพ
+      const x = Math.cos(a) * (R + SIDE + 1.6), z = Math.sin(a) * (R + SIDE + 1.6);
       const p = new THREE.Mesh(postGeo, postMat);
       p.position.set(x, 1.2, z);
       p.castShadow = true;
@@ -232,7 +244,7 @@ export default function VillageTown({ room, entries, mine, start, onFocus, onRea
       group.rotation.y = rotY;
       group.userData.slot = i;
       scene.add(group);
-      return { e, pos, face, rotY, group, lod: 0, strokes: null, items: [], state: "idle", mesh: null, props: null };
+      return { e, angle: a, pos, face, rotY, group, lod: 0, strokes: null, items: [], state: "idle", mesh: null, props: null, want: 0, pending: 0 };
     });
 
     // แท่นหิมะของทุกช่อง วาดรวดเดียวด้วย InstancedMesh
@@ -374,6 +386,57 @@ export default function VillageTown({ room, entries, mine, start, onFocus, onRea
       for (const st of strokes) applyStroke(f, st);
       return meshAll(f);
     };
+    // งานเล่นแปรงส่งไปเธรดแยก ถ้าเปิดเธรดไม่ได้ (เบราว์เซอร์เก่า) ค่อยทำบนเธรดหลักทีละตัวต่อเฟรมแบบเดิม
+    let worker: Worker | null = null;
+    try {
+      worker = new Worker(new URL("./replay.worker.ts", import.meta.url));
+    } catch {
+      worker = null;
+    }
+    // เวลาสูงสุดของแต่ละช่วงในหนึ่งเฟรม ไว้หาว่าอะไรทำให้กระตุก (อ่านผ่าน window.__town.prof)
+    const prof: Record<string, number> = { plan: 0, dispatch: 0, result: 0, tour: 0, render: 0, worker: 0 };
+    const mark = (k: string, t0: number) => (prof[k] = Math.max(prof[k] ?? 0, performance.now() - t0));
+    let jobId = 0;
+    const jobs = new Map<number, { slot: number; lod: 1 | 2 }>();
+    if (worker) {
+      worker.onmessage = (e: MessageEvent<{ id: number } & Mesh>) => {
+        const tr = performance.now();
+        const job = jobs.get(e.data.id);
+        jobs.delete(e.data.id);
+        if (!job) return;
+        const s = slots[job.slot];
+        s.pending = 0;
+        // ระหว่างรอ ตัวนี้อาจถูกคืนหน่วยความจำไปแล้ว (เดินออกไปไกล) ก็ทิ้งผลไป
+        if (s.state !== "ready" || s.want === 0) return;
+        setMesh(s, e.data, job.lod);
+        if (job.lod === 2) setProps(s, true);
+        else setProps(s, false);
+        showPlaceholder(job.slot, false);
+        mark("result", tr);
+      };
+      prof.worker = 1;
+      worker.onerror = () => {
+        worker?.terminate();
+        worker = null;
+        jobs.clear();
+        slots.forEach((s) => (s.pending = 0));
+      };
+    }
+    const requestMesh = (i: number, lod: 1 | 2) => {
+      const s = slots[i];
+      if (!s.strokes) return;
+      const N = lod === 2 ? (coarse ? 48 : 56) : 24;
+      if (worker) {
+        const id = ++jobId;
+        jobs.set(id, { slot: i, lod });
+        s.pending = lod;
+        worker.postMessage({ id, strokes: s.strokes, N });
+        return;
+      }
+      setMesh(s, replay(s.strokes, N), lod);
+      setProps(s, lod === 2);
+      showPlaceholder(i, false);
+    };
     const setMesh = (s: Slot, m: Mesh, lod: 1 | 2) => {
       if (s.mesh) {
         s.group.remove(s.mesh);
@@ -438,6 +501,178 @@ export default function VillageTown({ room, entries, mine, start, onFocus, onRea
       }
     };
 
+    // ---------- รถไฟชมเมือง ----------
+    // ขบวนเดียวกับที่วิ่งรอบลานหลัก (หัวรถจักรแดงทอง ตู้ของขวัญ ตู้โดยสาร ตู้ท้าย) วิ่งบนถนนวงแหวน ล้ออยู่ในร่องล้อพอดี
+    // คนนั่งบนตู้โดยสารตู้แรก รถจอดหน้าตุ๊กตาทีละตัว หันกล้องไปดู แล้ววิ่งต่อวนไปเรื่อย ๆ ไม่ต้องกดอะไร
+    const TM = trainMaterials();
+    // ตู้ที่นั่งเป็นตู้ชมวิวเปิดโล่ง ผนังข้างเตี้ย มีม้านั่งไม้ คนนั่งจะเห็นขอบตู้ที่ขอบล่างของจอ เหมือนนั่งอยู่จริง
+    // (ตู้โดยสารปกติมีหลังคาทึบ ถ้าวางกล้องไว้บนหลังคาจะเห็นแต่หลังคาเต็มจอ)
+    const openCar = () => {
+      const g = new THREE.Group();
+      const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
+        const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+        o.position.set(x, y, z);
+        g.add(o);
+      };
+      box(2.7, 0.28, 1.1, TM.black, 0, 0.62, 0);
+      box(2.6, 0.1, 1.2, TM.wood, 0, 0.81, 0);
+      for (const z of [-0.6, 0.6]) {
+        box(2.6, 0.42, 0.06, TM.red, 0, 1.07, z);
+        box(2.66, 0.05, 0.1, TM.gold, 0, 1.3, z);
+      }
+      for (const x of [-1.3, 1.3]) {
+        box(0.06, 0.42, 1.2, TM.red, x, 1.07, 0);
+        box(0.1, 0.05, 1.26, TM.gold, x, 1.3, 0);
+      }
+      box(0.5, 0.1, 1.0, TM.wood, -0.45, 1.12, 0);
+      box(0.08, 0.5, 1.0, TM.wood, -0.72, 1.4, 0);
+      for (const x of [0.85, -0.85])
+        for (const z of [-0.5, 0.5]) {
+          const w = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.1, 14), TM.black);
+          w.rotation.x = Math.PI / 2;
+          w.position.set(x, 0.38, z);
+          g.add(w);
+        }
+      return { obj: g, len: 2.9 };
+    };
+    // ไม่มีตู้ของขวัญหลังหัวรถ: ตู้นั้นสูงบังสายตาคนนั่ง ส่วนหัวรถจักรต่ำพอมองข้ามได้
+    const consist = [trainCar(TM, "loco"), openCar(), trainCar(TM, "coachRed"), trainCar(TM, "caboose")];
+    const SEAT = 1; // ตู้ที่นั่ง
+    const offs = consist.map(() => 0);
+    for (let i = SEAT - 1; i >= 0; i--) offs[i] = offs[i + 1] + consist[i].len / 2 + consist[i + 1].len / 2 + 0.25;
+    for (let i = SEAT + 1; i < consist.length; i++) offs[i] = offs[i - 1] - (consist[i - 1].len / 2 + consist[i].len / 2 + 0.25);
+    const trainGroup = new THREE.Group();
+    for (const c of consist) {
+      c.obj.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+      });
+      trainGroup.add(c.obj);
+    }
+    scene.add(trainGroup);
+    // หน้ารถหันทางมุมที่เพิ่มขึ้น (แบบเดียวกับรถไฟในลานหลัก)
+    const placeTrain = (theta: number) => {
+      consist.forEach((c, i) => {
+        const a = theta + offs[i] / R;
+        c.obj.position.set(Math.cos(a) * R, 0, Math.sin(a) * R);
+        c.obj.rotation.set(0, -a - Math.PI / 2, 0);
+      });
+    };
+    // จอดรอที่ต้นถนน ถอยหลังจากตุ๊กตาตัวแรกพอให้ไม่บังตอนเข้าหมู่บ้าน
+    let trainTheta = Math.PI / 2 - 7 / R;
+    placeTrain(trainTheta);
+
+    type Tour = {
+      phase: "board" | "move" | "dwell";
+      stop: number; // จุดแวะที่กำลังไป/จอดอยู่
+      prev: number; // จุดแวะก่อนหน้า (ใช้หันกล้องตอนวิ่ง)
+      from: number;
+      to: number;
+      dur: number;
+      t: number;
+      paused: boolean;
+      fromP: THREE.Vector3;
+      fromL: THREE.Vector3;
+    };
+    let tour: Tour | null = null;
+    const DWELL = 4.2; // วินาทีที่จอดดูแต่ละตัว
+    const SPEED = 2.6; // เมตรต่อวินาที เร็วพอไม่น่าเบื่อ ช้าพอมองทัน
+    const emitTour = () => cbs.current.onTour({ on: !!tour, paused: !!tour?.paused });
+    const look = new THREE.Vector3();
+    const seatP = new THREE.Vector3();
+    const tmpA = new THREE.Vector3();
+    const tmpB = new THREE.Vector3();
+    const snowAt = (i: number, out: THREE.Vector3) => out.copy(slots[i].pos).setY(1.12);
+    // ท่าของกล้องบนรถ: นั่งบนม้านั่งในตู้ชมวิว ระดับสายตาคนนั่ง
+    const seat = (theta: number, out: THREE.Vector3) => {
+      const tx = -Math.sin(theta), tz = Math.cos(theta);
+      return out.set(Math.cos(theta) * R + tx * 0.1, 1.95, Math.sin(theta) * R + tz * 0.1);
+    };
+    const legTo = (t: Tour, next: number) => {
+      t.prev = t.stop;
+      t.stop = next;
+      t.from = trainTheta;
+      let to = slots[next].angle;
+      // วิ่งไปข้างหน้าเสมอ (มุมเพิ่ม) ถ้าจุดถัดไปอยู่หลังเรา วนรอบไปหา
+      while (to <= t.from + 1e-4) to += Math.PI * 2;
+      t.to = to;
+      t.dur = Math.max(1.6, ((to - t.from) * R) / SPEED);
+      t.t = 0;
+      t.phase = "move";
+    };
+    const startTour = () => {
+      if (n === 0 || tour) return;
+      fly = null;
+      const first = focus;
+      // ขึ้นรถ: รถถอยมาจอดก่อนถึงตัวที่ดูอยู่นิดหนึ่ง แล้วกล้องบินไปที่นั่ง
+      trainTheta = slots[first].angle - 5 / R;
+      placeTrain(trainTheta);
+      tour = { phase: "board", stop: first, prev: first, from: trainTheta, to: trainTheta, dur: reduced ? 0.01 : 1.4, t: 0, paused: false, fromP: camera.position.clone(), fromL: controls.target.clone() };
+      controls.enabled = false;
+      // มุมกว้างขึ้นตอนนั่งรถ ตุ๊กตาอยู่ห่างแค่ข้างถนน ต้องเห็นตั้งแต่ฐานถึงหมวก
+      camera.fov = 56;
+      camera.updateProjectionMatrix();
+      emitTour();
+    };
+    const endTour = () => {
+      if (!tour) return;
+      const at = tour.phase === "dwell" ? tour.stop : tour.prev;
+      tour = null;
+      camera.fov = 44;
+      camera.updateProjectionMatrix();
+      emitTour();
+      go(at);
+    };
+    const tourFrame = (dt: number, now: number) => {
+      const t = tour!;
+      if (!t.paused) t.t += dt;
+      let w = 1; // 1 = หันไปที่ตุ๊กตา 0 = มองไปข้างหน้า
+      if (t.phase === "board") {
+        const k = Math.min(1, t.t / t.dur);
+        const e = ease(k);
+        seat(trainTheta, seatP);
+        snowAt(t.stop, tmpA);
+        tmpB.set(-Math.sin(trainTheta), 0, Math.cos(trainTheta)).multiplyScalar(8).add(seatP).setY(1.4);
+        look.lerpVectors(tmpB, tmpA, 0.35);
+        camera.position.lerpVectors(t.fromP, seatP, e);
+        camera.position.y += Math.sin(e * Math.PI) * 1.2;
+        controls.target.lerpVectors(t.fromL, look, e);
+        camera.lookAt(controls.target);
+        if (k >= 1) {
+          t.stop = Math.max(0, t.stop);
+          legTo(t, t.stop);
+          t.prev = t.stop;
+        }
+        return;
+      }
+      if (t.phase === "move") {
+        const k = Math.min(1, t.t / t.dur);
+        trainTheta = t.from + (t.to - t.from) * ease(k);
+        // ระหว่างวิ่ง หันจากตัวที่เพิ่งผ่านไปหาตัวถัดไป กลางทางมองไปข้างหน้านิดหนึ่ง
+        snowAt(t.prev, tmpA);
+        snowAt(t.stop, tmpB);
+        tmpA.lerp(tmpB, ease(k));
+        w = 1 - Math.sin(k * Math.PI) * 0.25;
+        if (k >= 1) {
+          t.phase = "dwell";
+          t.t = 0;
+          focus = t.stop;
+          cbs.current.onFocus(t.stop);
+        }
+      } else {
+        snowAt(t.stop, tmpA);
+        if (t.t >= DWELL) legTo(t, (t.stop + 1) % n);
+      }
+      placeTrain(trainTheta);
+      seat(trainTheta, seatP);
+      // รถกระเพื่อมเบา ๆ ตอนวิ่ง เหมือนนั่งรถจริง (ปิดเมื่อผู้ใช้ตั้งลดการเคลื่อนไหว)
+      if (t.phase === "move" && !reduced && !t.paused) seatP.y += Math.sin(now / 90) * 0.012;
+      tmpB.set(-Math.sin(trainTheta), 0, Math.cos(trainTheta)).multiplyScalar(8).add(seatP).setY(1.3);
+      look.lerpVectors(tmpB, tmpA, w);
+      camera.position.copy(seatP);
+      controls.target.copy(look);
+      camera.lookAt(look);
+    };
+
     // ---------- กล้อง: บินไปหน้าตุ๊กตาตัวที่เลือก ----------
     let focus = Math.max(0, Math.min(n - 1, start));
     type Fly = { t0: number; dur: number; fromT: THREE.Vector3; toT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3 };
@@ -498,7 +733,33 @@ export default function VillageTown({ room, entries, mine, start, onFocus, onRea
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointerup", onUp);
 
-    cbs.current.onReady({ go: (i) => go(i) });
+    cbs.current.onReady({
+      go: (i) => {
+        if (tour) {
+          // ระหว่างนั่งรถ กดก่อนหน้า/ถัดไป = ให้รถวิ่งไปจุดนั้น
+          tour.paused = false;
+          legTo(tour, ((i % n) + n) % n);
+          tour.dur = Math.min(tour.dur, 2.2);
+          emitTour();
+          return;
+        }
+        go(i);
+      },
+      tour: (on) => (on ? startTour() : endTour()),
+      tourPause: () => {
+        if (!tour) return;
+        tour.paused = !tour.paused;
+        emitTour();
+      },
+      tourStep: (dir) => {
+        if (!tour || n === 0) return;
+        tour.paused = false;
+        const cur = tour.phase === "dwell" ? tour.stop : tour.prev;
+        legTo(tour, (((cur + dir) % n) + n) % n);
+        tour.dur = Math.min(tour.dur, 2.2);
+        emitTour();
+      },
+    });
     // ตัวเลขการวาดสำหรับสคริปต์ทดสอบ (จำนวนคำสั่งวาด สามเหลี่ยม ตุ๊กตาแต่ละระดับ)
     (window as unknown as { __town?: unknown }).__town = {
       info: () => ({
@@ -508,6 +769,8 @@ export default function VillageTown({ room, entries, mine, start, onFocus, onRea
         coarse: slots.filter((s) => s.lod === 1).length,
         signs: signs.size,
       }),
+      prof: () => ({ ...prof, programs: renderer.info.programs?.length ?? 0 }),
+      resetProf: () => Object.keys(prof).forEach((k) => k !== "worker" && (prof[k] = 0)),
       // ใช้ไล่หาต้นเหตุตอนทดสอบเท่านั้น
       scene,
       renderer,
@@ -524,6 +787,34 @@ export default function VillageTown({ room, entries, mine, start, onFocus, onRea
         controls.update();
       },
     };
+
+    // คอมไพล์เชเดอร์ของทุกอย่างไว้ตั้งแต่ตอนโหลด (รถไฟที่จอดนอกจอ ของตกแต่งทุกแบบ ตุ๊กตาที่ทาสี)
+    // ไม่งั้นจะไปคอมไพล์ตอนเห็นครั้งแรกกลางทางนั่งรถ Safari ค้างได้ถึงหลายร้อยมิลลิวินาที
+    {
+      const warm = new THREE.Group();
+      warm.position.y = -60;
+      for (const p of PROPS) warm.add(buildProp(p.k));
+      // วัสดุตุ๊กตาที่ทาสีใช้สีต่อจุดยอด ต้องมีรูปทรงที่มีช่องสีถึงจะได้เชเดอร์แบบเดียวกับตัวจริง
+      // ใช้รูปทรงทิ้งของตัวเอง (ห้ามใช้ phGeo หรือทิ้งวัสดุ sculptMat เพราะฉากยังใช้อยู่)
+      const tri = new THREE.BufferGeometry();
+      tri.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 0.1, 0, 0, 0, 0.1, 0], 3));
+      tri.setAttribute("normal", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+      tri.setAttribute("color", new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
+      const sculptWarm = new THREE.Mesh(tri, sculptMat);
+      sculptWarm.position.y = -60;
+      scene.add(warm, sculptWarm);
+      const done = () => {
+        scene.remove(warm, sculptWarm);
+        disposeProp(warm);
+        tri.dispose();
+      };
+      const r = renderer as THREE.WebGLRenderer & { compileAsync?: (s: THREE.Object3D, c: THREE.Camera) => Promise<unknown> };
+      if (typeof r.compileAsync === "function") r.compileAsync(scene, camera).then(done, done);
+      else {
+        renderer.compile(scene, camera);
+        done();
+      }
+    }
 
     const resize = () => {
       const w = mount.clientWidth, h = mount.clientHeight;
@@ -542,9 +833,16 @@ export default function VillageTown({ room, entries, mine, start, onFocus, onRea
     const t0 = performance.now();
     let lastPlan = 0;
     let order: number[] = [];
+    let prevNow = performance.now();
     renderer.setAnimationLoop(() => {
       const now = performance.now();
-      if (fly) {
+      const dt = Math.min(0.05, (now - prevNow) / 1000);
+      prevNow = now;
+      if (tour) {
+        tourFrame(dt, now);
+        mark("tour", now);
+      }
+      else if (fly) {
         const k = Math.min(1, (now - fly.t0) / fly.dur);
         const e = ease(k);
         controls.target.lerpVectors(fly.fromT, fly.toT, e);
@@ -553,14 +851,15 @@ export default function VillageTown({ room, entries, mine, start, onFocus, onRea
         camera.position.y += Math.sin(e * Math.PI) * 1.4;
         if (k >= 1) fly = null;
       }
-      controls.enabled = !fly;
-      controls.update();
+      controls.enabled = !fly && !tour;
+      if (!tour) controls.update();
 
       const F = controls.target;
       sun.position.copy(F).add(SUN_OFF);
       sun.target.position.copy(F);
 
       // วางแผนทุก 300 ms: เรียงตามระยะจากจุดที่ดู แล้วตัดสินว่าแต่ละตัวควรละเอียดแค่ไหน
+      const tp = performance.now();
       if (now - lastPlan > 300 && n > 0) {
         lastPlan = now;
         const d = slots.map((s) => s.pos.distanceTo(F));
@@ -569,19 +868,24 @@ export default function VillageTown({ room, entries, mine, start, onFocus, onRea
         order.forEach((i, rank) => {
           const s = slots[i];
           if (d[i] > FAR && s.lod > 0) unload(s, i);
-          // ป้ายชื่อเฉพาะ 24 ตัวที่ใกล้ที่สุด
-          if (rank < 24 && d[i] < MID) {
-            if (!signs.has(i)) makeSign(i);
-          } else if (signs.has(i)) dropSign(i);
-          // ของตกแต่งเฉพาะตัวที่ละเอียดเต็ม
-          if (s.lod === 2) setProps(s, d[i] < NEAR * 1.6);
-          // ตัวละเอียดเต็มที่หลุดออกไปไกลแล้ว ลดเป็นหยาบ
-          if (s.lod === 2 && (d[i] > NEAR * 1.6 || rank >= FULL_MAX + 2) && s.strokes) {
-            setMesh(s, replay(s.strokes, 24), 1);
-            setProps(s, false);
-          }
+          // ป้ายชื่อเฉพาะ 24 ตัวที่ใกล้ที่สุด สร้างครั้งเดียวแล้วซ่อน/แสดง ไม่วาดข้อความและอัปโหลดรูปใหม่ทุกครั้งที่รถวิ่งผ่าน
+          const showSign = rank < 24 && d[i] < MID;
+          if (showSign && !signs.has(i)) makeSign(i);
+          const sg = signs.get(i);
+          if (sg) sg.visible = showSign;
+          // ระดับที่ควรเป็น: ใกล้สุดไม่เกิน FULL_MAX ตัวละเอียดเต็ม (ปล่อยให้ละเอียดค้างไว้จนห่างออกไปเกิน 1.6 เท่า
+          // ไม่สลับไปมาตอนยืนอยู่ตรงขอบ) ที่เหลือในระยะกลางเป็นแบบหยาบ
+          const keepFull = s.lod === 2 && d[i] < NEAR * 1.6 && rank < FULL_MAX + 2;
+          s.want = (d[i] < NEAR && rank < FULL_MAX) || keepFull ? 2 : d[i] < MID ? 1 : 0;
         });
         // โหลดงานของตัวที่ใกล้ที่สุดก่อน พร้อมกันไม่เกินสามคำขอ
+        // เก็บป้ายไว้ไม่เกิน 60 อัน (มือถือหน่วยความจำการ์ดจอน้อย) เกินแล้วทิ้งอันที่ไกลที่สุดที่ซ่อนอยู่
+        if (signs.size > 60) {
+          const hidden = [...signs.entries()].filter(([, g]) => !g.visible).map(([i]) => i);
+          hidden.sort((a, b) => d[b] - d[a]);
+          for (const i of hidden.slice(0, signs.size - 60)) dropSign(i);
+        }
+        mark("plan", tp);
         for (const i of order) {
           if (inflight >= 3) break;
           const s = slots[i];
@@ -590,23 +894,22 @@ export default function VillageTown({ room, entries, mine, start, onFocus, onRea
         }
       }
 
-      // งานเล่นแปรงซ้ำทำทีละชิ้นต่อเฟรม เลือกตัวที่ใกล้ที่สุดที่ยังละเอียดไม่พอ
-      if (!fly || now - (fly?.t0 ?? 0) > 400) {
-        for (let rank = 0; rank < order.length; rank++) {
-          const i = order[rank];
+      // สั่งสร้างโมเดลทีละตัว เลือกตัวที่ใกล้ที่สุดที่ระดับยังไม่ตรงกับที่ควรเป็น
+      // มีเธรดแยกให้รอได้สองงานพร้อมกัน ไม่มีก็ทำบนเธรดหลักทีละตัวต่อเฟรม (และพักระหว่างกล้องกำลังบิน)
+      const td = performance.now();
+      const busy = worker ? jobs.size >= 2 : !!fly && now - fly.t0 < 400;
+      if (!busy) {
+        for (const i of order) {
           const s = slots[i];
-          if (s.state !== "ready" || !s.strokes) continue;
-          const dist = s.pos.distanceTo(F);
-          const want = dist < NEAR && rank < FULL_MAX ? 2 : dist < MID ? 1 : 0;
-          if (want > s.lod) {
-            setMesh(s, replay(s.strokes, want === 2 ? (coarse ? 48 : 56) : 24), want as 1 | 2);
-            if (want === 2) setProps(s, true);
-            showPlaceholder(i, false);
+          if (s.state !== "ready" || !s.strokes || s.pending) continue;
+          if (s.want > 0 && s.want !== s.lod) {
+            requestMesh(i, s.want as 1 | 2);
             break;
           }
         }
       }
 
+      mark("dispatch", td);
       if (mineIdx >= 0) {
         const s = slots[mineIdx];
         mineTag.position.set(s.pos.x, 2.35 + Math.sin((now - t0) / 380) * 0.08, s.pos.z);
@@ -615,11 +918,14 @@ export default function VillageTown({ room, entries, mine, start, onFocus, onRea
       star.rotation.y = (now - t0) / 1600;
       backdrop.update((now - t0) / 1000, reduced);
       for (const st of street) if (st.update && st.obj.visible) st.update((now - t0) / 1000, reduced);
+      const tr = performance.now();
       renderer.render(scene, camera);
+      mark("render", tr);
     });
 
     return () => {
       renderer.setAnimationLoop(null);
+      worker?.terminate();
       ro.disconnect();
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointerup", onUp);
@@ -627,6 +933,11 @@ export default function VillageTown({ room, entries, mine, start, onFocus, onRea
         unload(s, i);
         dropSign(i);
       });
+      trainGroup.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) m.geometry.dispose();
+      });
+      for (const m of Object.values(TM)) m.dispose();
       for (const st of street) {
         scene.remove(st.obj);
         st.obj.traverse((o) => {

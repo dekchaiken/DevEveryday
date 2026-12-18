@@ -1,0 +1,113 @@
+"use client";
+
+// แผงกิจกรรม (Event) บนหน้าต้นไม้หลัก: ชวนเข้าหมู่บ้านปั้นหิมะ ปั้นตุ๊กตา เดินชม และนั่งรถไฟชมเมือง
+// การประกวดชิงรางวัลยังไม่เปิด (รอสรุปกติกาและวันเริ่ม) จึงขึ้นเป็น "เร็ว ๆ นี้" ไม่บอกจำนวนเงิน
+import { useEffect, useState } from "react";
+import { Icon } from "./Icon";
+import { markInternalNav } from "./skipIntro";
+import "./event.css";
+
+export function EventButton({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button type="button" className="xev-btn" onClick={onOpen} aria-label="Event หมู่บ้านปั้นหิมะ เปิดแผงกิจกรรม">
+      <span className="xev-tag">EVENT</span>
+      <span className="xev-live" aria-hidden />
+      <span className="xev-art" aria-hidden>
+        <Icon name="snowman" size={30} />
+      </span>
+      <span className="xev-text">
+        <b>หมู่บ้านปั้นหิมะ</b>
+        <small>ปั้นเอง แล้วนั่งรถไฟชม</small>
+      </span>
+      <span className="xev-go" aria-hidden>
+        เข้าร่วม <span>›</span>
+      </span>
+    </button>
+  );
+}
+
+export function EventPanel({ roomId, roomName, onClose }: { roomId: string; roomName: string; onClose: () => void }) {
+  const [count, setCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch(`/api/christmas/village?room=${roomId}`)
+      .then((r) => r.json())
+      .then((j: { items?: unknown[] }) => alive && setCount(j.items?.length ?? 0))
+      .catch(() => alive && setCount(null));
+    return () => {
+      alive = false;
+    };
+  }, [roomId]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const village = `/Christmas/village?room=${roomId}`;
+  const go = () => markInternalNav();
+
+  return (
+    <div className="xev-back" role="presentation" onClick={onClose}>
+      <section className="xev-panel" role="dialog" aria-modal="true" aria-labelledby="xev-title" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="xev-close" onClick={onClose} aria-label="ปิด">
+          ×
+        </button>
+        <header className="xev-hero">
+          <span className="xev-flakes" aria-hidden />
+          <span className="xev-kicker">EVENT · ฤดูหนาวนี้ที่ DevEveryday</span>
+          <h2 id="xev-title">หมู่บ้านปั้นหิมะ</h2>
+          <p>
+            ปั้นตุ๊กตาหิมะของคุณเองแบบอิสระ ตั้งไว้ในหมู่บ้าน{roomName} แล้วนั่งรถไฟชมผลงานของทุกคนรอบต้นคริสต์มาส
+          </p>
+          <span className="xev-count" aria-live="polite">
+            {count === null ? "กำลังนับตุ๊กตาในหมู่บ้าน…" : count === 0 ? "หมู่บ้านนี้ยังว่าง เป็นคนแรกเลย!" : `ตอนนี้มีตุ๊กตาในหมู่บ้าน ${count} ตัว`}
+          </span>
+        </header>
+
+        <div className="xev-steps">
+          <a className="xev-card is-main" href={`/Christmas/village/studio?room=${roomId}`} onClick={go}>
+            <span className="xev-num">1</span>
+            <span className="xev-ico" aria-hidden>
+              <Icon name="snowman" size={26} />
+            </span>
+            <span>
+              <b>ปั้นตุ๊กตาของฉัน</b>
+              <small>เติม ขุด เจาะ ตัด ทาสี แต่งตัว แล้วตั้งในหมู่บ้าน</small>
+            </span>
+          </a>
+          <a className="xev-card" href={village} onClick={go}>
+            <span className="xev-num">2</span>
+            <span className="xev-ico" aria-hidden>
+              <Icon name="tree" size={26} />
+            </span>
+            <span>
+              <b>เดินชมหมู่บ้าน</b>
+              <small>ดูตุ๊กตาของทุกคน กดถูกใจตัวที่ชอบ</small>
+            </span>
+          </a>
+          <a className="xev-card" href={`${village}&ride=1`} onClick={go}>
+            <span className="xev-num">3</span>
+            <span className="xev-ico" aria-hidden>
+              <Icon name="sleigh" size={26} />
+            </span>
+            <span>
+              <b>นั่งรถไฟชมเมือง</b>
+              <small>ขึ้นรถแล้วนั่งดูเพลิน ๆ รถจอดให้ดูทีละตัว</small>
+            </span>
+          </a>
+        </div>
+
+        <div className="xev-soon">
+          <Icon name="trophy" size={18} />
+          <span>
+            <b>ประกวดตุ๊กตาหิมะชิงรางวัล</b>
+            <small>เร็ว ๆ นี้ · ปั้นเก็บไว้ก่อนได้เลย กติกาและวันเริ่มจะประกาศที่นี่</small>
+          </span>
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -88,6 +88,9 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
   const [saving, setSaving] = useState(false);
   const [saveErr, setSaveErr] = useState("");
   const [savedId, setSavedId] = useState<string | null>(null);
+  // เวลาที่บันทึกล่าสุด: ตัวตั้งเวลาเก็บร่างที่ค้างจากการแก้ก่อนกดบันทึก ต้องไม่ไปเขียนร่างทับหลังบันทึกแล้ว
+  // (ไม่งั้นเปิดใหม่จะขึ้นว่า "ปั้นต่อจากร่าง" ทั้งที่เหมือนตัวที่บันทึกไว้ทุกอย่าง)
+  const savedAt = useRef(0);
 
   const onReady = useCallback((a: SculptApi) => {
     api.current = a;
@@ -138,7 +141,9 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
   // เก็บร่างลงเครื่องหลังหยุดมือสักครู่ เฉพาะเมื่อมีการแก้จริง (เปิดหน้ามาเฉย ๆ ไม่ทับร่างเดิม)
   useEffect(() => {
     if (!ready || !state.canUndo) return;
+    const changedAt = Date.now();
     const id = window.setTimeout(() => {
+      if (savedAt.current >= changedAt) return;
       const w = api.current?.work();
       if (!w) return;
       try {
@@ -180,6 +185,7 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
       } catch {
         // จำชื่อไม่ได้ก็ไม่เป็นไร
       }
+      savedAt.current = Date.now();
       dropDraft(roomId);
       setMine({ id: j.id, v: j.v ?? 1, updatedAt: Date.now(), name: nm });
       setSavedId(j.id);

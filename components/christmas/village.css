@@ -464,16 +464,86 @@
 /* ==========================================================================
    หน้าหมู่บ้าน (เดินชม)
    ========================================================================== */
-.xt-card {
+/* แถบล่าง: ปุ่มรถไฟหรือแถบรถไฟ อยู่เหนือการ์ดตุ๊กตา */
+.xt-dock {
   position: absolute;
   left: 50%;
   bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   z-index: 4;
   transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: min(calc(100% - 24px), 520px);}
+.xt-ico {
+  flex: 0 0 auto;}
+/* ปุ่มชวนนั่งรถไฟ: สีแดงทองเหมือนหัวรถจักร มีแสงวิ่งผ่านเป็นระยะให้สะดุดตา */
+.xt-ride {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 9px 20px 9px 16px;
+  border: 1px solid rgba(255, 224, 150, 0.8);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #d23a52, #a3192f);
+  color: #fff8e8;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: 0 10px 24px -10px rgba(163, 25, 47, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  overflow: hidden;}
+.xt-ride small {
+  grid-column: 2;
+  color: rgba(255, 240, 210, 0.85);
+  font-size: 11.5px;
+  font-weight: 400;}
+.xt-ride .xt-ico {
+  grid-row: span 2;
+  width: 22px;
+  height: 22px;
+  color: #ffd98a;}
+.xt-ride::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.35) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: xt-shine 3.6s ease-in-out infinite 1.2s;}
+@keyframes xt-shine {
+  0%, 70% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xt-ride::after {
+    animation: none;}
+}
+.xt-tourbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  background: var(--glass);
+  box-shadow: var(--lift);}
+.xt-tour-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--berry);
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;}
+.xt-card {
   display: flex;
   align-items: center;
   gap: 10px;
-  width: min(calc(100% - 24px), 520px);
+  width: 100%;
   padding: 8px;
   border: 1px solid var(--hair);
   border-radius: 20px;
