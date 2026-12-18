@@ -1,0 +1,97 @@
+/* หน้าทดลองปั้น ใช้โทนครีมไม้ชุดเดียวกับหน้าหมู่บ้าน */
+.sl {
+  --paper: #f8f2e6;
+  --ink: #3a2a1c;
+  --wood: #8a5a33;
+  --berry: #c0354c;
+  --hair: rgba(138, 90, 51, 0.22);
+
+  position: fixed;
+  inset: 0;
+  color: var(--ink);
+  font-family: var(--font-thai), system-ui, sans-serif;
+  background: #dfe8f2;
+  overflow: hidden;}
+.sl-stage {
+  position: absolute;
+  inset: 0;}
+.sl-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) max(12px, env(safe-area-inset-right, 0px)) 10px max(12px, env(safe-area-inset-left, 0px));
+  background: var(--paper);
+  box-shadow: 0 2px 14px rgba(58, 42, 28, 0.1);
+  font-size: 14px;}
+.sl-hud {
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;}
+.sl-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 128px);
+  transform: translateX(-50%);
+  width: min(92vw, 460px);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(248, 242, 230, 0.92);
+  box-shadow: 0 6px 18px rgba(58, 42, 28, 0.16);
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;}
+.sl-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px max(12px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 12px) max(12px, env(safe-area-inset-left, 0px));
+  background: var(--paper);
+  box-shadow: 0 -2px 14px rgba(58, 42, 28, 0.1);}
+.sl-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;}
+.sl-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  background: #fffdf8;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;}
+.sl-btn:hover:not(:disabled) {
+  border-color: var(--wood);}
+.sl-btn.is-on {
+  border-color: var(--berry);
+  background: #fdeef0;
+  box-shadow: 0 0 0 2px rgba(192, 53, 76, 0.16);
+  font-weight: 600;}
+.sl-btn:disabled {
+  opacity: 0.4;
+  cursor: default;}
+.sl-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;}
+.sl-size input {
+  width: 120px;
+  accent-color: var(--berry);}
