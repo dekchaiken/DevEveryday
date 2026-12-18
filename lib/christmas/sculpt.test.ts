@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  applyStroke, createField, packStrokes, unpackStrokes, volume, type Field, type Stroke,
+  applyStroke, createField, cutSide, packStrokes, unpackStrokes, volume, type Field, type Stroke,
 } from "./sculpt.ts";
 import { chunkCount, dirtyChunks, meshAll, meshChunk, type Mesh } from "./sculptMesh.ts";
 
@@ -119,12 +119,16 @@ test("ก้อนย่อยที่ต้องแปลงใหม่ค�
   }
 });
 
-test("เก็บแล้วอ่านลำดับแปรงคืน เล่นซ้ำได้ผลเหมือนเดิมทุกค่า", () => {
+test("เก็บแล้วอ่านลำดับแปรงคืน เล่นซ้ำได้ผลเหมือนเดิมทุกค่า รวมสี", () => {
   const list: Stroke[] = [
     { k: "add", x: 0, y: 0.6, z: 0, r: 0.45, s: 1 },
     { k: "add", x: 0, y: 1.25, z: 0, r: 0.32, s: 0.8 },
     { k: "sub", x: 0.12, y: 1.3, z: 0.28, r: 0.06, s: 1 },
     { k: "smooth", x: 0, y: 0.95, z: 0, r: 0.2, s: 0.6 },
+    { k: "drill", x: 0, y: 0.6, z: 0.5, r: 0.05, s: 1, a: 0, b: 0, c: -1, l: 0.3 },
+    { k: "cut", x: 0, y: 0.2, z: 0, r: 0, s: 1, a: 0, b: -1, c: 0 },
+    { k: "stamp", x: 0.45, y: 0.6, z: 0, r: 0.1, s: 1, a: 1, b: 0, c: 0, l: 1 },
+    { k: "paint", x: 0, y: 1.25, z: 0.32, r: 0.1, s: 1, l: 0xc0354c },
   ];
   const packed = packStrokes(list);
   const back = unpackStrokes(JSON.parse(JSON.stringify(packed)));
@@ -133,6 +137,7 @@ test("เก็บแล้วอ่านลำดับแปรงคืน �
   for (const st of list) applyStroke(a, st);
   for (const st of back) applyStroke(b, st);
   assert.deepEqual(a.d, b.d);
+  assert.deepEqual(a.c, b.c);
 });
 
 test("ข้อมูลแปรงเสียหรือผิดรุ่นถูกปฏิเสธ", () => {
@@ -140,4 +145,90 @@ test("ข้อมูลแปรงเสียหรือผิดรุ่�
   assert.equal(unpackStrokes({ v: 1, s: [0, 1, 2] }), null);
   assert.equal(unpackStrokes({ v: 1, s: [9, 0, 0, 0, 0.1, 1] }), null);
   assert.equal(unpackStrokes({ v: 1, s: [0, 0, 0, 0, Infinity, 1] }), null);
+});
+
+// ---------- แปรงเฟส B ----------
+
+function ball(): Field {
+  const f = field();
+  applyStroke(f, { k: "add", x: 0, y: 1, z: 0, r: 0.4, s: 1 });
+  return f;
+}
+
+test("เจาะรูทะลุ: เนื้อหายราวปริมาตรทรงกระบอก และผิวยังปิดสนิท", () => {
+  const f = ball();
+  const before = volume(f);
+  applyStroke(f, { k: "drill", x: -0.6, y: 1, z: 0, r: 0.08, s: 1, a: 1, b: 0, c: 0, l: 1.2 });
+  const lost = before - volume(f);
+  const want = Math.PI * 0.08 ** 2 * 0.8; // รูยาวเท่าเส้นผ่านศูนย์กลางลูกบอล
+  assert.ok(lost > want * 0.6 && lost < want * 1.6, `หายไป ${lost} ควรใกล้ ${want}`);
+  assertClosed(meshAll(f), false);
+});
+
+test("เลื่อยเลือกตัดฝั่งที่เล็กกว่าเสมอ ไม่ว่าลากเส้นจากทางไหน", () => {
+  const f = ball();
+  // ระนาบเหนือกลางลูกบอล ฝั่งบนเล็กกว่า ส่งทิศมาทางไหนก็ต้องได้ +y
+  assert.deepEqual(cutSide(f, 0, 1.2, 0, 0, 1, 0), [0, 1, 0]);
+  assert.deepEqual(cutSide(f, 0, 1.2, 0, 0, -1, 0), [0, 1, 0]);
+  const before = volume(f);
+  applyStroke(f, { k: "cut", x: 0, y: 1.2, z: 0, r: 0, s: 1, a: 0, b: 1, c: 0 });
+  const after = volume(f);
+  assert.ok(after < before && after > before * 0.6, `ก่อน ${before} หลัง ${after}`);
+  // เหนือระนาบต้องไม่เหลือเนื้อเลย
+  for (let i = 0; i < f.d.length; i++) {
+    const y = Math.floor(i / f.nx) % f.ny;
+    if (f.oy + y * f.cell > 1.2 + f.cell * 2) assert.ok(f.d[i] <= 0, "ยังมีเนื้อเหนือรอยตัด");
+  }
+  assertClosed(meshAll(f));
+});
+
+test("แม่พิมพ์ทุกแบบนูนออกจากผิวด้านที่ปั๊ม ไม่โผล่อีกด้าน", () => {
+  for (let shape = 0; shape < 4; shape++) {
+    const f = ball();
+    const before = volume(f);
+    applyStroke(f, { k: "stamp", x: 0.4, y: 1, z: 0, r: 0.14, s: 1, a: 1, b: 0, c: 0, l: shape });
+    assert.ok(volume(f) > before, `แบบ ${shape} ไม่ได้เพิ่มเนื้อ`);
+    // ด้านตรงข้ามต้องไม่เปลี่ยน
+    let far = 0;
+    const m = meshAll(f);
+    for (let i = 0; i < m.pos.length; i += 3) if (m.pos[i] > far) far = m.pos[i];
+    assert.ok(far > 0.43, `แบบ ${shape} นูนไม่ออกมา (ผิวไกลสุด ${far})`);
+    assert.ok(far < 0.4 + 0.14 * 0.5, `แบบ ${shape} นูนเกินความหนาที่ตั้งไว้ (${far})`);
+    assertClosed(m, false);
+  }
+});
+
+test("ทาสีแล้วผิวตรงนั้นเปลี่ยนสี ที่อื่นยังขาว และโปะหิมะทับแล้วกลับเป็นสีขาว", () => {
+  const f = ball();
+  applyStroke(f, { k: "paint", x: 0, y: 1, z: 0.4, r: 0.12, s: 1, l: 0xc0354c });
+  const m = meshAll(f);
+  let red = 0, white = 0;
+  for (let i = 0; i < m.pos.length; i += 3) {
+    const near = Math.hypot(m.pos[i], m.pos[i + 1] - 1, m.pos[i + 2] - 0.4) < 0.08;
+    const far = m.pos[i + 2] < -0.2;
+    if (near && m.col[i] > m.col[i + 1] * 3) red++;
+    if (far && m.col[i] > 0.95 && m.col[i + 1] > 0.95 && m.col[i + 2] > 0.95) white++;
+    if (far) assert.ok(m.col[i + 1] > 0.95, "สีลามไปด้านหลัง");
+  }
+  assert.ok(red > 5, `ผิวที่ทาแดงมีแค่ ${red} จุด`);
+  assert.ok(white > 50);
+  // โปะหิมะใหม่ทับจุดที่ทา หิมะที่งอกออกมาต้องเป็นสีขาว
+  applyStroke(f, { k: "add", x: 0, y: 1, z: 0.5, r: 0.1, s: 1 });
+  const m2 = meshAll(f);
+  for (let i = 0; i < m2.pos.length; i += 3) {
+    if (m2.pos[i + 2] > 0.55) assert.ok(m2.col[i + 1] > 0.6, "หิมะที่โปะใหม่ติดสีเก่ามา");
+  }
+});
+
+test("แปรงที่หลุดนอกตารางทุกแบบไม่พัง", () => {
+  const f = ball();
+  const kinds: Stroke[] = [
+    { k: "drill", x: 9, y: 9, z: 9, r: 0.1, s: 1, a: 1, b: 0, c: 0, l: 1 },
+    { k: "stamp", x: 9, y: 9, z: 9, r: 0.1, s: 1, a: 0, b: 1, c: 0, l: 0 },
+    { k: "paint", x: 9, y: 9, z: 9, r: 0.1, s: 1, l: 0xff0000 },
+    { k: "cut", x: 0, y: 99, z: 0, r: 0, s: 1, a: 0, b: 1, c: 0 },
+  ];
+  const before = volume(f);
+  for (const st of kinds) applyStroke(f, st);
+  assert.equal(volume(f), before);
 });

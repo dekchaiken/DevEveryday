@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b2535",
+  themeColor: "#f8f2e6",
   // ฉากสามมิติเต็มจอ ไม่ให้ผู้ใช้ซูมหน้าเว็บจนแผงเพี้ยน (ซูมในฉากใช้นิ้วบนลานแทน)
   width: "device-width",
   initialScale: 1,

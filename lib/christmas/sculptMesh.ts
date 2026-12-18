@@ -8,9 +8,17 @@
 // สองก้อนที่ติดกันจึงได้ตำแหน่งตรงกันเป๊ะ ไม่มีรอยแยก
 // ไฟล์นี้ไม่ใช้ three.js เขียนเทสตรง ๆ ได้
 
-import { sample, type Field } from "./sculpt.ts";
+import { idx as at3, sample, type Field } from "./sculpt.ts";
 
-export type Mesh = { pos: Float32Array; nrm: Float32Array; idx: Uint32Array };
+// col เป็นสีแบบ linear (ที่ three.js ใช้กับสีต่อจุดยอด) ไม่ใช่ sRGB ตรง ๆ
+export type Mesh = { pos: Float32Array; nrm: Float32Array; col: Float32Array; idx: Uint32Array };
+
+// ตารางแปลงสี sRGB 0-255 เป็น linear คำนวณครั้งเดียว
+const LIN = new Float32Array(256);
+for (let i = 0; i < 256; i++) {
+  const c = i / 255;
+  LIN[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
 
 // มุมทั้ง 8 ของช่อง และขอบ 12 เส้น (คู่มุม)
 const CORNERS: [number, number, number][] = [
@@ -37,12 +45,13 @@ export function meshRegion(
   // ช่องที่ต้องมีจุดยอด: ช่วงของเรา บวกแถวด้านล่างอีกหนึ่ง เพราะสี่เหลี่ยมของเส้นขอบเราไปใช้ช่องข้างล่างด้วย
   const vx0 = Math.max(0, cx0 - 1), vy0 = Math.max(0, cy0 - 1), vz0 = Math.max(0, cz0 - 1);
   const w = cx1 - vx0, h = cy1 - vy0, dz = cz1 - vz0;
-  if (w <= 0 || h <= 0 || dz <= 0) return { pos: new Float32Array(0), nrm: new Float32Array(0), idx: new Uint32Array(0) };
+  if (w <= 0 || h <= 0 || dz <= 0) return { pos: new Float32Array(0), nrm: new Float32Array(0), col: new Float32Array(0), idx: new Uint32Array(0) };
   const vmap = new Int32Array(w * h * dz).fill(-1);
   const at = (x: number, y: number, z: number) => x - vx0 + w * (y - vy0 + h * (z - vz0));
 
   const pos: number[] = [];
   const nrm: number[] = [];
+  const col: number[] = [];
   const v = new Float32Array(8);
   let nv = 0;
 
@@ -78,6 +87,17 @@ export function meshRegion(
         const len = Math.hypot(gx, gy, gz) || 1;
         nrm.push(-gx / len, -gy / len, -gz / len);
 
+        // สีของผิวตรงนี้ = เฉลี่ยสีของมุมทั้ง 8 ให้น้ำหนักมุมที่อยู่ชิดผิวมากกว่า
+        // มุมที่ลึกเข้าไปในเนื้อยังเป็นสีหิมะเดิม ถ้าเฉลี่ยเท่ากันหมดสีที่ทาจะซีดลง
+        let cr = 0, cg = 0, cb = 0, cw = 0;
+        for (let c = 0; c < 8; c++) {
+          const [ox, oy, oz] = CORNERS[c];
+          const wt = 1 / (Math.abs(v[c]) + 0.15);
+          const ci = at3(f, x + ox, y + oy, z + oz) * 3;
+          cr += f.c[ci] * wt; cg += f.c[ci + 1] * wt; cb += f.c[ci + 2] * wt; cw += wt;
+        }
+        col.push(LIN[Math.round(cr / cw)], LIN[Math.round(cg / cw)], LIN[Math.round(cb / cw)]);
+
         vmap[at(x, y, z)] = nv++;
       }
 
@@ -108,7 +128,7 @@ export function meshRegion(
         }
       }
 
-  return { pos: new Float32Array(pos), nrm: new Float32Array(nrm), idx: new Uint32Array(idx) };
+  return { pos: new Float32Array(pos), nrm: new Float32Array(nrm), col: new Float32Array(col), idx: new Uint32Array(idx) };
 }
 
 export function meshAll(f: Field): Mesh {
