@@ -10,28 +10,24 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
   STROKES_MAX,
   applyStroke,
   createField,
   cutSide,
-  surfaceFrame,
+  unpackStrokes,
   type Field,
   type Stroke,
 } from "@/lib/christmas/sculpt";
 import { chunkCount, dirtyChunks, meshChunk, type Mesh } from "@/lib/christmas/sculptMesh";
-import { buildBackdrop } from "./villageScene";
-import { PROPS, buildProp, disposeProp, propSpec } from "./villageProps";
+import { buildBackdrop, skyEnvironment } from "./villageScene";
+import { ITEMS_MAX, PROPS, propSpec, type Item, type SavedWork, type Work } from "@/lib/christmas/villageWork";
+import { buildProp, disposeProp } from "./villageProps";
+import { placeProp } from "./sculptItems";
 import { snowSurface } from "./zoneScenery";
 
 export type SculptTool = "add" | "sub" | "smooth" | "drill" | "cut" | "stamp" | "paint" | "deco" | "orbit";
 
-// ของตกแต่งหนึ่งชิ้น เก็บตำแหน่งสุดท้ายตรง ๆ ไม่คำนวณจากเนื้อหิมะใหม่
-// ปั้นแก้ทีหลังของจึงไม่กระโดดไปไหน (ถ้าขุดใต้ของออกไป ของจะลอยอยู่ เหมือนเว็บต้นแบบ)
-export type Item = { k: string; x: number; y: number; z: number; nx: number; ny: number; nz: number; rot: number; sc: number };
-export type Work = { strokes: Stroke[]; items: Item[] };
-export const ITEMS_MAX = 30;
 
 export type StudioState = {
   canUndo: boolean;
@@ -54,6 +50,10 @@ export type SculptApi = {
   redo: () => void;
   reset: (seed: boolean) => void;
   work: () => Work;
+  // โหลดงานที่เคยบันทึก (จากหมู่บ้านหรือร่างในเครื่อง) มาปั้นต่อ ประวัติย้อนกลับเริ่มนับใหม่จากตรงนี้
+  load: (w: SavedWork) => boolean;
+  // รูปย่อ JPEG สี่เหลี่ยมจัตุรัส จัดกล้องให้เห็นทั้งตัวพร้อมฉากหลัง
+  snapshot: (size?: number) => string;
   thumbs: () => Record<string, string>;
 };
 
@@ -117,12 +117,10 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     mount.appendChild(overlay);
 
     const scene = new THREE.Scene();
-    const pm = new THREE.PMREMGenerator(renderer);
-    const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    pm.dispose();
+    const env = skyEnvironment(renderer, new THREE.Vector3(3.5, 6, 2.5));
     scene.environment = env;
     // งานปั้นต้องเห็นเงาบนรูปทรงชัดกว่าฉากทั่วไป จึงลดแสงรอบทิศลงให้แดดเป็นตัวปั้นรูป
-    scene.environmentIntensity = 0.32;
+    scene.environmentIntensity = 0.7;
     scene.fog = new THREE.Fog(0xdfe8f2, 22, 86);
     const backdrop = buildBackdrop({ trees: coarse ? 36 : 54 });
     scene.add(backdrop.group);
@@ -232,25 +230,8 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     scene.add(itemGroup);
     const up = new THREE.Vector3(0, 1, 0);
     const nv = new THREE.Vector3();
-    const basis = new THREE.Matrix4();
 
-    const placeObj = (obj: THREE.Object3D, it: Item) => {
-      const spec = propSpec(it.k);
-      obj.position.set(it.x, it.y, it.z);
-      obj.scale.setScalar(it.sc);
-      nv.set(it.nx, it.ny, it.nz);
-      if (spec?.align === "out") {
-        // ของแนบผิว (ตา จมูก กระดุม) วาดไว้หันหน้าทาง +Z และหัวขึ้นทาง +Y
-        // จัดให้ +Z ชี้ออกจากผิว และ +Y ชี้ขึ้นฟ้าเท่าที่ผิวตรงนั้นจะยอม จมูกจึงยื่นออก กระดุมเรียงลงตามตัว
-        const f = surfaceFrame(it.nx, it.ny, it.nz);
-        basis.set(f.ux, f.vx, it.nx, 0, f.uy, f.vy, it.ny, 0, f.uz, f.vz, it.nz, 0, 0, 0, 0, 1);
-        obj.quaternion.setFromRotationMatrix(basis);
-        obj.rotateZ(it.rot);
-      } else {
-        // ตั้งตรงเสมอ หันหน้าออกตามทิศผิวในแนวนอน (ผ้าพันคอ แขน หมวกก็ใช้แบบนี้)
-        obj.rotation.set(0, Math.atan2(it.nx, it.nz) + it.rot, 0);
-      }
-    };
+    const placeObj = placeProp;
     const rebuildItems = () => {
       for (const c of [...itemGroup.children]) {
         itemGroup.remove(c);
@@ -310,8 +291,29 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       };
     };
 
+    // ความสูงของผิวด้านบนสุดในแนวตั้งที่ผ่าน (x, z) หาจากเนื้อหิมะในตารางโดยตรง
+    const topAt = (x: number, z: number): number | null => {
+      const i = Math.round((x - field.ox) / field.cell);
+      const k = Math.round((z - field.oz) / field.cell);
+      if (i < 1 || k < 1 || i > field.nx - 2 || k > field.nz - 2) return null;
+      for (let j = field.ny - 2; j >= 1; j--) {
+        const v = field.d[i + field.nx * (j + field.ny * k)];
+        if (v <= 0) continue;
+        const above = field.d[i + field.nx * (j + 1 + field.ny * k)];
+        return field.oy + (j + v / (v - above)) * field.cell;
+      }
+      return null;
+    };
+
     const makeItem = (k: string, p: THREE.Vector3, n: THREE.Vector3): Item => {
       const spec = propSpec(k);
+      if (spec?.group === "หัว" && spec.align === "upright") {
+        // หมวก: แตะตรงไหนของหัวก็ได้ หมวกจะไปอยู่กลางยอดหัวเสมอ (แตะเฉียง ๆ หมวกจะไม่ไปเกาะข้างแก้ม)
+        const L = layerAt(p.y);
+        const cx = L?.cx ?? p.x, cz = L?.cz ?? p.z;
+        const top = topAt(cx, cz);
+        if (top !== null && top >= p.y - 0.05) return { k, x: cx, y: top - 0.015, z: cz, nx: 0, ny: 1, nz: 0, rot: 0, sc: 1 };
+      }
       if (spec?.align === "axis") {
         const L = layerAt(p.y);
         if (L) {
@@ -858,6 +860,51 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
           if (e.t === "s") strokes.push(...e.list);
         }
         return { strokes, items: items.map((x) => ({ ...x })) };
+      },
+      load: (w) => {
+        const strokes = unpackStrokes(w.strokes);
+        if (!strokes) return false;
+        base = strokes;
+        hist = [];
+        hp = 0;
+        items = (w.items ?? []).filter((it) => propSpec(it.k)).slice(0, ITEMS_MAX).map((x) => ({ ...x }));
+        selected = -1;
+        warnedFull = false;
+        replayField();
+        rebuildItems();
+        emit();
+        return true;
+      },
+      snapshot: (size = 200) => {
+        // ซ่อนตัวช่วยบนจอ จัดกล้องหน้าตรงเฉียงนิด ๆ ให้เห็นทั้งตัว แล้ววาดลงผ้าใบหลักหนึ่งเฟรม
+        // อ่านภาพจากผ้าใบทันทีในงานเดียวกัน (Safari ล้างผ้าใบ WebGL ข้ามเฟรม) แล้ววาดมุมเดิมกลับ
+        const helpers = [ring, selRing, ...(ghost ? [ghost] : [])];
+        const was = helpers.map((h) => h.visible);
+        helpers.forEach((h) => (h.visible = false));
+        const box = new THREE.Box3().setFromObject(sculpt).union(new THREE.Box3().setFromObject(itemGroup));
+        const ctr = box.isEmpty() ? new THREE.Vector3(0, 0.9, 0) : box.getCenter(new THREE.Vector3());
+        const sz = box.isEmpty() ? new THREE.Vector3(1, 1.8, 1) : box.getSize(new THREE.Vector3());
+        const cam = camera.clone();
+        const half = Math.max(sz.y, sz.x, sz.z) * 0.62;
+        // ภาพตัดเป็นจัตุรัสกลางจอ จอแนวตั้ง (มือถือ) ด้านกว้างแคบกว่า ต้องจัดระยะตามด้านที่แคบกว่า ไม่งั้นหัวขาด
+        const tanHalf = Math.tan((cam.fov * Math.PI) / 360) * Math.min(1, cam.aspect);
+        const dist = half / tanHalf + Math.max(sz.x, sz.z) * 0.5;
+        cam.position.copy(ctr).add(new THREE.Vector3(0.35, 0.22, 1).normalize().multiplyScalar(dist));
+        cam.lookAt(ctr);
+        cam.updateMatrixWorld();
+        renderer.render(scene, cam);
+        const src = renderer.domElement;
+        const side = Math.min(src.width, src.height);
+        const out = document.createElement("canvas");
+        out.width = out.height = size;
+        const ctx = out.getContext("2d");
+        if (ctx) {
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(src, (src.width - side) / 2, (src.height - side) / 2, side, side, 0, 0, size, size);
+        }
+        helpers.forEach((h, i) => (h.visible = was[i]));
+        renderer.render(scene, camera);
+        return out.toDataURL("image/jpeg", 0.84);
       },
       thumbs: makeThumbs,
     };

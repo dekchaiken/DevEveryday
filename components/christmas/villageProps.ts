@@ -11,27 +11,8 @@
 //             ของพวกนี้สมมาตรรอบตัว ถ้าเอาไปแปะที่ผิวจะเบี้ยวไปข้างเดียว
 import * as THREE from "three";
 
-export type PropAlign = "out" | "upright" | "axis";
-export type PropSpec = {
-  k: string;
-  label: string;
-  group: "หัว" | "หน้า" | "ตัว" | "ประดับ";
-  align: PropAlign;
-  // ขนาดโดยประมาณ ใช้ตัดสินใจว่าชนกันไหมตอนวาง
-  r: number;
-  // ช่วงมุมจากยอดก้อนที่ของชิ้นนี้ควรอยู่ (0 = ยอดพอดี, PI/2 = เส้นศูนย์สูตร)
-  // แตะนอกช่วงจะถูกดูดเข้ามาให้ เช่นหมวกยังไงก็ต้องอยู่บนหัว ไม่ใช่ข้างแก้ม
-  band: [number, number];
-  // ของชิ้นนี้ควรเกาะก้อนไหน แตะตรงไหนก็ย้ายไปก้อนนั้นให้
-  //   top  ก้อนบนสุด (หัว)   body ก้อนลำตัว   any  ก้อนที่แตะโดน
-  ball: "top" | "body" | "any";
-};
-
-const TOP: [number, number] = [0, 0.42]; // บนหัว
-const FACE: [number, number] = [0.75, 1.35]; // หน้า
-const NECK: [number, number] = [2.35, 2.75]; // ใต้หัว คือระดับคอพอดี
-const BODY: [number, number] = [1.0, 1.9]; // ลำตัว
-const FREE: [number, number] = [0.25, 2.1]; // วางได้เกือบทุกที่
+// รายชื่อและวิธีแปะของแต่ละชิ้นอยู่ใน lib/christmas/villageWork.ts (เซิร์ฟเวอร์ใช้ตรวจงานด้วย)
+export { PROPS, PROP_GROUPS, propSpec, type PropSpec, type PropAlign } from "@/lib/christmas/villageWork";
 
 // ---------- ที่เก็บรูปทรงและวัสดุใช้ซ้ำ ----------
 // เหตุผลเดียวกับ snowmanModel: วัสดุใหม่ทุกชิ้นต้องคอมไพล์เชเดอร์ใหม่ ซึ่งแพงมาก
@@ -277,54 +258,6 @@ const BUILDERS: Record<string, () => THREE.Group> = {
     return g;
   },
 };
-
-export const PROPS: PropSpec[] = [
-  { k: "hatTop", label: "หมวกทรงสูง", group: "หัว", align: "upright", r: 0.3, band: TOP, ball: "top" },
-  { k: "hatSanta", label: "หมวกซานตา", group: "หัว", align: "upright", r: 0.22, band: TOP, ball: "top" },
-  { k: "hatBeanie", label: "หมวกไหมพรม", group: "หัว", align: "upright", r: 0.22, band: TOP, ball: "top" },
-  { k: "earmuff", label: "ที่ปิดหู", group: "หัว", align: "axis", r: 0.22, band: [0.75, 1.15], ball: "top" },
-  { k: "eyes", label: "ดวงตา", group: "หน้า", align: "out", r: 0.11, band: FACE, ball: "top" },
-  { k: "nose", label: "จมูกแครอท", group: "หน้า", align: "out", r: 0.06, band: FACE, ball: "top" },
-  { k: "smile", label: "ปากยิ้ม", group: "หน้า", align: "out", r: 0.1, band: [1.0, 1.5], ball: "top" },
-  { k: "cheeks", label: "แก้มแดง", group: "หน้า", align: "out", r: 0.14, band: FACE, ball: "top" },
-  { k: "scarf", label: "ผ้าพันคอ", group: "ตัว", align: "axis", r: 0.24, band: NECK, ball: "top" },
-  { k: "buttons", label: "กระดุมถ่าน", group: "ตัว", align: "out", r: 0.1, band: BODY, ball: "body" },
-  { k: "arms", label: "แขนกิ่งไม้", group: "ตัว", align: "axis", r: 0.4, band: [1.3, 1.65], ball: "body" },
-  { k: "wreath", label: "พวงหรีด", group: "ประดับ", align: "out", r: 0.14, band: BODY, ball: "any" },
-  { k: "candycane", label: "ไม้เท้าลูกกวาด", group: "ประดับ", align: "upright", r: 0.12, band: FREE, ball: "any" },
-  { k: "gingerbread", label: "คุกกี้ขนมปังขิง", group: "ประดับ", align: "upright", r: 0.12, band: FREE, ball: "any" },
-  { k: "star", label: "ดาว", group: "ประดับ", align: "upright", r: 0.11, band: FREE, ball: "any" },
-  { k: "bell", label: "กระดิ่ง", group: "ประดับ", align: "upright", r: 0.09, band: FREE, ball: "any" },
-  { k: "gift", label: "กล่องของขวัญ", group: "ประดับ", align: "upright", r: 0.12, band: FREE, ball: "any" },
-  { k: "mitten", label: "ถุงมือ", group: "ประดับ", align: "upright", r: 0.09, band: FREE, ball: "any" },
-  { k: "snowflake", label: "เกล็ดหิมะ", group: "ประดับ", align: "out", r: 0.12, band: FREE, ball: "any" },
-];
-
-// ดูดมุมที่แตะเข้าช่วงที่ของชิ้นนั้นควรอยู่
-export function snapPhi(k: string, ph: number): number {
-  const b = BY_KIND.get(k)?.band;
-  if (!b) return ph;
-  return Math.min(b[1], Math.max(b[0], ph));
-}
-
-// ของชิ้นนี้ควรเกาะก้อนไหน แตะตรงไหนก็ย้ายไปให้ (หมวกขึ้นหัว กระดุมลงลำตัว)
-export function snapBall(k: string, tapped: number, ballCount: number): number {
-  const want = BY_KIND.get(k)?.ball ?? "any";
-  const last = Math.max(0, ballCount - 1);
-  if (want === "top") return last;
-  if (want === "body") return ballCount >= 3 ? last - 1 : 0;
-  return Math.min(last, Math.max(0, tapped));
-}
-
-export const PROP_GROUPS = ["หัว", "หน้า", "ตัว", "ประดับ"] as const;
-const BY_KIND = new Map(PROPS.map((p) => [p.k, p]));
-
-export function propSpec(k: string): PropSpec | undefined {
-  return BY_KIND.get(k);
-}
-export function isProp(k: string): boolean {
-  return BY_KIND.has(k);
-}
 
 // สร้างโมเดลของตกแต่งหนึ่งชิ้น (คนละชิ้นใช้รูปทรงและวัสดุร่วมกัน จึงสร้างซ้ำได้ถูก)
 export function buildProp(k: string): THREE.Group {

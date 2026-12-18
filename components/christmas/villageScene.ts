@@ -11,17 +11,18 @@ export type Backdrop = {
   dispose: () => void;
 };
 
-// ลานปั้นตรงกลางเรียบ ขอบนอกเป็นคลื่นหิมะ
+// ลานกลางเรียบ ขอบนอกเป็นคลื่นหิมะ ลานปั้นใช้ 9 เมตร หมู่บ้านขยายตามจำนวนตุ๊กตา
 export const CLEARING_R = 9;
 
-export function buildBackdrop(opts: { seed?: number; trees?: number } = {}): Backdrop {
+export function buildBackdrop(opts: { seed?: number; trees?: number; clearing?: number } = {}): Backdrop {
+  const C = opts.clearing ?? CLEARING_R;
   const group = new THREE.Group();
   const owned: { dispose: () => void }[] = [];
   const keep = <T extends { dispose: () => void }>(x: T) => (owned.push(x), x);
 
   // ฟ้าไล่สีแบบเช้าหิมะตก ขอบฟ้าอุ่นนิดหนึ่ง ด้านบนเย็น ไม่ให้เป็นสีเดียวแบน ๆ
   const sky = new THREE.Mesh(
-    keep(new THREE.SphereGeometry(120, 32, 20)),
+    keep(new THREE.SphereGeometry(Math.max(120, C + 110), 32, 20)),
     keep(
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
@@ -44,14 +45,18 @@ export function buildBackdrop(opts: { seed?: number; trees?: number } = {}): Bac
   group.add(sky);
 
   // ลานหิมะ: กลางเรียบไว้ปั้น ขอบนอกค่อย ๆ เป็นลูกคลื่น
-  const groundGeo = keep(new THREE.CircleGeometry(CLEARING_R, 96, 1));
+  // ต้องมีจุดยอดหลายวงจากกลางถึงขอบ (RingGeometry วงในรัศมีศูนย์)
+  // เดิมใช้ CircleGeometry(C, 96, 1) โดยเข้าใจว่า 1 คือจำนวนวง แต่ที่จริงคือมุมเริ่มต้น
+  // พื้นจึงเป็นสามเหลี่ยมยาวจากกลางถึงขอบ แสงถูกเกลี่ยตามแนวยาว เห็นเป็นแถบเทาเป็นรัศมีเวลามองจากมุมสูง
+  const groundGeo = keep(new THREE.RingGeometry(0, C, 128, Math.max(16, Math.round(C * 1.6))));
   {
     const pos = groundGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const y = pos.getY(i);
       const d = Math.hypot(x, y);
-      const w = Math.max(0, (d - 3.4) / (CLEARING_R - 3.4));
+      const flat = C - 5.6;
+      const w = Math.max(0, (d - flat) / (C - flat));
       pos.setZ(i, (Math.sin(x * 0.9) * Math.cos(y * 1.1) * 0.1 + Math.sin(d * 1.7) * 0.05) * w * w);
     }
     groundGeo.computeVertexNormals();
@@ -63,7 +68,7 @@ export function buildBackdrop(opts: { seed?: number; trees?: number } = {}): Bac
   group.add(ground);
 
   // ทุ่งหิมะกว้างรอบนอก ให้ขอบลานไม่เป็นเส้นตัดชัด
-  const far = new THREE.Mesh(keep(new THREE.CircleGeometry(90, 56)), keep(new THREE.MeshStandardMaterial({ color: 0xf2f7ff, roughness: 0.95 })));
+  const far = new THREE.Mesh(keep(new THREE.CircleGeometry(Math.max(90, C + 80), 56)), keep(new THREE.MeshStandardMaterial({ color: 0xf2f7ff, roughness: 0.95 })));
   far.rotation.x = -Math.PI / 2;
   far.position.y = -0.03;
   group.add(far);
@@ -73,7 +78,7 @@ export function buildBackdrop(opts: { seed?: number; trees?: number } = {}): Bac
   const hillMat = keep(new THREE.MeshStandardMaterial({ color: 0xe9f1fb, roughness: 0.96 }));
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2 + 0.3;
-    const r = 42 + (i % 3) * 7;
+    const r = Math.max(42, C + 34) + (i % 3) * 7;
     const w = 16 + (i % 4) * 5;
     const h = new THREE.Mesh(hillGeo, hillMat);
     h.scale.set(w, w * 0.26, w);
@@ -87,7 +92,7 @@ export function buildBackdrop(opts: { seed?: number; trees?: number } = {}): Bac
   const nTrees = opts.trees ?? 54;
   for (let i = 0; i < nTrees; i++) {
     const a = rnd() * Math.PI * 2;
-    const r = CLEARING_R + 0.4 + rnd() * 26;
+    const r = C + 0.4 + rnd() * 26;
     const t = miniPine(1.5 + rnd() * 2.6, 0.85 + rnd() * 0.5);
     t.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
     t.rotation.y = rnd() * Math.PI * 2;
@@ -98,7 +103,7 @@ export function buildBackdrop(opts: { seed?: number; trees?: number } = {}): Bac
   const cottages = [buildCottage({ body: "cream", lights: "warm" }), buildCottage({ body: "mint", lights: "warm" })];
   cottages.forEach((c, i) => {
     const a = -1.15 + i * 1.75;
-    const r = 13 + i * 2;
+    const r = C + 4 + i * 2;
     c.group.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
     c.group.rotation.y = -a + Math.PI / 2;
     c.group.scale.setScalar(1.25);
@@ -108,7 +113,7 @@ export function buildBackdrop(opts: { seed?: number; trees?: number } = {}): Bac
   // ของเล็ก ๆ วางรอบลาน ให้สายตามีอะไรให้ดูระหว่างปั้น
   for (let i = 0; i < 7; i++) {
     const a = rnd() * Math.PI * 2;
-    const r = CLEARING_R - 1.6 - rnd() * 1.8;
+    const r = C - 1.6 - rnd() * 1.8;
     const g = rnd() < 0.55 ? giftBox(0.3 + rnd() * 0.2, [0xc8323f, 0x2f7a4a, 0x3f74b8][i % 3], 0xf5e6b8) : candyCane();
     g.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
     g.rotation.y = rnd() * Math.PI * 2;
@@ -130,4 +135,39 @@ export function buildBackdrop(opts: { seed?: number; trees?: number } = {}): Bac
       });
     },
   };
+}
+
+// แสงสะท้อนรอบทิศจากฟ้าหิมะของเราเอง (แทน RoomEnvironment ที่เป็นห้องสตูดิโอมีโคมไฟสี่เหลี่ยมบนเพดาน)
+// หิมะมีผิวมันนิด ๆ ถ้าสะท้อนห้องจะเห็นแผ่นสี่เหลี่ยมเทา ๆ บนพื้นเวลามองจากมุมสูง
+// สะท้อนฟ้าจริง: ด้านบนฟ้าเย็น ขอบฟ้าสว่าง ด้านล่างขาวหิมะ และมีจุดแดดอุ่นตามทิศดวงอาทิตย์
+export function skyEnvironment(renderer: THREE.WebGLRenderer, sunDir = new THREE.Vector3(0.5, 0.75, 0.35)): THREE.Texture {
+  const s = new THREE.Scene();
+  const geo = new THREE.SphereGeometry(10, 48, 24);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const col = new Float32Array(pos.count * 3);
+  const top = new THREE.Color(0x8fb2d6), mid = new THREE.Color(0xe4ecf5), bot = new THREE.Color(0xf1f4f8);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const h = pos.getY(i) / 10;
+    if (h > 0) c.copy(mid).lerp(top, Math.pow(h, 0.7));
+    else c.copy(mid).lerp(bot, Math.pow(-h, 0.5));
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
+  s.add(new THREE.Mesh(geo, mat));
+  // ดวงอาทิตย์สว่างเกินหนึ่ง (HDR) ให้ผิวหิมะมีประกายตามทิศแดดจริง
+  const sunGeo = new THREE.SphereGeometry(0.9, 16, 12);
+  const sunMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff0d6).multiplyScalar(6) });
+  const sun = new THREE.Mesh(sunGeo, sunMat);
+  sun.position.copy(sunDir).normalize().multiplyScalar(8.5);
+  s.add(sun);
+  const pm = new THREE.PMREMGenerator(renderer);
+  const tex = pm.fromScene(s, 0.02).texture;
+  pm.dispose();
+  geo.dispose();
+  mat.dispose();
+  sunGeo.dispose();
+  sunMat.dispose();
+  return tex;
 }

@@ -1847,6 +1847,16 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
         >
           <Icon name="snowman" size={18} /> ตกแต่งตุ๊กตาหิมะ
         </button>
+        {/* โซนแยก: ปั้นตุ๊กตาเองอิสระ แล้วตั้งในหมู่บ้านของจังหวัด (คนละอย่างกับตุ๊กตาวางรอบต้นข้างบน) */}
+        <a
+          className="xmas-action"
+          href={`/Christmas/village?room=${room.id}`}
+          data-village-btn
+          data-tip="ปั้นตุ๊กตาเองแบบอิสระ แล้วตั้งในหมู่บ้านของจังหวัด"
+          onClick={() => markInternalNav()}
+        >
+          <Icon name="sparkle" size={18} /> หมู่บ้านปั้นหิมะ <span className="xmas-new">ใหม่</span>
+        </a>
         <button className="xmas-action" data-invite-btn onClick={() => setInviteOpen(true)}>
           <Icon name="users" size={18} /> ชวนเพื่อน
         </button>
