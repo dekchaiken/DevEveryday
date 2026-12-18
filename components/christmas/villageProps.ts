@@ -5,7 +5,7 @@
 //
 // แกนของทุกชิ้น: จุดกำเนิดคือจุดที่แตะผิวก้อนหิมะ และหันหน้าไปทาง +Z
 // align บอกว่าเวลาแปะแล้วให้วางตัวยังไง
-//   "out"     ปักออกตามแนวตั้งฉากกับผิว (จมูก กระดุม ตา)
+//   "out"     แนบผิว แกน +Z ของโมเดลชี้ออกตั้งฉากกับผิว และ +Y ชี้ขึ้นฟ้าให้มากที่สุด (จมูก กระดุม ตา)
 //   "upright" ตั้งตรงเสมอ หันหน้าตามมุมที่แปะ (หมวก พวงหรีด ของห้อย)
 //   "axis"    อยู่กลางแกนของก้อน ที่ความสูงตามมุมที่แปะ (ผ้าพันคอ แขน ที่ปิดหู)
 //             ของพวกนี้สมมาตรรอบตัว ถ้าเอาไปแปะที่ผิวจะเบี้ยวไปข้างเดียว
@@ -87,7 +87,10 @@ const BUILDERS: Record<string, () => THREE.Group> = {
     const cone = mesh(CONE(0.2, 0.36, 18), red, 0, 0.2, 0);
     cone.rotation.z = 0.2;
     g.add(cone);
-    g.add(mesh(TORUS(0.2, 0.05, 10, 26), fur, 0, 0.04, 0));
+    // วงขนหมวกนอนราบรอบหัว (TorusGeometry ตั้งต้นตั้งตรง ต้องพลิกลงก่อน)
+    const brim = mesh(TORUS(0.2, 0.05, 10, 26), fur, 0, 0.04, 0);
+    brim.rotation.x = Math.PI / 2;
+    g.add(brim);
     g.add(mesh(SPHERE(0.07), fur, 0.14, 0.36, 0));
     return g;
   },
@@ -96,16 +99,17 @@ const BUILDERS: Record<string, () => THREE.Group> = {
     const c = std(0x3f74b8, 0.92);
     const cap = mesh(G("beanie", () => new THREE.SphereGeometry(0.21, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55)), c, 0, 0.02, 0);
     g.add(cap);
-    g.add(mesh(TORUS(0.2, 0.045, 10, 26), std(0xfdfbf6, 0.95), 0, 0.03, 0));
+    const fold = mesh(TORUS(0.2, 0.045, 10, 26), std(0xfdfbf6, 0.95), 0, 0.03, 0);
+    fold.rotation.x = Math.PI / 2;
+    g.add(fold);
     g.add(mesh(SPHERE(0.075, 12, 10), std(0xfdfbf6, 0.95), 0, 0.24, 0));
     return g;
   },
   earmuff: () => {
     const g = new THREE.Group();
     const c = std(0xe0607e, 0.85);
-    const band = mesh(TORUS(0.21, 0.022, 8, 24), std(0x2a2a33, 0.5), 0, 0.02, 0);
-    band.rotation.y = Math.PI / 2;
-    g.add(band);
+    // ก้านคาดเป็นครึ่งวงโค้งข้ามหัวจากหูซ้ายไปหูขวา
+    g.add(mesh(TORUS(0.21, 0.022, 8, 24, Math.PI), std(0x2a2a33, 0.5), 0, -0.02, 0));
     for (const s of [-1, 1]) g.add(mesh(SPHERE(0.085, 14, 10), c, s * 0.2, -0.04, 0));
     return g;
   },
@@ -257,7 +261,9 @@ const BUILDERS: Record<string, () => THREE.Group> = {
     const c = std(0xc8323f, 0.9);
     g.add(mesh(G("mittenBody", () => new THREE.CapsuleGeometry(0.05, 0.08, 4, 10)), c, 0, 0.09, 0));
     g.add(mesh(G("mittenThumb", () => new THREE.CapsuleGeometry(0.025, 0.04, 4, 8)), c, 0.055, 0.08, 0));
-    g.add(mesh(TORUS(0.052, 0.018, 8, 16), std(0xfdfbf6, 0.95), 0, 0.03, 0));
+    const cuff = mesh(TORUS(0.052, 0.018, 8, 16), std(0xfdfbf6, 0.95), 0, 0.03, 0);
+    cuff.rotation.x = Math.PI / 2;
+    g.add(cuff);
     return g;
   },
   snowflake: () => {

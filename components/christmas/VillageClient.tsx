@@ -1,118 +1,306 @@
 "use client";
 
-// หน้าหมู่บ้านปั้นหิมะ: แผงเลือกของอยู่ข้าง ฉากปั้นอยู่กลาง
+// หน้าหมู่บ้านปั้นหิมะ: ฉากปั้นเต็มจอ แถบเครื่องมือมุมขวาล่าง ถาดของตกแต่งด้านซ้าย
 // โซนนี้แยกจากลานหลัก มีตุ๊กตาเป็นคอลเลกชันของตัวเอง ไม่เกี่ยวกับช่องตุ๊กตาในลาน
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { BALLS_MAX, ITEMS_MAX, type Build } from "@/lib/christmas/village";
+import { STAMPS } from "@/lib/christmas/sculpt";
 import { PROP_GROUPS, PROPS } from "./villageProps";
-import type { StudioApi } from "./VillageStudio";
+import { ITEMS_MAX, type SculptApi, type SculptTool, type StudioState } from "./SculptStudio";
 import "./village.css";
 
 // ฉากสามมิติโหลดเฉพาะฝั่งเบราว์เซอร์ หน้าจึงขึ้นเร็วและไม่พังตอนเรนเดอร์ฝั่งเซิร์ฟเวอร์
-const VillageStudio = dynamic(() => import("./VillageStudio"), {
+const SculptStudio = dynamic(() => import("./SculptStudio"), {
   ssr: false,
-  loading: () => <div className="xv-canvas xv-loading">กำลังเตรียมลานหิมะ…</div>,
+  loading: () => <div className="xs-stage xv-loading">กำลังเตรียมลานหิมะ…</div>,
 });
 
+const TOOLS: { k: SculptTool; label: string; hint: string }[] = [
+  { k: "add", label: "เติม", hint: "กดค้างหรือลากบนตัวเพื่อโปะหิมะ · กดบนพื้นเพื่อเริ่มก้อนใหม่" },
+  { k: "sub", label: "ขุด", hint: "ลากบนตัวเพื่อขุดออก ลากซ้ำที่เดิมจะลึกขึ้น" },
+  { k: "smooth", label: "เกลี่ย", hint: "ลากบนผิวที่ขรุขระให้เรียบเนียน" },
+  { k: "drill", label: "เจาะ", hint: "แตะเพื่อเจาะรู หรือลากเพื่อสลักเป็นร่อง เช่น ปาก คิ้ว" },
+  { k: "cut", label: "เลื่อย", hint: "ลากเส้นผ่านส่วนที่จะตัด ฝั่งที่เล็กกว่าจะถูกตัดทิ้ง" },
+  { k: "stamp", label: "แม่พิมพ์", hint: "เลือกรูปแล้วแตะบนตัว จะปั๊มเป็นลายนูน" },
+  { k: "paint", label: "ทาสี", hint: "เลือกสีแล้วลากบนตัว · สีขาวคือลบสีกลับเป็นหิมะ" },
+  { k: "deco", label: "ของแต่ง", hint: "เลือกของจากถาด แล้วแตะบนตัวตรงที่จะวาง" },
+  { k: "orbit", label: "หมุนดู", hint: "ลากเพื่อหมุนดูรอบตัว · ล้อเมาส์หรือสองนิ้วเพื่อซูม" },
+];
+
+// สีที่เข้ากับธีมคริสต์มาส ไม่ใช่วงล้อสีเต็มรูปแบบ จะได้ไม่ออกมาจัดจ้านเกินฉาก
+const COLORS: { hex: number; label: string }[] = [
+  { hex: 0xffffff, label: "หิมะ (ลบสี)" },
+  { hex: 0xc0354c, label: "แดงเบอร์รี" },
+  { hex: 0x2f7a4a, label: "เขียวสน" },
+  { hex: 0xe0a83a, label: "ทอง" },
+  { hex: 0x3f74b8, label: "ฟ้าน้ำแข็ง" },
+  { hex: 0xf2a7b8, label: "ชมพูลูกกวาด" },
+  { hex: 0x7a4a2a, label: "น้ำตาลไม้" },
+  { hex: 0x2b2b30, label: "ดำถ่าน" },
+];
+
+const BRUSHED: SculptTool[] = ["add", "sub", "smooth", "drill", "stamp", "paint"];
+const hexCss = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
+
 export default function VillageClient({ roomId, roomName }: { roomId: string; roomName: string }) {
-  const api = useRef<StudioApi | null>(null);
-  const [build, setBuild] = useState<Build>({ balls: [], items: [] });
-  const [hint, setHint] = useState("ลากนิ้วบนลานหิมะเพื่อกลิ้งก้อนให้โต");
+  const api = useRef<SculptApi | null>(null);
+  const binRef = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState<StudioState>({ canUndo: false, canRedo: false, strokes: 0, items: 0, selected: false, overBin: false });
+  const [tool, setTool] = useState<SculptTool>("add");
+  const [hint, setHint] = useState(TOOLS[0].hint);
+  const [brush, setBrush] = useState(0.11);
+  const [color, setColor] = useState(COLORS[1].hex);
+  const [stamp, setStamp] = useState(0);
+  const [straight, setStraight] = useState(false);
   const [group, setGroup] = useState<(typeof PROP_GROUPS)[number]>("หัว");
   const [picked, setPicked] = useState<string | null>(null);
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [askReset, setAskReset] = useState(false);
 
-  const onReady = useCallback((a: StudioApi) => {
+  const onReady = useCallback((a: SculptApi) => {
     api.current = a;
   }, []);
+  const onState = useCallback((s: StudioState) => setState(s), []);
+
+  const choose = (t: SculptTool) => {
+    setTool(t);
+    setPicked(null);
+    api.current?.setTool(t);
+    setHint(TOOLS.find((x) => x.k === t)?.hint ?? "");
+  };
+
+  // รูปย่อของตกแต่งวาดตอนเปิดถาดครั้งแรก ไม่ถ่วงตอนโหลดหน้า
+  useEffect(() => {
+    if (tool !== "deco" || Object.keys(thumbs).length || !api.current) return;
+    const id = window.setTimeout(() => setThumbs(api.current?.thumbs() ?? {}), 30);
+    return () => window.clearTimeout(id);
+  }, [tool, thumbs]);
+
+  // ปุ่มลัดบนคอม: ⌘Z / Ctrl+Z ย้อนกลับ, ⇧⌘Z / Ctrl+Y ทำซ้ำ
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) api.current?.undo();
+      else if ((k === "z" && e.shiftKey) || k === "y") api.current?.redo();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const items = useMemo(() => PROPS.filter((p) => p.group === group), [group]);
-  const started = build.balls.length > 0;
-  const full = build.balls.length >= BALLS_MAX;
+  const showBin = tool === "deco" || state.selected;
 
   return (
-    <main className="xv">
+    <main className={state.selected ? "xv has-sel" : "xv"}>
       <header className="xv-top">
-        <Link className="xv-back" href={`/Christmas?room=${roomId}`}>
-          ← กลับลานคริสต์มาส
+        <Link className="xv-btn" href={`/Christmas?room=${roomId}`} aria-label="กลับลานคริสต์มาส">
+          ← <span className="xv-back-label">ลานคริสต์มาส</span>
         </Link>
         <div className="xv-title">
           <b>หมู่บ้านปั้นหิมะ</b>
           <small>{roomName}</small>
         </div>
-        <div className="xv-count">
-          ก้อน {build.balls.length}/{BALLS_MAX} · ของ {build.items.length}/{ITEMS_MAX}
+        <div className="xv-actions">
+          <button type="button" className="xv-btn" onClick={() => api.current?.undo()} disabled={!state.canUndo} title="ย้อนกลับ (Ctrl+Z)">
+            ย้อนกลับ
+          </button>
+          <button type="button" className="xv-btn" onClick={() => api.current?.redo()} disabled={!state.canRedo} title="ทำซ้ำ (Ctrl+Y)">
+            ทำซ้ำ
+          </button>
+          <button type="button" className="xv-btn" onClick={() => setAskReset(true)}>
+            เริ่มใหม่
+          </button>
         </div>
       </header>
 
-      <div className="xv-body">
-        <section className="xv-stage">
-          <VillageStudio onChange={setBuild} onHint={setHint} onReady={onReady} />
-          <p className="xv-hint" aria-live="polite">
-            {hint}
-          </p>
-          <div className="xv-tools">
-            <button
-              type="button"
-              className="xv-tool"
-              onClick={() => {
-                api.current?.undo();
-                setPicked(null);
-              }}
-              disabled={!started && build.items.length === 0}
-            >
-              ย้อนกลับ
-            </button>
-            <button
-              type="button"
-              className="xv-tool"
-              onClick={() => {
-                api.current?.reset();
-                setPicked(null);
-              }}
-              disabled={!started}
-            >
-              เริ่มใหม่
-            </button>
-          </div>
-        </section>
+      <section className="xv-body">
+        <SculptStudio onState={onState} onHint={setHint} onReady={onReady} binRef={binRef} />
 
-        <aside className="xv-side">
-          <nav className="xv-tabs" aria-label="หมวดของตกแต่ง">
-            {PROP_GROUPS.map((g) => (
-              <button key={g} type="button" className={group === g ? "is-on" : ""} aria-pressed={group === g} onClick={() => setGroup(g)}>
-                {g}
+        <p className="xv-hint" aria-live="polite">
+          {hint}
+        </p>
+        <p className="xv-count">
+          ของแต่ง {state.items}/{ITEMS_MAX}
+        </p>
+
+        {askReset && (
+          <div className="xv-ask" role="dialog" aria-label="เริ่มใหม่">
+            <p>เริ่มปั้นใหม่ทั้งหมด? ที่ปั้นไว้จะหายไป</p>
+            <div>
+              <button
+                type="button"
+                className="xv-btn is-main"
+                onClick={() => {
+                  api.current?.reset(true);
+                  setAskReset(false);
+                }}
+              >
+                ตุ๊กตาพื้นฐาน
+              </button>
+              <button
+                type="button"
+                className="xv-btn"
+                onClick={() => {
+                  api.current?.reset(false);
+                  setAskReset(false);
+                  choose("add");
+                }}
+              >
+                ลานว่าง
+              </button>
+              <button type="button" className="xv-btn" onClick={() => setAskReset(false)}>
+                ยกเลิก
+              </button>
+            </div>
+          </div>
+        )}
+
+        {tool === "deco" && (
+          <aside className="xv-tray" aria-label="ถาดของตกแต่ง">
+            <nav className="xv-tabs">
+              {PROP_GROUPS.map((g) => (
+                <button key={g} type="button" className={group === g ? "is-on" : ""} aria-pressed={group === g} onClick={() => setGroup(g)}>
+                  {g}
+                </button>
+              ))}
+            </nav>
+            <div className="xv-grid" role="listbox" aria-label={`ของตกแต่งหมวด${group}`}>
+              {items.map((p) => (
+                <button
+                  key={p.k}
+                  type="button"
+                  role="option"
+                  aria-selected={picked === p.k}
+                  className={picked === p.k ? "xv-item is-on" : "xv-item"}
+                  onClick={() => {
+                    const next = picked === p.k ? null : p.k;
+                    setPicked(next);
+                    api.current?.pickItem(next);
+                  }}
+                >
+                  {thumbs[p.k] ? <img src={thumbs[p.k]} alt="" width={48} height={48} /> : <span className="xv-item-dot" aria-hidden />}
+                  <span>{p.label}</span>
+                </button>
+              ))}
+            </div>
+          </aside>
+        )}
+
+        <div ref={binRef} className={`xv-bin${showBin ? " is-show" : ""}${state.overBin ? " is-hot" : ""}`} aria-hidden={!showBin}>
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden>
+            <path d="M5 7h14l-1.2 12.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 7Zm3-3h8l1 2H7l1-2Z" fill="currentColor" />
+          </svg>
+          <span>ลากมาทิ้ง</span>
+        </div>
+
+        <div className="xv-dock">
+          {state.selected ? (
+            <div className="xv-ctx" aria-label="ปรับของที่เลือก">
+              <button type="button" className="xv-btn" onClick={() => api.current?.itemAction("rotL")}>
+                หมุนซ้าย
+              </button>
+              <button type="button" className="xv-btn" onClick={() => api.current?.itemAction("rotR")}>
+                หมุนขวา
+              </button>
+              <button type="button" className="xv-btn" onClick={() => api.current?.itemAction("smaller")}>
+                เล็กลง
+              </button>
+              <button type="button" className="xv-btn" onClick={() => api.current?.itemAction("bigger")}>
+                ใหญ่ขึ้น
+              </button>
+              <button type="button" className="xv-btn is-danger" onClick={() => api.current?.itemAction("delete")}>
+                ลบ
+              </button>
+            </div>
+          ) : (
+            (BRUSHED.includes(tool) || tool === "cut") && (
+              <div className="xv-ctx">
+                {BRUSHED.includes(tool) && (
+                  <label className="xv-size">
+                    ขนาด
+                    <input
+                      type="range"
+                      min={0.05}
+                      max={0.22}
+                      step={0.01}
+                      value={brush}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        setBrush(v);
+                        api.current?.setBrush(v);
+                      }}
+                    />
+                  </label>
+                )}
+                {tool === "paint" && (
+                  <div className="xv-swatches" role="radiogroup" aria-label="สี">
+                    {COLORS.map((c) => (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        role="radio"
+                        aria-checked={color === c.hex}
+                        aria-label={c.label}
+                        title={c.label}
+                        className={color === c.hex ? "is-on" : ""}
+                        style={{ background: hexCss(c.hex) }}
+                        onClick={() => {
+                          setColor(c.hex);
+                          api.current?.setColor(c.hex);
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+                {tool === "stamp" && (
+                  <div className="xv-seg" role="radiogroup" aria-label="รูปแม่พิมพ์">
+                    {STAMPS.map((s, i) => (
+                      <button
+                        key={s}
+                        type="button"
+                        role="radio"
+                        aria-checked={stamp === i}
+                        className={stamp === i ? "is-on" : ""}
+                        onClick={() => {
+                          setStamp(i);
+                          api.current?.setStamp(i);
+                        }}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {tool === "cut" && (
+                  <button
+                    type="button"
+                    className={straight ? "xv-btn is-on" : "xv-btn"}
+                    aria-pressed={straight}
+                    onClick={() => {
+                      setStraight(!straight);
+                      api.current?.setStraight(!straight);
+                    }}
+                  >
+                    ตัดตรง {straight ? "เปิด" : "ปิด"}
+                  </button>
+                )}
+              </div>
+            )
+          )}
+
+          <nav className="xv-tools" role="radiogroup" aria-label="เครื่องมือ">
+            {TOOLS.map((t) => (
+              <button key={t.k} type="button" role="radio" aria-checked={tool === t.k} className={tool === t.k ? "is-on" : ""} onClick={() => choose(t.k)}>
+                {t.label}
               </button>
             ))}
           </nav>
-
-          <div className="xv-grid" role="listbox" aria-label={`ของตกแต่งหมวด${group}`}>
-            {items.map((p) => (
-              <button
-                key={p.k}
-                type="button"
-                role="option"
-                aria-selected={picked === p.k}
-                className={picked === p.k ? "xv-item is-on" : "xv-item"}
-                disabled={!started}
-                onClick={() => {
-                  setPicked(p.k);
-                  api.current?.addItem(p.k);
-                }}
-              >
-                <span className="xv-item-dot" aria-hidden />
-                <span>{p.label}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="xv-steps">
-            <p className={started ? "is-done" : "is-now"}>1 · กลิ้งก้อนหิมะให้โตแล้วปล่อย</p>
-            <p className={build.balls.length >= 2 ? "is-done" : started ? "is-now" : ""}>2 · กลิ้งก้อนต่อไปซ้อนขึ้นเป็นตัว{full ? " (ครบแล้ว)" : ""}</p>
-            <p className={build.items.length ? "is-done" : build.balls.length >= 2 ? "is-now" : ""}>3 · เลือกของจากแผงนี้แล้วแตะบนตัว</p>
-          </div>
-        </aside>
-      </div>
+        </div>
+      </section>
     </main>
   );
 }

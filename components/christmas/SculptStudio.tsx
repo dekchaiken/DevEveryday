@@ -1,0 +1,948 @@
+"use client";
+
+// หน้าปั้นตุ๊กตาหิมะแบบอิสระ (เฟส B)
+//
+// เนื้อหิมะเป็นสนามความหนาแน่นใน lib/christmas/sculpt.ts ทุกเครื่องมือปั้นคือแปรงหนึ่งแบบ
+// ของตกแต่งเป็นโมเดลแยก วางบนผิวตรงไหนก็ได้ เก็บตำแหน่งและทิศไว้ตรง ๆ
+// ประวัติเก็บเป็นรายการ "สิ่งที่ทำ" ย้อนกลับ/ทำซ้ำได้ทั้งแปรงและของตกแต่ง
+//
+// ส่วนนี้ดูแลแค่ฉากสามมิติกับการแตะ ปุ่มและแผงทั้งหมดอยู่ใน VillageClient
+import { useEffect, useRef, useState, type RefObject } from "react";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import {
+  STROKES_MAX,
+  applyStroke,
+  createField,
+  cutSide,
+  surfaceFrame,
+  type Field,
+  type Stroke,
+} from "@/lib/christmas/sculpt";
+import { chunkCount, dirtyChunks, meshChunk, type Mesh } from "@/lib/christmas/sculptMesh";
+import { buildBackdrop } from "./villageScene";
+import { PROPS, buildProp, disposeProp, propSpec } from "./villageProps";
+import { snowSurface } from "./zoneScenery";
+
+export type SculptTool = "add" | "sub" | "smooth" | "drill" | "cut" | "stamp" | "paint" | "deco" | "orbit";
+
+// ของตกแต่งหนึ่งชิ้น เก็บตำแหน่งสุดท้ายตรง ๆ ไม่คำนวณจากเนื้อหิมะใหม่
+// ปั้นแก้ทีหลังของจึงไม่กระโดดไปไหน (ถ้าขุดใต้ของออกไป ของจะลอยอยู่ เหมือนเว็บต้นแบบ)
+export type Item = { k: string; x: number; y: number; z: number; nx: number; ny: number; nz: number; rot: number; sc: number };
+export type Work = { strokes: Stroke[]; items: Item[] };
+export const ITEMS_MAX = 30;
+
+export type StudioState = {
+  canUndo: boolean;
+  canRedo: boolean;
+  strokes: number;
+  items: number;
+  selected: boolean; // มีของตกแต่งถูกเลือกอยู่ (โชว์ปุ่มหมุน ย่อ ขยาย ลบ)
+  overBin: boolean; // กำลังลากของไปเหนือถังขยะ
+};
+
+export type SculptApi = {
+  setTool: (t: SculptTool) => void;
+  setBrush: (r: number) => void;
+  setColor: (hex: number) => void;
+  setStamp: (i: number) => void;
+  setStraight: (on: boolean) => void;
+  pickItem: (k: string | null) => void;
+  itemAction: (a: "rotL" | "rotR" | "bigger" | "smaller" | "delete") => void;
+  undo: () => void;
+  redo: () => void;
+  reset: (seed: boolean) => void;
+  work: () => Work;
+  thumbs: () => Record<string, string>;
+};
+
+type Props = {
+  onState: (s: StudioState) => void;
+  onHint: (text: string) => void;
+  onReady: (api: SculptApi) => void;
+  binRef: RefObject<HTMLElement | null>;
+};
+
+// ตุ๊กตาตั้งต้นสามก้อน ปั้นต่อจากตรงนี้ได้เลย ไม่ต้องเริ่มจากศูนย์
+const SEED: Stroke[] = [
+  { k: "add", x: 0, y: 0.42, z: 0, r: 0.46, s: 1 },
+  { k: "add", x: 0, y: 1.08, z: 0, r: 0.34, s: 1 },
+  { k: "add", x: 0, y: 1.56, z: 0, r: 0.24, s: 1 },
+  { k: "smooth", x: 0, y: 0.82, z: 0, r: 0.3, s: 0.7 },
+  { k: "smooth", x: 0, y: 1.36, z: 0, r: 0.22, s: 0.7 },
+];
+
+// ของตกแต่งวาดไว้สำหรับก้อนรัศมีราวนี้ (ขนาดหัวตุ๊กตาตั้งต้น)
+const REF_R = 0.24;
+
+type Entry = { t: "s"; list: Stroke[] } | { t: "i"; before: Item[]; after: Item[] };
+
+export default function SculptStudio({ onState, onHint, onReady, binRef }: Props) {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const cbs = useRef({ onState, onHint, onReady });
+  cbs.current = { onState, onHint, onReady };
+  const [lost, setLost] = useState(false);
+
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return;
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: !coarse, powerPreference: "high-performance" });
+    } catch {
+      setLost(true);
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarse ? 1.75 : 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.style.touchAction = "none";
+    renderer.domElement.style.display = "block";
+    mount.appendChild(renderer.domElement);
+
+    // เส้นตัดของเลื่อย วาดเป็น SVG ทับฉาก ไม่ต้องเรนเดอร์สามมิติ
+    const svgNS = "http://www.w3.org/2000/svg";
+    const overlay = document.createElementNS(svgNS, "svg");
+    overlay.setAttribute("class", "xs-overlay");
+    const sawLine = document.createElementNS(svgNS, "line");
+    sawLine.setAttribute("class", "xs-saw");
+    overlay.appendChild(sawLine);
+    overlay.style.display = "none";
+    mount.appendChild(overlay);
+
+    const scene = new THREE.Scene();
+    const pm = new THREE.PMREMGenerator(renderer);
+    const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    pm.dispose();
+    scene.environment = env;
+    // งานปั้นต้องเห็นเงาบนรูปทรงชัดกว่าฉากทั่วไป จึงลดแสงรอบทิศลงให้แดดเป็นตัวปั้นรูป
+    scene.environmentIntensity = 0.32;
+    scene.fog = new THREE.Fog(0xdfe8f2, 22, 86);
+    const backdrop = buildBackdrop({ trees: coarse ? 36 : 54 });
+    scene.add(backdrop.group);
+
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 300);
+    camera.position.set(2.2, 1.9, 3.6);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.9, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.minDistance = 1.3;
+    controls.maxDistance = 7;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.enablePan = false;
+
+    // แดดเฉียงอุ่น ฟ้าอมฟ้าเก็บด้านมืดให้ออกฟ้าเย็นไม่ใช่เทา และไฟขอบแยกตัวออกจากฉากหลัง
+    const sun = new THREE.DirectionalLight(0xfff0d6, 1.9);
+    sun.position.set(3.5, 6, 2.5);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+    sun.shadow.radius = 3;
+    sun.shadow.normalBias = 0.02;
+    const sc = sun.shadow.camera;
+    sc.left = -2.2; sc.right = 2.2; sc.top = 3; sc.bottom = -1.2; sc.near = 1; sc.far = 14;
+    scene.add(sun, new THREE.HemisphereLight(0xb8d2ee, 0xf3e9da, 0.55));
+    const rim = new THREE.DirectionalLight(0xbfe0ff, 0.5);
+    rim.position.set(-3, 2.5, -4);
+    scene.add(rim);
+
+    // ---------- เนื้อหิมะ ----------
+    // มือถือใช้ตารางหยาบลงนิดหนึ่ง ผิวยังเนียนแต่คำนวณน้อยลงเกือบครึ่ง (วัดไว้ใน docs/snow-village.md)
+    const N = coarse ? 48 : 56;
+    const SPAN = 2.24;
+    const CELL = SPAN / N;
+    // แถวล่างสุดของตารางเป็นอากาศเสมอ เลยวางต่ำกว่าพื้นนิดหนึ่ง ฐานตุ๊กตาจะเรียบพอดีพื้น
+    const newField = () => createField(N, N, N, CELL, -SPAN / 2, -CELL * 1.5, -SPAN / 2);
+    let field: Field = newField();
+
+    // วัสดุตัวหิมะชุดเดียวทุกก้อนย่อย สีมาจากสีต่อจุดยอด (ทาสี) วัสดุจึงต้องเปิด vertexColors
+    const snowMat = snowSurface();
+    snowMat.vertexColors = true;
+    const sculpt = new THREE.Group();
+    scene.add(sculpt);
+    const [kx, ky, kz] = chunkCount(field);
+    const chunks: (THREE.Mesh | null)[] = new Array(kx * ky * kz).fill(null);
+
+    const setChunk = (id: number, m: Mesh) => {
+      const old = chunks[id];
+      if (old) {
+        old.geometry.dispose();
+        sculpt.remove(old);
+        chunks[id] = null;
+      }
+      if (m.idx.length === 0) return;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(m.pos, 3));
+      g.setAttribute("normal", new THREE.BufferAttribute(m.nrm, 3));
+      g.setAttribute("color", new THREE.BufferAttribute(m.col, 3));
+      g.setIndex(new THREE.BufferAttribute(m.idx, 1));
+      g.computeBoundingSphere();
+      const mesh = new THREE.Mesh(g, snowMat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      sculpt.add(mesh);
+      chunks[id] = mesh;
+    };
+    const remeshAll = () => {
+      for (let i = 0; i < chunks.length; i++) setChunk(i, meshChunk(field, i));
+    };
+    const doStroke = (st: Stroke) => {
+      const box = applyStroke(field, st);
+      for (const id of dirtyChunks(field, box)) setChunk(id, meshChunk(field, id));
+    };
+
+    // ---------- ประวัติ ----------
+    let base: Stroke[] = SEED.slice();
+    let hist: Entry[] = [];
+    let hp = 0; // จำนวนรายการที่ใช้อยู่ ที่เกินจากนี้คือของที่ย้อนกลับไปแล้ว รอทำซ้ำ
+    let items: Item[] = [];
+    let strokeCount = base.length;
+    let selected = -1;
+    let overBin = false;
+
+    const countStrokes = () => base.length + hist.slice(0, hp).reduce((n, e) => n + (e.t === "s" ? e.list.length : 0), 0);
+    const emit = () => {
+      strokeCount = countStrokes();
+      cbs.current.onState({ canUndo: hp > 0, canRedo: hp < hist.length, strokes: strokeCount, items: items.length, selected: selected >= 0, overBin });
+    };
+    const push = (e: Entry) => {
+      hist.length = hp; // ทำอะไรใหม่หลังย้อนกลับ = ทิ้งรายการที่รอทำซ้ำ
+      hist.push(e);
+      hp++;
+      emit();
+    };
+    const replayField = () => {
+      field = newField();
+      for (const st of base) applyStroke(field, st);
+      for (let i = 0; i < hp; i++) {
+        const e = hist[i];
+        if (e.t === "s") for (const st of e.list) applyStroke(field, st);
+      }
+      remeshAll();
+    };
+
+    // ---------- ของตกแต่ง ----------
+    const itemGroup = new THREE.Group();
+    scene.add(itemGroup);
+    const up = new THREE.Vector3(0, 1, 0);
+    const nv = new THREE.Vector3();
+    const basis = new THREE.Matrix4();
+
+    const placeObj = (obj: THREE.Object3D, it: Item) => {
+      const spec = propSpec(it.k);
+      obj.position.set(it.x, it.y, it.z);
+      obj.scale.setScalar(it.sc);
+      nv.set(it.nx, it.ny, it.nz);
+      if (spec?.align === "out") {
+        // ของแนบผิว (ตา จมูก กระดุม) วาดไว้หันหน้าทาง +Z และหัวขึ้นทาง +Y
+        // จัดให้ +Z ชี้ออกจากผิว และ +Y ชี้ขึ้นฟ้าเท่าที่ผิวตรงนั้นจะยอม จมูกจึงยื่นออก กระดุมเรียงลงตามตัว
+        const f = surfaceFrame(it.nx, it.ny, it.nz);
+        basis.set(f.ux, f.vx, it.nx, 0, f.uy, f.vy, it.ny, 0, f.uz, f.vz, it.nz, 0, 0, 0, 0, 1);
+        obj.quaternion.setFromRotationMatrix(basis);
+        obj.rotateZ(it.rot);
+      } else {
+        // ตั้งตรงเสมอ หันหน้าออกตามทิศผิวในแนวนอน (ผ้าพันคอ แขน หมวกก็ใช้แบบนี้)
+        obj.rotation.set(0, Math.atan2(it.nx, it.nz) + it.rot, 0);
+      }
+    };
+    const rebuildItems = () => {
+      for (const c of [...itemGroup.children]) {
+        itemGroup.remove(c);
+        disposeProp(c);
+      }
+      items.forEach((it, i) => {
+        const o = buildProp(it.k);
+        o.userData.item = i;
+        o.traverse((c) => {
+          c.castShadow = true;
+          c.userData.item = i;
+        });
+        placeObj(o, it);
+        itemGroup.add(o);
+      });
+      highlight();
+    };
+    // ของที่เลือกอยู่มีวงแหวนทองใต้ฐาน
+    const selRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1, 0.06, 8, 40),
+      new THREE.MeshBasicMaterial({ color: 0xe3b341, transparent: true, opacity: 0.85, depthTest: false }),
+    );
+    selRing.renderOrder = 11;
+    selRing.visible = false;
+    scene.add(selRing);
+    const highlight = () => {
+      const it = items[selected];
+      if (!it) {
+        selRing.visible = false;
+        return;
+      }
+      selRing.visible = true;
+      selRing.position.set(it.x, it.y, it.z);
+      // ของรอบตัว (ผ้าพันคอ แขน) วงแหวนนอนรอบตัว ของอื่นวงแหวนแนบผิวตรงจุดที่วาง
+      const axis = propSpec(it.k)?.align === "axis";
+      selRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis ? up : nv.set(it.nx, it.ny, it.nz));
+      selRing.scale.setScalar((propSpec(it.k)?.r ?? 0.12) * it.sc * 1.15);
+    };
+
+    // หาความกว้างของเนื้อหิมะที่ความสูง y: จุดศูนย์กลางและรัศมีเฉลี่ย
+    // ใช้วางผ้าพันคอ แขน ที่ปิดหู ให้รอบตัวพอดีไม่ว่าจะปั้นตัวอ้วนหรือผอม
+    const layerAt = (y: number) => {
+      const j = Math.max(1, Math.min(field.ny - 2, Math.round((y - field.oy) / field.cell)));
+      let n = 0, sx = 0, sz = 0;
+      for (let k = 0; k < field.nz; k++)
+        for (let i = 0; i < field.nx; i++)
+          if (field.d[i + field.nx * (j + field.ny * k)] > 0) {
+            n++;
+            sx += i;
+            sz += k;
+          }
+      if (!n) return null;
+      return {
+        cx: field.ox + (sx / n) * field.cell,
+        cz: field.oz + (sz / n) * field.cell,
+        r: Math.sqrt((n * field.cell * field.cell) / Math.PI),
+      };
+    };
+
+    const makeItem = (k: string, p: THREE.Vector3, n: THREE.Vector3): Item => {
+      const spec = propSpec(k);
+      if (spec?.align === "axis") {
+        const L = layerAt(p.y);
+        if (L) {
+          // หันหน้าตามจุดที่แตะ (แขนจะกางออกด้านซ้ายขวาของจุดนั้น)
+          const dx = p.x - L.cx, dz = p.z - L.cz;
+          const len = Math.hypot(dx, dz) || 1;
+          return { k, x: L.cx, y: p.y, z: L.cz, nx: dx / len, ny: 0, nz: dz / len, rot: 0, sc: L.r / REF_R };
+        }
+      }
+      // ของที่ตั้งตรงมีจุดกำเนิดอยู่ที่ฐาน วางบนผิวโค้งจะดูจม จึงขยับออกตามแนวตั้งฉากนิดหนึ่ง
+      const lift = spec?.align === "upright" ? 0.02 : 0;
+      return { k, x: p.x + n.x * lift, y: p.y + n.y * lift, z: p.z + n.z * lift, nx: n.x, ny: n.y, nz: n.z, rot: 0, sc: 1 };
+    };
+
+    // ---------- ตัวอย่างของที่กำลังจะวาง ----------
+    let pending: string | null = null;
+    let ghost: THREE.Group | null = null;
+    const ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false });
+    const setGhost = (k: string | null) => {
+      if (ghost) {
+        scene.remove(ghost);
+        disposeProp(ghost);
+        ghost = null;
+      }
+      if (!k) return;
+      ghost = buildProp(k);
+      ghost.traverse((c) => {
+        const m = c as THREE.Mesh;
+        if (m.isMesh) {
+          m.material = ghostMat;
+          m.raycast = () => {};
+        }
+      });
+      ghost.visible = false;
+      scene.add(ghost);
+    };
+
+    // ---------- เครื่องมือ ----------
+    let tool: SculptTool = "add";
+    let brush = 0.11;
+    let color = 0xc0354c;
+    let stamp = 0;
+    let straight = false;
+
+    const applyControls = () => {
+      // ปั้นด้วยนิ้วเดียว หมุนกล้องด้วยสองนิ้ว (มือถือ) หรือคลิกขวา (คอม) ได้ทุกเครื่องมือ
+      // เครื่องมือหมุนกล้องคือให้นิ้วเดียว/คลิกซ้ายหมุนได้ด้วย
+      const orbit = tool === "orbit";
+      controls.mouseButtons = {
+        LEFT: orbit ? THREE.MOUSE.ROTATE : null,
+        MIDDLE: THREE.MOUSE.DOLLY,
+        RIGHT: THREE.MOUSE.ROTATE,
+      };
+      controls.touches = { ONE: orbit ? THREE.TOUCH.ROTATE : null, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    };
+    applyControls();
+
+    // วงแหวนบอกตำแหน่งและขนาดแปรง เห็นก่อนลงมือ
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.9, 1, 48),
+      new THREE.MeshBasicMaterial({ color: 0xc0354c, transparent: true, opacity: 0.6, depthTest: false }),
+    );
+    ring.renderOrder = 10;
+    ring.visible = false;
+    scene.add(ring);
+
+    const ray = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const hitP = new THREE.Vector3();
+    const hitN = new THREE.Vector3();
+    const tmp = new THREE.Vector3();
+
+    const setRay = (cx: number, cy: number) => {
+      const r = renderer.domElement.getBoundingClientRect();
+      ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+    };
+    // หาจุดที่นิ้วชี้: บนก้อนหิมะก่อน ถ้าไม่โดนค่อยดูพื้นกลางลาน
+    const pick = (cx: number, cy: number): "snow" | "ground" | null => {
+      setRay(cx, cy);
+      const hit = ray.intersectObjects(sculpt.children, false)[0];
+      if (hit && hit.face) {
+        hitP.copy(hit.point);
+        hitN.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+        return "snow";
+      }
+      if (ray.ray.intersectPlane(groundPlane, hitP) && Math.abs(hitP.x) < 0.95 && Math.abs(hitP.z) < 0.95) {
+        hitN.set(0, 1, 0);
+        return "ground";
+      }
+      return null;
+    };
+    const pickItemAt = (cx: number, cy: number): number => {
+      setRay(cx, cy);
+      const hit = ray.intersectObjects(itemGroup.children, true)[0];
+      return hit ? (hit.object.userData.item as number) : -1;
+    };
+
+    let current: Stroke[] | null = null;
+    let warnedFull = false;
+    // รูที่กำลังเจาะ ใช้ตอนกดค้างให้รูลึกขึ้นจากปากรูเดิม
+    let drillAt: { x: number; y: number; z: number; a: number; b: number; c: number; l: number } | null = null;
+    const DRILL_R = 0.35;
+    const room = () => {
+      if (strokeCount + (current?.length ?? 0) < STROKES_MAX) return true;
+      if (!warnedFull) {
+        cbs.current.onHint("ตุ๊กตาตัวนี้ปั้นละเอียดจนเต็มที่เก็บแล้ว ย้อนกลับหรือเริ่มใหม่ได้");
+        warnedFull = true;
+      }
+      return false;
+    };
+    const record = (st: Stroke) => {
+      doStroke(st);
+      current?.push(st);
+    };
+
+    // ลงแปรงตามเครื่องมือ ณ จุดที่ pick เจอล่าสุด
+    const strokeAt = (on: "snow" | "ground") => {
+      if (!room()) return;
+      const r = brush;
+      if (tool === "add") {
+        if (on === "ground") {
+          // บนพื้นเติมได้อย่างเดียว = เริ่มก้อนใหม่ ศูนย์กลางให้ก้อนแตะพื้นพอดี
+          record({ k: "add", x: hitP.x, y: r * 0.9, z: hitP.z, r: r * 1.3, s: 1 });
+        } else {
+          // ศูนย์กลางจมลงในผิวครึ่งแปรง ก้อนเลยนูนขึ้นทีละนิด ไม่ใช่โผล่เป็นลูกบอลติด
+          tmp.copy(hitP).addScaledVector(hitN, -r * 0.45);
+          record({ k: "add", x: tmp.x, y: tmp.y, z: tmp.z, r, s: 0.55 });
+        }
+        return;
+      }
+      if (on !== "snow") return;
+      if (tool === "sub") {
+        tmp.copy(hitP).addScaledVector(hitN, r * 0.35);
+        record({ k: "sub", x: tmp.x, y: tmp.y, z: tmp.z, r, s: 0.6 });
+      } else if (tool === "smooth") {
+        record({ k: "smooth", x: hitP.x, y: hitP.y, z: hitP.z, r: r * 1.4, s: 0.8 });
+      } else if (tool === "drill") {
+        // เจาะตามแนวสายตา เริ่มนอกผิวนิดหนึ่งให้ปากรูเรียบ
+        // แตะครั้งเดียวได้หลุมตื้นพอเป็นเบ้าตา กดค้างไว้รูจะลึกขึ้นเรื่อย ๆ จนทะลุได้
+        const d = ray.ray.direction;
+        const rr = r * DRILL_R;
+        tmp.copy(hitP).addScaledVector(d, -rr);
+        drillAt = { x: tmp.x, y: tmp.y, z: tmp.z, a: d.x, b: d.y, c: d.z, l: rr * 2.6 };
+        record({ k: "drill", x: tmp.x, y: tmp.y, z: tmp.z, r: rr, s: 1, a: d.x, b: d.y, c: d.z, l: drillAt.l });
+      } else if (tool === "paint") {
+        record({ k: "paint", x: hitP.x, y: hitP.y, z: hitP.z, r: r * 0.8, s: 0.9, l: color });
+      } else if (tool === "stamp") {
+        record({ k: "stamp", x: hitP.x, y: hitP.y, z: hitP.z, r: r * 1.1, s: 1, a: hitN.x, b: hitN.y, c: hitN.z, l: stamp });
+      }
+    };
+
+    const placeRing = (on: "snow" | "ground" | null) => {
+      const show = on && tool !== "orbit" && tool !== "cut" && tool !== "deco" && (on === "snow" || tool === "add");
+      if (!show) {
+        ring.visible = false;
+        return;
+      }
+      ring.visible = true;
+      const r = tool === "smooth" ? brush * 1.4 : tool === "drill" ? brush * DRILL_R : tool === "paint" ? brush * 0.8 : tool === "stamp" ? brush * 1.1 : brush;
+      (ring.material as THREE.MeshBasicMaterial).color.set(tool === "paint" ? color : 0xc0354c);
+      ring.position.copy(hitP).addScaledVector(hitN, 0.01);
+      ring.quaternion.setFromUnitVectors(tmp.set(0, 0, 1), hitN);
+      ring.scale.setScalar(r);
+    };
+
+    // ---------- การแตะ ----------
+    type Drag =
+      | { t: "sculpt"; on: "snow" | "ground" }
+      | { t: "saw"; x0: number; y0: number; x1: number; y1: number }
+      | { t: "item"; i: number; before: Item[]; moved: boolean; sx: number; sy: number };
+    let drag: Drag | null = null;
+    const pointers = new Set<number>();
+    let lastAt = new THREE.Vector3(1e9, 0, 0);
+    let lastTime = 0;
+
+    const inBin = (cx: number, cy: number) => {
+      const el = binRef.current;
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      return cx >= r.left - 8 && cx <= r.right + 8 && cy >= r.top - 8 && cy <= r.bottom + 8;
+    };
+    const finishStroke = () => {
+      if (current && current.length) push({ t: "s", list: current });
+      current = null;
+    };
+
+    const onDown = (e: PointerEvent) => {
+      pointers.add(e.pointerId);
+      if (pointers.size > 1) {
+        // นิ้วที่สองลงมา = กำลังจะหมุน/ซูม เก็บที่ปั้นไปแล้วไว้ แล้วปล่อยให้กล้องจัดการ
+        if (drag?.t === "sculpt") finishStroke();
+        drag = null;
+        overlay.style.display = "none";
+        ring.visible = false;
+        return;
+      }
+      if (e.button !== 0 || tool === "orbit") return;
+
+      // แตะโดนของตกแต่ง = เลือกและลากย้ายได้ (ทุกเครื่องมือ จะได้ไม่ต้องสลับไปมา)
+      const hitItem = pickItemAt(e.clientX, e.clientY);
+      if (hitItem >= 0 && !(tool === "deco" && pending)) {
+        selected = hitItem;
+        highlight();
+        drag = { t: "item", i: hitItem, before: items.map((x) => ({ ...x })), moved: false, sx: e.clientX, sy: e.clientY };
+        renderer.domElement.setPointerCapture?.(e.pointerId);
+        emit();
+        return;
+      }
+
+      if (tool === "deco") {
+        if (pending) {
+          const on = pick(e.clientX, e.clientY);
+          if (on !== "snow") {
+            cbs.current.onHint("แตะบนตัวตุ๊กตาเพื่อวางของ");
+            return;
+          }
+          if (items.length >= ITEMS_MAX) {
+            cbs.current.onHint(`วางของได้สูงสุด ${ITEMS_MAX} ชิ้น ลากของเก่าลงถังก่อนได้`);
+            return;
+          }
+          const before = items.map((x) => ({ ...x }));
+          items = [...items, makeItem(pending, hitP, hitN)];
+          selected = items.length - 1;
+          pending = null;
+          setGhost(null);
+          rebuildItems();
+          push({ t: "i", before, after: items.map((x) => ({ ...x })) });
+          cbs.current.onHint("วางแล้ว ลากเพื่อย้าย หรือใช้ปุ่มด้านล่างหมุน ย่อ ขยาย");
+          return;
+        }
+        // แตะที่ว่าง = ยกเลิกการเลือก
+        if (selected >= 0) {
+          selected = -1;
+          highlight();
+          emit();
+        }
+        return;
+      }
+
+      if (selected >= 0) {
+        selected = -1;
+        highlight();
+        emit();
+      }
+
+      if (tool === "cut") {
+        const r = renderer.domElement.getBoundingClientRect();
+        drag = { t: "saw", x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY };
+        overlay.style.display = "block";
+        sawLine.setAttribute("x1", String(e.clientX - r.left));
+        sawLine.setAttribute("y1", String(e.clientY - r.top));
+        sawLine.setAttribute("x2", String(e.clientX - r.left));
+        sawLine.setAttribute("y2", String(e.clientY - r.top));
+        renderer.domElement.setPointerCapture?.(e.pointerId);
+        return;
+      }
+
+      const on = pick(e.clientX, e.clientY);
+      if (!on) return;
+      drag = { t: "sculpt", on };
+      current = [];
+      renderer.domElement.setPointerCapture?.(e.pointerId);
+      strokeAt(on);
+      lastAt.copy(hitP);
+      lastTime = performance.now();
+      // แม่พิมพ์ปั๊มทีละครั้ง ไม่ลากต่อ จะได้ไม่เป็นรูปซ้อนกันเป็นแถว
+      if (tool === "stamp") {
+        finishStroke();
+        drag = null;
+      }
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (pointers.size > 1) return;
+      if (drag?.t === "saw") {
+        const r = renderer.domElement.getBoundingClientRect();
+        drag.x1 = e.clientX;
+        drag.y1 = e.clientY;
+        sawLine.setAttribute("x2", String(e.clientX - r.left));
+        sawLine.setAttribute("y2", String(e.clientY - r.top));
+        return;
+      }
+      if (drag?.t === "item") {
+        if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return;
+        drag.moved = true;
+        const bin = inBin(e.clientX, e.clientY);
+        if (bin !== overBin) {
+          overBin = bin;
+          emit();
+        }
+        const on = pick(e.clientX, e.clientY);
+        if (on === "snow") {
+          const it = items[drag.i];
+          const next = makeItem(it.k, hitP, hitN);
+          // ย้ายแล้วคงมุมหมุนและขนาดที่ปรับไว้ (ยกเว้นของรอบตัวที่ขนาดต้องตามความกว้างตรงนั้น)
+          if (propSpec(it.k)?.align !== "axis") next.sc = it.sc;
+          next.rot = it.rot;
+          items[drag.i] = next;
+          const i = drag.i;
+          const obj = itemGroup.children.find((c) => c.userData.item === i);
+          if (obj) placeObj(obj, next);
+          highlight();
+        }
+        return;
+      }
+
+      const on = pick(e.clientX, e.clientY);
+      if (tool === "deco") {
+        ring.visible = false;
+        if (ghost) {
+          ghost.visible = on === "snow";
+          if (on === "snow" && pending) placeObj(ghost, makeItem(pending, hitP, hitN));
+        }
+        return;
+      }
+      placeRing(on);
+      if (drag?.t !== "sculpt" || !on) return;
+      drag.on = on;
+      // เว้นระยะระหว่างแปรงตามขนาดแปรง ลากเร็วหรือช้าก็ได้ผิวสม่ำเสมอเท่ากัน
+      const gap = tool === "paint" ? brush * 0.25 : tool === "drill" ? brush * 0.3 : brush * 0.3;
+      if (hitP.distanceTo(lastAt) < gap) return;
+      strokeAt(on);
+      lastAt.copy(hitP);
+      lastTime = performance.now();
+    };
+
+    const onUp = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      renderer.domElement.releasePointerCapture?.(e.pointerId);
+      const d = drag;
+      drag = null;
+      if (!d) return;
+      if (d.t === "sculpt") {
+        finishStroke();
+        return;
+      }
+      if (d.t === "item") {
+        const wasOverBin = overBin;
+        overBin = false;
+        if (wasOverBin || inBin(e.clientX, e.clientY)) {
+          items = items.filter((_, i) => i !== d.i);
+          selected = -1;
+          rebuildItems();
+          push({ t: "i", before: d.before, after: items.map((x) => ({ ...x })) });
+          cbs.current.onHint("ทิ้งลงถังแล้ว กดย้อนกลับถ้าเผลอ");
+          return;
+        }
+        if (d.moved) push({ t: "i", before: d.before, after: items.map((x) => ({ ...x })) });
+        else emit();
+        return;
+      }
+      if (d.t === "saw") {
+        overlay.style.display = "none";
+        saw(d.x0, d.y0, d.x1, d.y1);
+      }
+    };
+
+    // เลื่อย: เส้นที่ลากบนจอกลายเป็นระนาบตัดที่ผ่านตากล้อง แล้วตัดฝั่งที่เนื้อน้อยกว่าทิ้ง
+    const saw = (x0: number, y0: number, x1: number, y1: number) => {
+      if (Math.hypot(x1 - x0, y1 - y0) < 24) {
+        cbs.current.onHint("ลากเส้นให้ยาวผ่านส่วนที่จะตัด");
+        return;
+      }
+      if (!room()) return;
+      setRay(x0, y0);
+      const d0 = ray.ray.direction.clone();
+      setRay(x1, y1);
+      const d1 = ray.ray.direction.clone();
+      setRay((x0 + x1) / 2, (y0 + y1) / 2);
+      let n = new THREE.Vector3().crossVectors(d0, d1).normalize();
+      // จุดบนระนาบ: ตรงกลางเส้นที่ลาก ในระยะเท่ากับจุดหมุนกล้อง (ราวตัวตุ๊กตา)
+      const p = ray.ray.at(camera.position.distanceTo(controls.target), new THREE.Vector3());
+      if (straight) {
+        // ตัดตรง: ดูดทิศเข้าแกนที่ใกล้ที่สุด ได้รอยตัดเรียบแนวนอนหรือแนวตั้งพอดี
+        const ax = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)];
+        const m = ax.indexOf(Math.max(...ax));
+        n = new THREE.Vector3(m === 0 ? Math.sign(n.x) : 0, m === 1 ? Math.sign(n.y) : 0, m === 2 ? Math.sign(n.z) : 0);
+      }
+      const [a, b, c] = cutSide(field, p.x, p.y, p.z, n.x, n.y, n.z);
+      const st: Stroke = { k: "cut", x: p.x, y: p.y, z: p.z, r: 0, s: 1, a, b, c };
+      doStroke(st);
+      push({ t: "s", list: [st] });
+    };
+
+    const el = renderer.domElement;
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onUp);
+    const onLeave = () => {
+      ring.visible = false;
+      if (ghost) ghost.visible = false;
+    };
+    el.addEventListener("pointerleave", onLeave);
+    const noMenu = (e: Event) => e.preventDefault();
+    el.addEventListener("contextmenu", noMenu);
+
+    // ---------- รูปย่อของตกแต่งในถาด ----------
+    // วาดครั้งเดียวด้วยเรนเดอร์เดิม ลงเป้าหมายนอกจอแล้วอ่านพิกเซลกลับ (Safari อ่านจากผ้าใบ WebGL ตรง ๆ ไม่ได้)
+    let thumbCache: Record<string, string> | null = null;
+    const makeThumbs = () => {
+      if (thumbCache) return thumbCache;
+      // เรนเดอร์ใหญ่สองเท่าแล้วย่อลงผ้าใบ 2 มิติ ได้ขอบเนียนโดยไม่ต้องอ่านพิกเซลจากเป้าหมายแบบ MSAA
+      const S = 192, OUT = 96;
+      const rt = new THREE.WebGLRenderTarget(S, S);
+      rt.texture.colorSpace = THREE.SRGBColorSpace;
+      const ts = new THREE.Scene();
+      ts.environment = env;
+      ts.environmentIntensity = 0.6;
+      ts.add(new THREE.HemisphereLight(0xffffff, 0xd8e4f0, 1.4));
+      const kl = new THREE.DirectionalLight(0xfff4e0, 1.6);
+      kl.position.set(1, 2, 3);
+      ts.add(kl);
+      const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 20);
+      const buf = new Uint8Array(S * S * 4);
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = S;
+      const ctx = cv.getContext("2d");
+      const small = document.createElement("canvas");
+      small.width = small.height = OUT;
+      const sctx = small.getContext("2d");
+      const out: Record<string, string> = {};
+      const box = new THREE.Box3();
+      const size = new THREE.Vector3();
+      const ctr = new THREE.Vector3();
+      for (const p of PROPS) {
+        // ทุกชิ้นวาดไว้หันหน้าทาง +Z อยู่แล้ว กล้องรูปย่ออยู่ด้านหน้าจึงเห็นหน้าตรง
+        const o = buildProp(p.k);
+        ts.add(o);
+        box.setFromObject(o);
+        box.getSize(size);
+        box.getCenter(ctr);
+        const rad = Math.max(size.x, size.y, size.z) * 0.62 || 0.2;
+        const dist = rad / Math.tan((cam.fov * Math.PI) / 360);
+        cam.position.set(ctr.x + dist * 0.35, ctr.y + dist * 0.3, ctr.z + dist);
+        cam.lookAt(ctr);
+        renderer.setRenderTarget(rt);
+        renderer.setClearColor(0x000000, 0);
+        renderer.clear();
+        renderer.render(ts, cam);
+        renderer.readRenderTargetPixels(rt, 0, 0, S, S, buf);
+        ts.remove(o);
+        disposeProp(o);
+        if (!ctx || !sctx) continue;
+        const img = ctx.createImageData(S, S);
+        // พิกเซลจาก WebGL เรียงจากล่างขึ้นบน กลับหัวก่อนวาด
+        for (let y = 0; y < S; y++) img.data.set(buf.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4);
+        ctx.putImageData(img, 0, 0);
+        sctx.clearRect(0, 0, OUT, OUT);
+        sctx.imageSmoothingQuality = "high";
+        sctx.drawImage(cv, 0, 0, OUT, OUT);
+        out[p.k] = small.toDataURL("image/png");
+      }
+      renderer.setRenderTarget(null);
+      rt.dispose();
+      thumbCache = out;
+      return out;
+    };
+
+    // ---------- คำสั่งจากหน้าเว็บ ----------
+    const api: SculptApi = {
+      setTool: (t) => {
+        tool = t;
+        applyControls();
+        ring.visible = false;
+        if (t !== "deco") {
+          pending = null;
+          setGhost(null);
+        }
+      },
+      setBrush: (r) => (brush = r),
+      setColor: (hex) => (color = hex),
+      setStamp: (i) => (stamp = i),
+      setStraight: (on) => (straight = on),
+      pickItem: (k) => {
+        pending = k;
+        setGhost(k);
+        if (k) {
+          selected = -1;
+          highlight();
+          emit();
+          cbs.current.onHint(`แตะบนตัวตุ๊กตาตรงที่จะวาง${propSpec(k)?.label ?? "ของ"}`);
+        }
+      },
+      itemAction: (a) => {
+        const it = items[selected];
+        if (!it) return;
+        const before = items.map((x) => ({ ...x }));
+        if (a === "delete") {
+          items = items.filter((_, i) => i !== selected);
+          selected = -1;
+        } else {
+          const next = { ...it };
+          if (a === "rotL") next.rot += Math.PI / 8;
+          if (a === "rotR") next.rot -= Math.PI / 8;
+          if (a === "bigger") next.sc = Math.min(it.sc * 1.15, 4);
+          if (a === "smaller") next.sc = Math.max(it.sc / 1.15, 0.35);
+          items = items.map((x, i) => (i === selected ? next : x));
+        }
+        rebuildItems();
+        push({ t: "i", before, after: items.map((x) => ({ ...x })) });
+      },
+      undo: () => {
+        if (hp === 0) return;
+        hp--;
+        const e = hist[hp];
+        if (e.t === "s") replayField();
+        else {
+          items = e.before.map((x) => ({ ...x }));
+          if (selected >= items.length) selected = -1;
+          rebuildItems();
+        }
+        emit();
+      },
+      redo: () => {
+        if (hp >= hist.length) return;
+        const e = hist[hp];
+        hp++;
+        if (e.t === "s") for (const st of e.list) doStroke(st);
+        else {
+          items = e.after.map((x) => ({ ...x }));
+          if (selected >= items.length) selected = -1;
+          rebuildItems();
+        }
+        emit();
+      },
+      reset: (seed) => {
+        base = seed ? SEED.slice() : [];
+        hist = [];
+        hp = 0;
+        items = [];
+        selected = -1;
+        warnedFull = false;
+        replayField();
+        rebuildItems();
+        emit();
+      },
+      work: () => {
+        const strokes = base.slice();
+        for (let i = 0; i < hp; i++) {
+          const e = hist[i];
+          if (e.t === "s") strokes.push(...e.list);
+        }
+        return { strokes, items: items.map((x) => ({ ...x })) };
+      },
+      thumbs: makeThumbs,
+    };
+    api.reset(true);
+    cbs.current.onReady(api);
+
+    // เปิดให้สคริปต์ทดสอบอ่านและสั่งได้ ไม่มีผลกับผู้ใช้
+    (window as unknown as { __studio?: unknown }).__studio = {
+      api,
+      stroke: doStroke,
+      items: () => items,
+      // จุดในฉากอยู่ตรงไหนบนจอ ให้สคริปต์ทดสอบเล็งแตะส่วนต่าง ๆ ของตัวได้แม่น
+      project: (x: number, y: number, z: number) => {
+        const v = new THREE.Vector3(x, y, z).project(camera);
+        const r = renderer.domElement.getBoundingClientRect();
+        return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+      },
+    };
+
+    const resize = () => {
+      const w = mount.clientWidth, h = mount.clientHeight;
+      renderer.setSize(w, h, false);
+      renderer.domElement.style.width = "100%";
+      renderer.domElement.style.height = "100%";
+      overlay.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      camera.aspect = w / Math.max(1, h);
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(mount);
+
+    const t0 = performance.now();
+    renderer.setAnimationLoop(() => {
+      const now = performance.now();
+      // กดค้างอยู่กับที่ = ค่อย ๆ โปะหิมะเพิ่มตรงนั้น เหมือนเอามือกดหิมะเข้าไปทีละกำ
+      if (drag?.t === "sculpt" && tool === "add" && now - lastTime > 70) {
+        strokeAt(drag.on);
+        lastTime = now;
+      }
+      // กดสว่านค้างอยู่กับที่ = เจาะลึกลงไปอีก ทีละราวครึ่งเซนติเมตร
+      if (drag?.t === "sculpt" && tool === "drill" && drillAt && now - lastTime > 90 && drillAt.l < 1.2 && room()) {
+        drillAt.l += 0.03;
+        record({ k: "drill", ...drillAt, r: brush * DRILL_R, s: 1 });
+        lastTime = now;
+      }
+      backdrop.update((now - t0) / 1000, reduced);
+      controls.update();
+      renderer.render(scene, camera);
+    });
+
+    return () => {
+      renderer.setAnimationLoop(null);
+      ro.disconnect();
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onUp);
+      el.removeEventListener("pointerleave", onLeave);
+      el.removeEventListener("contextmenu", noMenu);
+      setGhost(null);
+      for (const c of itemGroup.children) disposeProp(c);
+      for (const c of chunks) c?.geometry.dispose();
+      snowMat.dispose();
+      ghostMat.dispose();
+      ring.geometry.dispose();
+      (ring.material as THREE.Material).dispose();
+      selRing.geometry.dispose();
+      (selRing.material as THREE.Material).dispose();
+      backdrop.dispose();
+      env.dispose();
+      controls.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+      overlay.remove();
+      delete (window as unknown as { __studio?: unknown }).__studio;
+    };
+  }, [binRef]);
+
+  if (lost) {
+    return (
+      <div className="xs-lost">
+        <p>เครื่องนี้เปิดฉากสามมิติไม่ได้ ลองเปิดด้วย Chrome หรือ Safari รุ่นใหม่</p>
+      </div>
+    );
+  }
+  return <div className="xs-stage" ref={mountRef} />;
+}
