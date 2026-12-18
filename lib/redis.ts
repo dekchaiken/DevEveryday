@@ -20,8 +20,12 @@ function supabaseEnv() {
 
 function redisEnv() {
   return {
-    url: process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_KV_REST_API_URL || "",
-    token: process.env.UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_REDIS_KV_REST_API_TOKEN || "",
+    // รับได้ทุกชื่อที่ Upstash หรือ Vercel ใส่ให้ แล้วแต่ว่าตั้ง Connection Name ไว้ว่าอะไร
+    //   สมัครเองที่ Upstash            UPSTASH_REDIS_REST_*
+    //   ต่อผ่าน Vercel ตั้งชื่อ UPSTASH_REDIS  UPSTASH_REDIS_KV_REST_API_*
+    //   ต่อผ่าน Vercel ไม่ตั้งชื่อ        KV_REST_API_*
+    url: process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_KV_REST_API_URL || process.env.KV_REST_API_URL || "",
+    token: process.env.UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_REDIS_KV_REST_API_TOKEN || process.env.KV_REST_API_TOKEN || "",
   };
 }
 
