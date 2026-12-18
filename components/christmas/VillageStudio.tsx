@@ -23,6 +23,7 @@ import {
   type BuildItem,
 } from "@/lib/christmas/village";
 import { buildDoll, disposeDoll, placeItem, surfacePoint } from "./buildModel";
+import { buildCottage, candyCane, giftBox, miniPine, snowSurface } from "./zoneScenery";
 import { buildProp, disposeProp, propSpec, snapBall, snapPhi } from "./villageProps";
 
 export type StudioApi = {
@@ -72,75 +73,143 @@ export default function VillageStudio({ onChange, onHint, onReady }: Props) {
     const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = env;
     scene.environmentIntensity = 0.6;
-    scene.fog = new THREE.Fog(0x9fc0dd, 26, 78);
+    // ฟ้าไล่สีแบบเช้าหิมะตก ขอบฟ้าอุ่นนิดหนึ่ง ด้านบนเย็น ไม่ให้เป็นสีเดียวแบน ๆ
+    scene.fog = new THREE.Fog(0xdfe8f2, 24, 86);
+    const skyGeo = new THREE.SphereGeometry(120, 32, 20);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: { top: { value: new THREE.Color(0x9ab8d4) }, mid: { value: new THREE.Color(0xdfe8f2) }, bot: { value: new THREE.Color(0xf6ead9) } },
+      vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+      fragmentShader: `
+        varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 bot;
+        void main(){
+          float h = normalize(vP).y;
+          vec3 c = h > 0.0 ? mix(mid, top, pow(h, 0.7)) : mix(mid, bot, pow(-h, 0.6));
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    });
+    const sky = new THREE.Mesh(skyGeo, skyMat);
+    sky.frustumCulled = false;
+    scene.add(sky);
 
-    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
-    camera.position.set(0, 2.6, 6.2);
+    // มุมกว้างและต่ำกว่าเดิมนิดหนึ่ง ได้ความรู้สึกเหมือนนั่งยอง ๆ ปั้นอยู่ข้างตัว
+    const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 300);
+    camera.position.set(2.6, 2.7, 8.4);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(0, 1, 0);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.minDistance = 2.6;
-    controls.maxDistance = 12;
+    controls.minDistance = 3.2;
+    controls.maxDistance = 16;
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.enablePan = false;
 
     // ---------- แสง ----------
-    const key = new THREE.DirectionalLight(0xfff2dc, 2.1);
-    key.position.set(5, 8, 4);
+    // แสงแดดอ่อนเฉียงต่ำ ให้เงาทอดยาวแบบบ่ายหน้าหนาว ไม่แรงจนหิมะไหม้
+    const key = new THREE.DirectionalLight(0xfff0d6, 1.55);
+    key.position.set(6, 7, 5);
     key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
-    const d = 9;
+    key.shadow.mapSize.set(2048, 2048);
+    const d = 10;
     key.shadow.camera.left = -d;
     key.shadow.camera.right = d;
     key.shadow.camera.top = d;
     key.shadow.camera.bottom = -d;
-    key.shadow.bias = -0.0006;
+    key.shadow.camera.far = 30;
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.02;
+    key.shadow.radius = 3; // ขอบเงานุ่ม
     scene.add(key);
-    scene.add(new THREE.AmbientLight(0xbcd2ea, 0.55));
-    const rim = new THREE.DirectionalLight(0x9fd8ff, 0.7);
-    rim.position.set(-6, 3, -5);
+    // ฟ้าสีเย็นจากบน หิมะสะท้อนขึ้นจากล่าง เป็นตัวทำให้ด้านมืดของก้อนไม่ดำทึบ
+    scene.add(new THREE.HemisphereLight(0xc9ddf2, 0xfff6ea, 1.05));
+    // ไฟขอบจากด้านหลัง ช่วยตัดตัวตุ๊กตาออกจากฉากหลัง
+    const rim = new THREE.DirectionalLight(0xbfe0ff, 0.5);
+    rim.position.set(-6, 4, -6);
     scene.add(rim);
 
     // ---------- ลานหิมะ ----------
     const GROUND_R = 9;
-    const ground = new THREE.Mesh(
-      new THREE.CircleGeometry(GROUND_R, 72),
-      new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.92 }),
-    );
+    // ลานปั้นเป็นหิมะเรียบ มีคลื่นเบา ๆ ไม่ให้แบนเหมือนกระดาษ
+    const groundGeo = new THREE.CircleGeometry(GROUND_R, 96, 1);
+    {
+      const pos = groundGeo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const d = Math.hypot(x, y);
+        // กลางลานเรียบไว้ให้กลิ้งก้อน ขอบนอกค่อยเป็นลูกคลื่น
+        const w = Math.max(0, (d - 3.4) / (GROUND_R - 3.4));
+        pos.setZ(i, (Math.sin(x * 0.9) * Math.cos(y * 1.1) * 0.1 + Math.sin(d * 1.7) * 0.05) * w * w);
+      }
+      groundGeo.computeVertexNormals();
+    }
+    const groundMat = snowSurface();
+    const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
     // ทุ่งหิมะกว้างรอบนอก ให้ขอบลานไม่เป็นเส้นตัดชัด
-    const far = new THREE.Mesh(new THREE.CircleGeometry(70, 48), new THREE.MeshStandardMaterial({ color: 0xeef5ff, roughness: 0.95 }));
+    const far = new THREE.Mesh(new THREE.CircleGeometry(90, 56), new THREE.MeshStandardMaterial({ color: 0xf2f7ff, roughness: 0.95 }));
     far.rotation.x = -Math.PI / 2;
-    far.position.y = -0.02;
+    far.position.y = -0.03;
     scene.add(far);
+    // เนินหิมะไกล ๆ ให้ขอบฟ้าไม่ว่างเปล่า
+    const hills = new THREE.Group();
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + 0.3;
+      const r = 42 + (i % 3) * 7;
+      const w = 16 + (i % 4) * 5;
+      const h = new THREE.Mesh(
+        new THREE.SphereGeometry(w, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        new THREE.MeshStandardMaterial({ color: 0xe9f1fb, roughness: 0.96 }),
+      );
+      h.scale.y = 0.26;
+      h.position.set(Math.cos(a) * r, -1.2, Math.sin(a) * r);
+      hills.add(h);
+    }
+    scene.add(hills);
 
     // ---------- ฉากหลังหมู่บ้าน (ต้นสนล้อมรอบ) ----------
-    const pineGeo = new THREE.ConeGeometry(1, 2.6, 9);
-    const pineMat = new THREE.MeshStandardMaterial({ color: 0x27633f, roughness: 0.9 });
-    const trunkGeo = new THREE.CylinderGeometry(0.1, 0.13, 0.5, 6);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5b3a1e, roughness: 0.95 });
-    const trees = new THREE.Group();
+    // ต้นสนมีหิมะเกาะยอด ใช้ตัวเดียวกับที่ใช้ในลานหลัก จึงเข้ากันทั้งเว็บ
     let seed = 20261218;
     const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-    for (let i = 0; i < 46; i++) {
+    const trees = new THREE.Group();
+    for (let i = 0; i < 54; i++) {
       const a = rnd() * Math.PI * 2;
-      const r = GROUND_R + 2.5 + rnd() * 22;
-      const s = 0.7 + rnd() * 1.1;
-      const t = new THREE.Group();
-      const body = new THREE.Mesh(pineGeo, pineMat);
-      body.position.y = 1.5;
-      body.castShadow = true;
-      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-      trunk.position.y = 0.25;
-      t.add(trunk, body);
+      const r = GROUND_R + 0.4 + rnd() * 26;
+      const h = 1.5 + rnd() * 2.6;
+      const t = miniPine(h, 0.85 + rnd() * 0.5);
       t.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-      t.scale.setScalar(s);
+      t.rotation.y = rnd() * Math.PI * 2;
       trees.add(t);
     }
     scene.add(trees);
+
+    // บ้านไม้สองหลังไกล ๆ ให้รู้สึกว่าลานนี้อยู่ในหมู่บ้าน ไม่ใช่กลางทุ่งเปล่า
+    const village = new THREE.Group();
+    const cottages = [buildCottage({ body: "cream", lights: "warm" }), buildCottage({ body: "mint", lights: "warm" })];
+    cottages.forEach((c, i) => {
+      const a = -1.15 + i * 1.75;
+      const r = 13 + i * 2;
+      c.group.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+      c.group.rotation.y = -a + Math.PI / 2;
+      c.group.scale.setScalar(1.25);
+      village.add(c.group);
+    });
+    scene.add(village);
+
+    // ของเล็ก ๆ วางรอบลาน ให้สายตามีอะไรให้ดูระหว่างปั้น
+    const dressing = new THREE.Group();
+    for (let i = 0; i < 7; i++) {
+      const a = rnd() * Math.PI * 2;
+      const r = GROUND_R - 1.6 - rnd() * 1.8;
+      const g = rnd() < 0.55 ? giftBox(0.3 + rnd() * 0.2, [0xc8323f, 0x2f7a4a, 0x3f74b8][i % 3], 0xf5e6b8) : candyCane();
+      g.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+      g.rotation.y = rnd() * Math.PI * 2;
+      dressing.add(g);
+    }
+    scene.add(dressing);
 
     // ---------- ตัวตุ๊กตาที่กำลังปั้น ----------
     const build: Build = { balls: [], items: [] };
@@ -418,16 +487,20 @@ export default function VillageStudio({ onChange, onHint, onReady }: Props) {
       window.removeEventListener("pointercancel", onUp);
       clearGhost();
       disposeDoll(doll);
+      skyGeo.dispose();
+      skyMat.dispose();
+      hills.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose?.();
+        (m.material as THREE.Material | undefined)?.dispose?.();
+      });
+      for (const c of cottages) c.group.traverse((o) => void o);
+      groundGeo.dispose();
+      groundMat.dispose();
       snowGeo.dispose();
       snowMat.dispose();
-      pineGeo.dispose();
-      pineMat.dispose();
-      trunkGeo.dispose();
-      trunkMat.dispose();
       trailGeo.dispose();
       trailMat.dispose();
-      ground.geometry.dispose();
-      (ground.material as THREE.Material).dispose();
       far.geometry.dispose();
       (far.material as THREE.Material).dispose();
       env.dispose();
