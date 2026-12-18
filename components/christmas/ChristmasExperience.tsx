@@ -38,6 +38,7 @@ import { isMusicPlaying, startMusic, stopMusic } from "./music";
 import { loadSfxSetting, setSfxMuted, sfx } from "./sfx";
 import { useDecor } from "./useDecor";
 import { consumeJourney, markInternalNav, markJourney } from "./skipIntro";
+import { EventButton, EventPanel } from "./EventPanel";
 import { JourneyVeil } from "./JourneyVeil";
 import { FeedPanel, Ticker, useFeed, weaveTicker } from "./FeedPanel";
 import { ShareCardModal, type ShareSubject } from "./ShareCard";
@@ -623,6 +624,8 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   }
   const [inviteOpen, setInviteOpen] = useState(false);
   const [decorOpen, setDecorOpen] = useState(false);
+  // แผงกิจกรรม (Event) หมู่บ้านปั้นหิมะ
+  const [eventOpen, setEventOpen] = useState(false);
   const [decorFocus, setDecorFocus] = useState<Decor | null>(null);
   const prevOnline = useRef<number | null>(null);
   // โปรไฟล์ผู้เยี่ยมชม: undefined = ยังอ่านจากเครื่องไม่เสร็จ, null = ยังไม่เคยกรอก
@@ -1827,6 +1830,10 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           </button>
         </div>
       </header>
+
+      {/* ปุ่ม Event เด่น ๆ ชวนเข้าหมู่บ้านปั้นหิมะ (ซ่อนเองในโหมดที่กล้องถูกยึด ดู event.css) */}
+      <EventButton onOpen={() => setEventOpen(true)} />
+      {eventOpen && <EventPanel roomId={room.id} roomName={room.name} onClose={() => setEventOpen(false)} />}
 
       {/* เมนูหลัก: แขวน ตกแต่ง ชวนเพื่อน และสนับสนุน (บ้านหิมะ Exclusive) */}
       <nav className="xmas-actions" aria-label="เมนูกิจกรรม">

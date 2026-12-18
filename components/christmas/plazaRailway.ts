@@ -52,13 +52,9 @@ function glowTexture() {
   return t;
 }
 
-export function buildRailway(opts: { small: boolean }) {
-  const group = new THREE.Group();
-  group.name = "railway";
-  group.position.y = 0.1; // ยกพ้นลอนหิมะที่ขอบลานเล็กน้อย
-  const R = RAIL_R;
-  const glow = glowTexture();
-  const M = {
+// วัสดุของรางและขบวนรถไฟ แยกออกมาให้หมู่บ้านปั้นหิมะใช้ขบวนหน้าตาเดียวกัน
+export function trainMaterials() {
+  return {
     gravel: new THREE.MeshStandardMaterial({ color: 0x6d675f, roughness: 1 }),
     rail: new THREE.MeshStandardMaterial({ color: 0xb9c2cc, roughness: 0.3, metalness: 0.8 }),
     wood: new THREE.MeshStandardMaterial({ color: 0x5a3b24, roughness: 0.9 }),
@@ -76,63 +72,12 @@ export function buildRailway(opts: { small: boolean }) {
     giftA: new THREE.MeshStandardMaterial({ color: 0x2f6fd6, roughness: 0.5 }),
     giftB: new THREE.MeshStandardMaterial({ color: 0xe25da0, roughness: 0.5 }),
   };
+}
+export type TrainMats = ReturnType<typeof trainMaterials>;
+export type TrainCarKind = "loco" | "tender" | "coachGreen" | "coachRed" | "coachCream" | "gift" | "caboose";
 
-  // ---------- ทางรถไฟ: หินโรยราง ไม้หมอน และรางเหล็กสองเส้น ----------
-  const bed = new THREE.Mesh(new THREE.RingGeometry(R - 1.05, R + 1.05, 256, 1), M.gravel);
-  bed.rotation.x = -Math.PI / 2;
-  bed.position.y = 0.06;
-  bed.receiveShadow = true;
-  group.add(bed);
-  for (const off of [-0.42, 0.42]) {
-    const rail = new THREE.Mesh(new THREE.TorusGeometry(R + off, 0.045, 5, 400), M.rail);
-    rail.rotation.x = Math.PI / 2;
-    rail.position.y = 0.2;
-    group.add(rail);
-  }
-  const nSleep = Math.round((Math.PI * 2 * R) / 0.75);
-  const sleepers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 0.09, 1.3), M.wood, nSleep);
-  const d = new THREE.Object3D();
-  for (let i = 0; i < nSleep; i++) {
-    const a = (i / nSleep) * Math.PI * 2;
-    d.position.set(Math.cos(a) * R, 0.12, Math.sin(a) * R);
-    d.rotation.set(0, -a, 0);
-    d.updateMatrix();
-    sleepers.setMatrixAt(i, d.matrix);
-  }
-  group.add(sleepers);
-
-  // ---------- เสาไฟทางสองฝั่งราง สลับกัน ----------
-  const nLamp = opts.small ? 40 : 56;
-  const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.09, 2.6, 6), M.black, nLamp);
-  const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.36, 0.32), M.lamp, nLamp);
-  const caps = new THREE.InstancedMesh(new THREE.ConeGeometry(0.3, 0.26, 4), M.black, nLamp);
-  const glowPos = new Float32Array(nLamp * 3);
-  for (let i = 0; i < nLamp; i++) {
-    const a = (i / nLamp) * Math.PI * 2 + 0.03;
-    const r = i % 2 ? R + 1.45 : R - 1.45;
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-    d.rotation.set(0, 0, 0);
-    d.position.set(x, 1.3, z);
-    d.updateMatrix();
-    posts.setMatrixAt(i, d.matrix);
-    d.position.set(x, 2.75, z);
-    d.updateMatrix();
-    heads.setMatrixAt(i, d.matrix);
-    d.position.set(x, 3.05, z);
-    d.rotation.set(0, Math.PI / 4, 0);
-    d.updateMatrix();
-    caps.setMatrixAt(i, d.matrix);
-    glowPos.set([x, 2.75, z], i * 3);
-  }
-  group.add(posts, heads, caps);
-  const lampGlowGeo = new THREE.BufferGeometry();
-  lampGlowGeo.setAttribute("position", new THREE.BufferAttribute(glowPos, 3));
-  const lampGlow = new THREE.Points(lampGlowGeo, new THREE.PointsMaterial({ color: 0xffc46b, size: 3.2, map: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
-  lampGlow.frustumCulled = false;
-  group.add(lampGlow);
-
-  // ---------- ขบวนรถไฟ (แกน +x = หน้ารถ) ----------
+// ตู้รถไฟหนึ่งตู้ (แกน +x = หน้ารถ จุดกำเนิดอยู่กลางตู้ระดับพื้น) พร้อมความยาวไว้ต่อขบวน
+export function trainCar(M: TrainMats, kind: TrainCarKind): { obj: THREE.Group; len: number } {
   const wheels = (b: Bake, xs: number[], r = 0.26) => {
     for (const x of xs)
       for (const z of [-0.5, 0.5]) {
@@ -219,15 +164,79 @@ export function buildRailway(opts: { small: boolean }) {
     wheels(b, [0.6, -0.6]);
     return b.build();
   };
-  const cars: { obj: THREE.Group; len: number }[] = [
-    { obj: loco(), len: 3.9 },
-    { obj: tender(), len: 1.9 },
-    { obj: coach(M.green), len: 2.9 },
-    { obj: coach(M.red), len: 2.9 },
-    { obj: giftCar(), len: 2.6 },
-    { obj: coach(M.cream), len: 2.9 },
-    { obj: caboose(), len: 2.3 },
-  ];
+  if (kind === "loco") return { obj: loco(), len: 3.9 };
+  if (kind === "tender") return { obj: tender(), len: 1.9 };
+  if (kind === "coachGreen") return { obj: coach(M.green), len: 2.9 };
+  if (kind === "coachRed") return { obj: coach(M.red), len: 2.9 };
+  if (kind === "coachCream") return { obj: coach(M.cream), len: 2.9 };
+  if (kind === "gift") return { obj: giftCar(), len: 2.6 };
+  return { obj: caboose(), len: 2.3 };
+}
+
+export function buildRailway(opts: { small: boolean }) {
+  const group = new THREE.Group();
+  group.name = "railway";
+  group.position.y = 0.1; // ยกพ้นลอนหิมะที่ขอบลานเล็กน้อย
+  const R = RAIL_R;
+  const glow = glowTexture();
+  const M = trainMaterials();
+
+  // ---------- ทางรถไฟ: หินโรยราง ไม้หมอน และรางเหล็กสองเส้น ----------
+  const bed = new THREE.Mesh(new THREE.RingGeometry(R - 1.05, R + 1.05, 256, 1), M.gravel);
+  bed.rotation.x = -Math.PI / 2;
+  bed.position.y = 0.06;
+  bed.receiveShadow = true;
+  group.add(bed);
+  for (const off of [-0.42, 0.42]) {
+    const rail = new THREE.Mesh(new THREE.TorusGeometry(R + off, 0.045, 5, 400), M.rail);
+    rail.rotation.x = Math.PI / 2;
+    rail.position.y = 0.2;
+    group.add(rail);
+  }
+  const nSleep = Math.round((Math.PI * 2 * R) / 0.75);
+  const sleepers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 0.09, 1.3), M.wood, nSleep);
+  const d = new THREE.Object3D();
+  for (let i = 0; i < nSleep; i++) {
+    const a = (i / nSleep) * Math.PI * 2;
+    d.position.set(Math.cos(a) * R, 0.12, Math.sin(a) * R);
+    d.rotation.set(0, -a, 0);
+    d.updateMatrix();
+    sleepers.setMatrixAt(i, d.matrix);
+  }
+  group.add(sleepers);
+
+  // ---------- เสาไฟทางสองฝั่งราง สลับกัน ----------
+  const nLamp = opts.small ? 40 : 56;
+  const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.09, 2.6, 6), M.black, nLamp);
+  const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.36, 0.32), M.lamp, nLamp);
+  const caps = new THREE.InstancedMesh(new THREE.ConeGeometry(0.3, 0.26, 4), M.black, nLamp);
+  const glowPos = new Float32Array(nLamp * 3);
+  for (let i = 0; i < nLamp; i++) {
+    const a = (i / nLamp) * Math.PI * 2 + 0.03;
+    const r = i % 2 ? R + 1.45 : R - 1.45;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    d.rotation.set(0, 0, 0);
+    d.position.set(x, 1.3, z);
+    d.updateMatrix();
+    posts.setMatrixAt(i, d.matrix);
+    d.position.set(x, 2.75, z);
+    d.updateMatrix();
+    heads.setMatrixAt(i, d.matrix);
+    d.position.set(x, 3.05, z);
+    d.rotation.set(0, Math.PI / 4, 0);
+    d.updateMatrix();
+    caps.setMatrixAt(i, d.matrix);
+    glowPos.set([x, 2.75, z], i * 3);
+  }
+  group.add(posts, heads, caps);
+  const lampGlowGeo = new THREE.BufferGeometry();
+  lampGlowGeo.setAttribute("position", new THREE.BufferAttribute(glowPos, 3));
+  const lampGlow = new THREE.Points(lampGlowGeo, new THREE.PointsMaterial({ color: 0xffc46b, size: 3.2, map: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
+  lampGlow.frustumCulled = false;
+  group.add(lampGlow);
+
+  const cars = (["loco", "tender", "coachGreen", "coachRed", "gift", "coachCream", "caboose"] as const).map((k) => trainCar(M, k));
   const train = new THREE.Group();
   group.add(train);
   for (const c of cars) train.add(c.obj);

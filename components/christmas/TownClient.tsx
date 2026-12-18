@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { VILLAGE_MAX } from "@/lib/christmas/villageWork";
-import type { TownApi, TownEntry } from "./VillageTown";
+import type { TourState, TownApi, TownEntry } from "./VillageTown";
 import { getClientId } from "./clientId";
 import "./village.css";
 
@@ -14,7 +14,7 @@ const VillageTown = dynamic(() => import("./VillageTown"), {
   loading: () => <div className="xs-stage xv-loading">กำลังเดินเข้าหมู่บ้าน…</div>,
 });
 
-export default function TownClient({ roomId, roomName, focusId }: { roomId: string; roomName: string; focusId: string | null }) {
+export default function TownClient({ roomId, roomName, focusId, ride = false }: { roomId: string; roomName: string; focusId: string | null; ride?: boolean }) {
   const api = useRef<TownApi | null>(null);
   // รายชื่อชุดแรกส่งให้ฉากครั้งเดียว ถูกใจที่เปลี่ยนเก็บแยก ฉากจะได้ไม่สร้างใหม่ทุกครั้งที่กด
   const [entries, setEntries] = useState<TownEntry[] | null>(null);
@@ -24,6 +24,7 @@ export default function TownClient({ roomId, roomName, focusId }: { roomId: stri
   const [focus, setFocus] = useState(0);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [tour, setTour] = useState<TourState>({ on: false, paused: false });
 
   useEffect(() => {
     let alive = true;
@@ -46,8 +47,17 @@ export default function TownClient({ roomId, roomName, focusId }: { roomId: stri
   }, [roomId]);
 
   const start = entries ? Math.max(0, entries.findIndex((e) => e.id === (focusId ?? mine))) : 0;
-  const onReady = useCallback((a: TownApi) => (api.current = a), []);
+  // มาจากปุ่ม "นั่งรถไฟชมเมือง" ในแผง Event: ขึ้นรถให้เองหลังกล้องบินลงจากมุมสูงเสร็จ
+  const autoRide = useRef(ride);
+  const onReady = useCallback((a: TownApi) => {
+    api.current = a;
+    if (autoRide.current) {
+      autoRide.current = false;
+      window.setTimeout(() => a.tour(true), 2900);
+    }
+  }, []);
   const onFocus = useCallback((i: number) => setFocus(i), []);
+  const onTour = useCallback((t: TourState) => setTour(t), []);
 
   // ปุ่มลูกศรบนคีย์บอร์ดเดินไปตัวก่อนหน้า/ถัดไป
   useEffect(() => {
@@ -55,10 +65,15 @@ export default function TownClient({ roomId, roomName, focusId }: { roomId: stri
       if (!entries?.length) return;
       if (e.key === "ArrowRight") api.current?.go(focus + 1);
       else if (e.key === "ArrowLeft") api.current?.go(focus - 1);
+      // ระหว่างนั่งรถ: เว้นวรรคหยุด/ไปต่อ Esc ลงจากรถ
+      else if (e.key === " " && tour.on) {
+        e.preventDefault();
+        api.current?.tourPause();
+      } else if (e.key === "Escape" && tour.on) api.current?.tour(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [entries, focus]);
+  }, [entries, focus, tour.on]);
 
   const cur = entries?.[focus];
   const like = async () => {
@@ -116,7 +131,7 @@ export default function TownClient({ roomId, roomName, focusId }: { roomId: stri
       </header>
 
       <section className="xv-body">
-        {entries && <VillageTown room={roomId} entries={entries} mine={mine} start={start} onFocus={onFocus} onReady={onReady} />}
+        {entries && <VillageTown room={roomId} entries={entries} mine={mine} start={start} onFocus={onFocus} onReady={onReady} onTour={onTour} />}
         {!entries && !err && <div className="xs-stage xv-loading">กำลังเดินเข้าหมู่บ้าน…</div>}
         {err && <div className="xs-stage xv-loading">{err}</div>}
 
@@ -137,6 +152,25 @@ export default function TownClient({ roomId, roomName, focusId }: { roomId: stri
         )}
 
         {cur && (
+          <div className="xt-dock">
+            {tour.on ? (
+              <div className="xt-tourbar" role="status">
+                <span className="xt-tour-title">
+                  <TrainIcon /> รถไฟชมเมือง · จุดแวะ {focus + 1}/{n}
+                </span>
+                <button type="button" className="xv-btn" onClick={() => api.current?.tourPause()}>
+                  {tour.paused ? "ไปต่อ" : "หยุดชั่วคราว"}
+                </button>
+                <button type="button" className="xv-btn" onClick={() => api.current?.tour(false)}>
+                  ลงจากรถ
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="xt-ride" onClick={() => api.current?.tour(true)}>
+                <TrainIcon /> นั่งรถไฟชมเมือง
+                <small>จอดให้ดูทีละตัว วนรอบหมู่บ้าน</small>
+              </button>
+            )}
           <div className="xt-card" aria-live="polite">
             <button type="button" className="xt-nav" onClick={() => api.current?.go(focus - 1)} aria-label="ตัวก่อนหน้า" disabled={n < 2}>
               ‹
@@ -165,8 +199,21 @@ export default function TownClient({ roomId, roomName, focusId }: { roomId: stri
               ›
             </button>
           </div>
+          </div>
         )}
       </section>
     </main>
+  );
+}
+
+// รูปรถไฟไอน้ำเล็ก ๆ ใช้ในปุ่มและแถบรถไฟ
+function TrainIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden className="xt-ico">
+      <path
+        fill="currentColor"
+        d="M4 6h7v5h2V8h3v3h2.5a1.5 1.5 0 0 1 1.5 1.5V16h-1.1a2.5 2.5 0 0 1-4.8 0h-3.2a2.5 2.5 0 0 1-4.8 0H4V6Zm2 2v3h3V8H6Zm1.5 7.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm8 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM15 4h2v3h-2V4Z"
+      />
+    </svg>
   );
 }
