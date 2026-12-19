@@ -19,9 +19,9 @@ export const viewport: Viewport = {
 export const dynamic = "force-dynamic";
 
 // หมู่บ้านของจังหวัด: ตุ๊กตาของทุกคนตั้งเรียงริมถนนวงแหวน ปั้นของตัวเองที่ /Christmas/village/studio
-export default async function VillagePage({ searchParams }: { searchParams: Promise<{ room?: string; focus?: string; ride?: string }> }) {
-  const { room, focus, ride } = await searchParams;
+export default async function VillagePage({ searchParams }: { searchParams: Promise<{ room?: string; focus?: string; ride?: string; rank?: string }> }) {
+  const { room, focus, ride, rank } = await searchParams;
   const found = getRoom(room);
   if (!found) redirect("/Christmas?pick=1");
-  return <TownClient roomId={found.id} roomName={found.name} focusId={typeof focus === "string" ? focus.slice(0, 64) : null} ride={ride === "1"} />;
+  return <TownClient roomId={found.id} roomName={found.name} focusId={typeof focus === "string" ? focus.slice(0, 64) : null} ride={ride === "1"} rank={rank === "1"} />;
 }

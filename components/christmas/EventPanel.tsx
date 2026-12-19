@@ -1,7 +1,7 @@
 "use client";
 
-// แผงกิจกรรม (Event) บนหน้าต้นไม้หลัก: ชวนเข้าหมู่บ้านปั้นหิมะ ปั้นตุ๊กตา เดินชม และนั่งรถไฟชมเมือง
-// การประกวดชิงรางวัลยังไม่เปิด (รอสรุปกติกาและวันเริ่ม) จึงขึ้นเป็น "เร็ว ๆ นี้" ไม่บอกจำนวนเงิน
+// แผงกิจกรรม (Event) บนหน้าต้นไม้หลัก: ชวนเข้าหมู่บ้านปั้นหิมะ ปั้นตุ๊กตา เดินชม นั่งรถไฟชมเมือง และดูอันดับประกวด
+// ประกวดตัดสินจากยอดถูกใจ ยังไม่บอกจำนวนเงินรางวัลจนกว่าจะสรุปวันปิดประกวดและการจ่ายรางวัล
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 import { markInternalNav } from "./skipIntro";
@@ -100,13 +100,18 @@ export function EventPanel({ roomId, roomName, onClose }: { roomId: string; room
           </a>
         </div>
 
-        <div className="xev-soon">
-          <Icon name="trophy" size={18} />
-          <span>
-            <b>ประกวดตุ๊กตาหิมะชิงรางวัล</b>
-            <small>เร็ว ๆ นี้ · ปั้นเก็บไว้ก่อนได้เลย กติกาและวันเริ่มจะประกาศที่นี่</small>
+        <a className="xev-card xev-rank" href={`${village}&rank=1`} onClick={go}>
+          <span className="xev-num">
+            <Icon name="trophy" size={14} />
           </span>
-        </div>
+          <span className="xev-ico" aria-hidden>
+            <Icon name="star" size={26} />
+          </span>
+          <span>
+            <b>ประกวดตุ๊กตาหิมะ · ดูอันดับ</b>
+            <small>ตัดสินจากยอดถูกใจ มีอันดับทั้งจังหวัดและทั้งประเทศ · กติกาและวันตัดสินประกาศที่นี่</small>
+          </span>
+        </a>
       </section>
     </div>
   );

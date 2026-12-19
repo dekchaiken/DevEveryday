@@ -39,6 +39,30 @@ export const PROPS: PropSpec[] = [
   { k: "gift", label: "กล่องของขวัญ", group: "ประดับ", align: "upright", r: 0.12 },
   { k: "mitten", label: "ถุงมือ", group: "ประดับ", align: "upright", r: 0.09 },
   { k: "snowflake", label: "เกล็ดหิมะ", group: "ประดับ", align: "out", r: 0.12 },
+  // ชุดเพิ่ม
+  { k: "crown", label: "มงกุฎ", group: "หัว", align: "upright", r: 0.2 },
+  { k: "antlers", label: "เขากวางเรนเดียร์", group: "หัว", align: "upright", r: 0.24 },
+  { k: "halo", label: "วงแหวนนางฟ้า", group: "หัว", align: "upright", r: 0.15 },
+  { k: "bowHead", label: "ที่คาดผมโบว์", group: "หัว", align: "upright", r: 0.2 },
+  { k: "elfHat", label: "หมวกเอลฟ์", group: "หัว", align: "upright", r: 0.22 },
+  { k: "glasses", label: "แว่นตากลม", group: "หน้า", align: "out", r: 0.11 },
+  { k: "shades", label: "แว่นกันแดด", group: "หน้า", align: "out", r: 0.11 },
+  { k: "pipe", label: "ไปป์", group: "หน้า", align: "out", r: 0.08 },
+  { k: "mustache", label: "หนวด", group: "หน้า", align: "out", r: 0.1 },
+  { k: "bowtie", label: "หูกระต่าย", group: "ตัว", align: "out", r: 0.08 },
+  { k: "heart", label: "หัวใจ", group: "ตัว", align: "out", r: 0.07 },
+  { k: "wings", label: "ปีกนางฟ้า", group: "ตัว", align: "out", r: 0.45 },
+  { k: "cape", label: "ผ้าคลุมไหล่", group: "ตัว", align: "axis", r: 0.3 },
+  { k: "lights", label: "ไฟประดับพันตัว", group: "ตัว", align: "axis", r: 0.28 },
+  { k: "ornament", label: "ลูกบอลคริสต์มาส", group: "ประดับ", align: "upright", r: 0.12 },
+  { k: "miniTree", label: "ต้นคริสต์มาสจิ๋ว", group: "ประดับ", align: "upright", r: 0.13 },
+  { k: "candle", label: "เทียน", group: "ประดับ", align: "upright", r: 0.06 },
+  { k: "cocoa", label: "แก้วโกโก้", group: "ประดับ", align: "upright", r: 0.06 },
+  { k: "teddy", label: "ตุ๊กตาหมี", group: "ประดับ", align: "upright", r: 0.1 },
+  { k: "umbrella", label: "ร่ม", group: "ประดับ", align: "upright", r: 0.2 },
+  { k: "signboard", label: "ป้าย Merry Christmas", group: "ประดับ", align: "upright", r: 0.14 },
+  { k: "snowglobe", label: "ลูกแก้วหิมะ", group: "ประดับ", align: "upright", r: 0.07 },
+  { k: "broom", label: "ไม้กวาด", group: "ประดับ", align: "upright", r: 0.08 },
 ];
 export const PROP_GROUPS = ["หัว", "หน้า", "ตัว", "ประดับ"] as const;
 const BY_KIND = new Map(PROPS.map((p) => [p.k, p]));
@@ -54,8 +78,9 @@ export type SavedWork = { strokes: Packed; items: Item[] };
 
 export const ITEMS_MAX = 30;
 export const NAME_MAX = 24;
-// ตุ๊กตาต่อหนึ่งหมู่บ้าน (หนึ่งจังหวัด) เต็มแล้วคนใหม่ยังปั้นเล่นได้ แต่ตั้งในหมู่บ้านไม่ได้
-export const VILLAGE_MAX = 240;
+// ตุ๊กตาต่อหนึ่งหมู่บ้าน (หนึ่งจังหวัด) หน้าหมู่บ้านดึงทีละช่วงจึงรับได้หลายพันตัว
+// เพดานมีไว้กันฐานข้อมูลบวม (ตัวละราว 20-60 KB รวมรูปย่อ)
+export const VILLAGE_MAX = 5000;
 // รูปย่อเป็น JPEG ขนาดราว 200px ปกติไม่เกิน 15 KB เผื่อไว้สองเท่าครึ่ง
 export const THUMB_MAX_CHARS = 40000;
 

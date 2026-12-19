@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { packStrokes, STROKES_MAX, type Stroke } from "./sculpt.ts";
 import { ITEMS_MAX, parseThumb, parseWork, VILLAGE_MAX, type Item } from "./villageWork.ts";
 import {
-  clearVillage, getThumb, getWork, likeSculpture, listSculptures, mySculpture, removeSculpture, saveSculpture,
+  clearVillage, getThumb, getWork, indexOf, likeSculpture, listPage, listSculptures, mySculpture, removeSculpture, saveSculpture, topRank,
 } from "./villageStore.ts";
 
 // เทสนี้ต้องรันโดยไม่มีตัวแปรฐานข้อมูล ที่เก็บจะใช้หน่วยความจำ ไม่แตะฐานข้อมูลจริง
@@ -60,12 +60,12 @@ test("บันทึกซ้ำ = แก้ตัวเดิม ไม่ส�
   const w = parseWork(body());
   assert.ok(w.ok);
   if (!w.ok) return;
-  const a = await saveSculpture(room, "me", "ฟ้า", w.work, THUMB, 1000);
+  const a = await saveSculpture(room, "me", "ฟ้า", w.work, THUMB, "fah.ig", 1000);
   assert.ok(a.ok && a.created);
   assert.equal(await mySculpture(room, "me"), a.ok ? a.id : "");
   if (!a.ok) return;
   await likeSculpture(room, a.id, "friend");
-  const b = await saveSculpture(room, "me", "ฟ้าใส", w.work, THUMB, 2000);
+  const b = await saveSculpture(room, "me", "ฟ้าใส", w.work, THUMB, "fah.ig", 2000);
   assert.ok(b.ok && !b.created && b.id === a.id && b.v === 2);
   const list = await listSculptures(room);
   assert.equal(list.length, 1);
@@ -73,6 +73,7 @@ test("บันทึกซ้ำ = แก้ตัวเดิม ไม่ส�
   assert.equal(list[0].createdAt, 1000, "เวลาที่ตั้งครั้งแรกต้องไม่เปลี่ยน");
   assert.equal(list[0].likes, 1);
   assert.equal("own" in list[0], false, "ห้ามส่งรหัสเครื่องเจ้าของออกไป");
+  assert.equal(list[0].ig, "fah.ig", "เก็บ IG ไว้ติดต่อผู้ชนะ");
   assert.deepEqual(await getWork(room, a.id), w.work);
   assert.equal(await getThumb(room, a.id), THUMB);
 });
@@ -113,4 +114,44 @@ test("แอดมินลบแล้วเจ้าของปั้นใ�
   await saveSculpture(room, "b", "ข", w.work, THUMB);
   assert.equal(await clearVillage(room), 2);
   assert.equal((await listSculptures(room)).length, 0);
+});
+
+test("ดึงทีละช่วงตามลำดับที่ตั้ง และหาตำแหน่งของตัวหนึ่งบนถนนได้", async () => {
+  const room = "t-page";
+  const w = parseWork(body());
+  if (!w.ok) return assert.fail();
+  const ids: string[] = [];
+  for (let i = 0; i < 25; i++) {
+    const r = await saveSculpture(room, `c${i}`, `n${i}`, w.work, THUMB, undefined, 1000 + i);
+    if (r.ok) ids.push(r.id);
+  }
+  const p = await listPage(room, 10, 5);
+  assert.equal(p.total, 25);
+  assert.deepEqual(p.items.map((x) => x.name), ["n10", "n11", "n12", "n13", "n14"]);
+  assert.equal((await listPage(room, 24, 10)).items.length, 1, "ช่วงท้ายสุดคืนเท่าที่มี");
+  assert.equal(await indexOf(room, ids[17]), 17);
+  assert.equal(await indexOf(room, "nope"), -1);
+  // แก้ตัวเดิมต้องไม่ย้ายตำแหน่งบนถนน
+  await saveSculpture(room, "c3", "แก้แล้ว", w.work, THUMB, undefined, 9999);
+  assert.equal(await indexOf(room, ids[3]), 3);
+  assert.equal((await listPage(room, 3, 1)).items[0].name, "แก้แล้ว");
+});
+
+test("อันดับเรียงตามยอดถูกใจ เท่ากันให้ตัวที่ตั้งก่อน มีทั้งรายจังหวัดและทั้งประเทศ", async () => {
+  const w = parseWork(body());
+  if (!w.ok) return assert.fail();
+  const a = await saveSculpture("t-rank-a", "a1", "เอ", w.work, THUMB, undefined, 1);
+  const b = await saveSculpture("t-rank-a", "a2", "บี", w.work, THUMB, undefined, 2);
+  const c = await saveSculpture("t-rank-b", "b1", "ซี", w.work, THUMB, undefined, 3);
+  if (!a.ok || !b.ok || !c.ok) return assert.fail();
+  for (const v of ["v1", "v2"]) await likeSculpture("t-rank-a", b.id, v);
+  for (const v of ["v1", "v2", "v3"]) await likeSculpture("t-rank-b", c.id, v);
+  const local = await topRank("t-rank-a", 10);
+  assert.deepEqual(local.map((x) => [x.rank, x.name, x.likes]), [[1, "บี", 2], [2, "เอ", 0]]);
+  const all = await topRank("all", 3);
+  assert.equal(all[0].name, "ซี");
+  assert.equal(all[0].room, "t-rank-b");
+  assert.equal(all[1].name, "บี");
+  await removeSculpture("t-rank-b", c.id);
+  assert.notEqual((await topRank("all", 3))[0]?.name, "ซี", "ลบแล้วต้องหายจากอันดับ");
 });
