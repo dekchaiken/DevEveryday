@@ -10,8 +10,8 @@ import { meshAll } from "@/lib/christmas/sculptMesh";
 import type { SavedWork } from "@/lib/christmas/villageWork";
 import { buildProp, disposeProp } from "./villageProps";
 import { placeProp } from "./sculptItems";
-import { snowSurface } from "./zoneScenery";
 import { createRealKit, worldUV } from "./realScene";
+import { sculptSnowMaterial, snowUV } from "./sculptSnow";
 
 export type ViewTarget = { room: string; roomName?: string; id: string; v: number; name: string; likes: number; ig?: string; rank?: number };
 
@@ -97,8 +97,7 @@ export default function SculptViewer({
     controls.autoRotateSpeed = 1.4;
     controls.addEventListener("start", () => (controls.autoRotate = false));
 
-    const sculptMat = snowSurface();
-    sculptMat.vertexColors = true;
+    const sculptMat = sculptSnowMaterial();
     let mesh: THREE.Mesh | null = null;
     let props: THREE.Group | null = null;
     let alive = true;
@@ -118,6 +117,7 @@ export default function SculptViewer({
         g.setAttribute("normal", new THREE.BufferAttribute(m.nrm, 3));
         g.setAttribute("color", new THREE.BufferAttribute(m.col, 3));
         g.setIndex(new THREE.BufferAttribute(m.idx, 1));
+        snowUV(g);
         mesh = new THREE.Mesh(g, sculptMat);
         mesh.position.y = 0.16;
         mesh.castShadow = true;
@@ -126,7 +126,7 @@ export default function SculptViewer({
         props = new THREE.Group();
         props.position.y = 0.16;
         for (const it of w.items ?? []) {
-          const o = buildProp(it.k);
+          const o = buildProp(it.k, it.c);
           placeProp(o, it);
           o.traverse((c) => (c.castShadow = true));
           props.add(o);

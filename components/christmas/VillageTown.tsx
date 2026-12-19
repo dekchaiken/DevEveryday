@@ -18,7 +18,12 @@ import { buildProp, disposeProp } from "./villageProps";
 import { placeProp } from "./sculptItems";
 import { snowSurface } from "./zoneScenery";
 import { createRealKit, createSnowfall, worldUV, type HouseLook } from "./realScene";
+import { sculptSnowMaterial, snowUV } from "./sculptSnow";
 import { buildXmasTrain } from "./xmasTrain";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+
+// รวมรูปทรงย่อยเป็นชิ้นเดียว (ถ้ารวมไม่ได้คืนชิ้นว่าง ฉากไม่พัง)
+const mergeGeometriesSafe = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts) ?? new THREE.BufferGeometry();
 
 export type TownEntry = { id: string; name: string; createdAt: number; likes: number; v: number; ig?: string };
 export type TourState = { on: boolean; paused: boolean };
@@ -354,8 +359,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
     };
 
     const snowMat = keep(snowSurface());
-    const sculptMat = keep(snowSurface());
-    sculptMat.vertexColors = true;
+    const sculptMat = keep(sculptSnowMaterial());
     const plinthGeo = keep(worldUV(new THREE.CylinderGeometry(0.88, 0.95, PLINTH_H, 32), 1.6));
     const phGeo = (() => {
       const parts = [
@@ -367,57 +371,196 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       parts.forEach((p) => p.dispose());
       return g;
     })();
-    const signGeo = keep(new THREE.PlaneGeometry(1.05, 0.28));
-    const postGeo = keep(new THREE.BoxGeometry(0.05, 0.42, 0.05));
-    const woodMat = keep(new THREE.MeshStandardMaterial({ color: 0x6e4527, roughness: 0.85 }));
+    // ---------- ป้ายชื่อไม้แกะสลักมีหิมะทับ ----------
+    // แผ่นไม้หนามีลายเสี้ยน ตัวอักษรสลักลงเนื้อไม้ ใบฮอลลี่ที่มุม ด้านบนมีหิมะก้อนนุ่มทับ ใต้ขอบมีแท่งน้ำแข็งย้อย
+    const SW = 1.2, SH = 0.36;
+    const boardGeo = keep(new THREE.BoxGeometry(SW, SH, 0.06));
+    const woodSide = keep(new THREE.MeshStandardMaterial({ color: 0x6a4124, roughness: 0.85 }));
+    const snowCapGeo = (() => {
+      const parts: THREE.BufferGeometry[] = [];
+      const n = 17; // ก้อนถี่ ๆ ซ้อนกันให้ดูเป็นหิมะผืนเดียวที่ทับอยู่ ไม่ใช่ก้อนกรวดเรียงกัน
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1);
+        const r = 0.075 + Math.sin(i * 2.7) * 0.02 + Math.sin(t * Math.PI) * 0.02;
+        const g = new THREE.SphereGeometry(r, 14, 10).toNonIndexed();
+        g.scale(1.55, 0.62, 0.95);
+        g.translate(-SW / 2 + 0.02 + t * (SW - 0.04), SH / 2 + r * 0.32, 0.005);
+        g.deleteAttribute("uv");
+        parts.push(g);
+      }
+      // ก้อนหิมะห้อยลงที่มุมสองข้าง เหมือนหิมะไหลลงจากขอบ
+      for (const s2 of [-1, 1]) {
+        const g = new THREE.SphereGeometry(0.06, 12, 8).toNonIndexed();
+        g.scale(0.8, 1.1, 0.8);
+        g.translate(s2 * (SW / 2 - 0.02), SH / 2 - 0.04, 0.01);
+        g.deleteAttribute("uv");
+        parts.push(g);
+      }
+      const merged = mergeGeometriesSafe(parts);
+      parts.forEach((g) => g.dispose());
+      return keep(merged);
+    })();
+    const icicleGeo = (() => {
+      const parts: THREE.BufferGeometry[] = [];
+      const xs = [-0.46, -0.31, -0.12, 0.05, 0.2, 0.37, 0.5];
+      xs.forEach((x, i) => {
+        const len = 0.05 + ((i * 37) % 7) * 0.012;
+        const g = new THREE.ConeGeometry(0.014 + (i % 3) * 0.004, len, 6).toNonIndexed();
+        g.rotateX(Math.PI);
+        g.translate(x, -SH / 2 - len / 2, 0.015);
+        g.deleteAttribute("uv");
+        parts.push(g);
+      });
+      const merged = mergeGeometriesSafe(parts);
+      parts.forEach((g) => g.dispose());
+      return keep(merged);
+    })();
+    const iceMat = keep(new THREE.MeshPhysicalMaterial({ color: 0xe2f3ff, roughness: 0.08, transmission: 0.6, thickness: 0.05, transparent: true, opacity: 0.85 }));
+    const logGeo = keep(new THREE.CylinderGeometry(0.045, 0.05, 0.62, 10));
+    const logCapGeo = keep(new THREE.SphereGeometry(0.06, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2));
+    const barkMat = keep(new THREE.MeshStandardMaterial({ color: 0x4a3221, roughness: 0.95 }));
     const font = getComputedStyle(document.body).fontFamily || "sans-serif";
+    const drawSign = (name: string) => {
+      const W = 768, H = 230;
+      const cv = document.createElement("canvas");
+      cv.width = W;
+      cv.height = H;
+      const ctx = cv.getContext("2d")!;
+      // เนื้อไม้อุ่น ไล่เข้มที่ขอบ มีเสี้ยนไม้คดเคี้ยว
+      const gr = ctx.createLinearGradient(0, 0, 0, H);
+      gr.addColorStop(0, "#a8723f");
+      gr.addColorStop(0.5, "#93602f");
+      gr.addColorStop(1, "#7a4d25");
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, W, H);
+      let seed = name.length * 97 + 13;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 26; i++) {
+        const y = (i / 26) * H + rnd() * 6;
+        ctx.strokeStyle = `rgba(60,32,12,${0.08 + rnd() * 0.12})`;
+        ctx.lineWidth = 1 + rnd() * 2;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(W * 0.3, y + (rnd() - 0.5) * 14, W * 0.7, y + (rnd() - 0.5) * 14, W, y + (rnd() - 0.5) * 8);
+        ctx.stroke();
+      }
+      // ตาไม้สองจุด
+      for (let k = 0; k < 2; k++) {
+        const x = 120 + rnd() * (W - 240), y = 40 + rnd() * (H - 80);
+        ctx.strokeStyle = "rgba(60,32,12,0.25)";
+        for (let r = 4; r < 22; r += 5) {
+          ctx.beginPath();
+          ctx.ellipse(x, y, r * 1.8, r * 0.7, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, W * 0.6);
+      vg.addColorStop(0, "rgba(0,0,0,0)");
+      vg.addColorStop(1, "rgba(30,14,4,0.35)");
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, W, H);
+      // ร่องแกะขอบด้านใน (เงาเข้มกับแสงเรืองตัดกัน ให้ดูลึก)
+      const groove = (inset: number, color: string, off: number) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === "function") ctx.roundRect(inset + off, inset + off, W - inset * 2, H - inset * 2, 22);
+        else ctx.rect(inset + off, inset + off, W - inset * 2, H - inset * 2);
+        ctx.stroke();
+      };
+      groove(18, "rgba(40,20,6,0.55)", 0);
+      groove(18, "rgba(255,225,180,0.22)", 3);
+      // ใบฮอลลี่กับผลเบอร์รีที่มุมซ้ายบน
+      const leaf = (x: number, y: number, a: number) => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(a);
+        ctx.fillStyle = "#1f5a33";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 30, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(160,220,170,0.5)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-26, 0);
+        ctx.lineTo(26, 0);
+        ctx.stroke();
+        ctx.restore();
+      };
+      leaf(56, 52, -0.5);
+      leaf(84, 40, 0.4);
+      for (const [x, y] of [[62, 34], [74, 30], [70, 44]] as const) {
+        const b = ctx.createRadialGradient(x - 3, y - 3, 1, x, y, 9);
+        b.addColorStop(0, "#ff7b7b");
+        b.addColorStop(1, "#a8101e");
+        ctx.fillStyle = b;
+        ctx.beginPath();
+        ctx.arc(x, y, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // ชื่อ: สลักลงเนื้อไม้ (ร่องเข้มเยื้องลง แล้วตัวอักษรสีครีมทับ)
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      let size = 82;
+      ctx.font = `800 ${size}px ${font}`;
+      while (ctx.measureText(name).width > W - 210 && size > 34) ctx.font = `800 ${(size -= 4)}px ${font}`;
+      ctx.fillStyle = "rgba(35,16,4,0.75)";
+      ctx.fillText(name, W / 2 + 3, H / 2 + 8);
+      ctx.fillStyle = "#fff4dc";
+      ctx.fillText(name, W / 2, H / 2 + 4);
+      // เกล็ดหิมะเล็ก ๆ สองข้างชื่อ
+      const flake = (x: number, y: number, r: number) => {
+        ctx.strokeStyle = "rgba(255,248,235,0.9)";
+        ctx.lineWidth = 3;
+        for (let k = 0; k < 3; k++) {
+          const a = (k / 3) * Math.PI;
+          ctx.beginPath();
+          ctx.moveTo(x - Math.cos(a) * r, y - Math.sin(a) * r);
+          ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+          ctx.stroke();
+        }
+      };
+      const tw = Math.min(ctx.measureText(name).width, W - 210);
+      flake(W / 2 - tw / 2 - 40, H / 2 + 4, 14);
+      flake(W / 2 + tw / 2 + 40, H / 2 + 4, 14);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      return tex;
+    };
     const makeSign = (s: Slot, name: string) => {
       if (s.sign) {
         s.group.remove(s.sign);
-        const b = s.sign.children[1] as THREE.Mesh;
-        const m = b.material as THREE.MeshStandardMaterial;
+        const m = s.sign.userData.face as THREE.MeshStandardMaterial;
         m.map?.dispose();
         m.dispose();
       }
-      const cv = document.createElement("canvas");
-      cv.width = 512;
-      cv.height = 136;
-      const ctx = cv.getContext("2d")!;
-      const gr = ctx.createLinearGradient(0, 0, 0, 136);
-      gr.addColorStop(0, "#9a6a40");
-      gr.addColorStop(1, "#6e4527");
-      ctx.fillStyle = gr;
-      ctx.beginPath();
-      if (typeof ctx.roundRect === "function") ctx.roundRect(4, 4, 504, 128, 20);
-      else ctx.rect(4, 4, 504, 128);
-      ctx.fill();
-      // ลายไม้จาง ๆ ให้ไม่แบนเป็นแผ่นสี
-      ctx.strokeStyle = "rgba(40,22,10,0.18)";
-      for (let y = 18; y < 130; y += 14) {
-        ctx.beginPath();
-        ctx.moveTo(10, y + Math.sin(y) * 2);
-        ctx.bezierCurveTo(160, y - 4, 340, y + 5, 502, y);
-        ctx.stroke();
-      }
-      ctx.fillStyle = "#fff6e4";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      let size = 56;
-      ctx.font = `700 ${size}px ${font}`;
-      while (ctx.measureText(name).width > 470 && size > 24) ctx.font = `700 ${(size -= 4)}px ${font}`;
-      ctx.fillText(name, 256, 72);
-      const tex = new THREE.CanvasTexture(cv);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 4;
+      const face = new THREE.MeshStandardMaterial({ map: drawSign(name), roughness: 0.8 });
       const g = new THREE.Group();
-      const post = new THREE.Mesh(postGeo, woodMat);
-      post.position.y = 0.21;
-      const board = new THREE.Mesh(signGeo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }));
-      board.position.y = 0.46;
+      g.userData.face = face;
+      // ด้านหน้าเป็นภาพป้าย ด้านอื่นเป็นสีไม้
+      const board = new THREE.Mesh(boardGeo, [woodSide, woodSide, woodSide, woodSide, face, woodSide]);
+      board.position.y = 0.5;
       board.castShadow = true;
-      g.add(post, board);
-      g.position.set(-0.62, 0, 1.02);
-      g.rotation.y = 0.18;
+      board.receiveShadow = true;
+      const cap = new THREE.Mesh(snowCapGeo, kit.mats.snow);
+      cap.position.y = 0.5;
+      cap.castShadow = true;
+      const ice = new THREE.Mesh(icicleGeo, iceMat);
+      ice.position.y = 0.5;
+      g.add(board, cap, ice);
+      for (const x of [-SW / 2 + 0.12, SW / 2 - 0.12]) {
+        const log = new THREE.Mesh(logGeo, barkMat);
+        log.position.set(x, 0.31, -0.05);
+        log.castShadow = true;
+        const top = new THREE.Mesh(logCapGeo, kit.mats.snow);
+        top.position.set(x, 0.62, -0.05);
+        top.scale.set(1, 0.6, 1);
+        g.add(log, top);
+      }
+      g.position.set(-0.05, 0, 1.1);
+      g.rotation.y = 0.12;
+      g.scale.setScalar(0.92);
       s.group.add(g);
       s.sign = g;
       s.signFor = name;
@@ -445,7 +588,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       if (s.mesh) s.mesh.geometry.dispose();
       if (s.props) disposeProp(s.props);
       if (s.sign) {
-        const m = (s.sign.children[1] as THREE.Mesh).material as THREE.MeshStandardMaterial;
+        const m = s.sign.userData.face as THREE.MeshStandardMaterial;
         m.map?.dispose();
         m.dispose();
       }
@@ -457,6 +600,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       g.setAttribute("normal", new THREE.BufferAttribute(m.nrm, 3));
       g.setAttribute("color", new THREE.BufferAttribute(m.col, 3));
       g.setIndex(new THREE.BufferAttribute(m.idx, 1));
+      snowUV(g);
       g.computeBoundingSphere();
       return g;
     };
@@ -480,7 +624,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
         const g = new THREE.Group();
         g.position.y = PLINTH_H;
         for (const it of s.items) {
-          const o = buildProp(it.k);
+          const o = buildProp(it.k, it.c);
           placeProp(o, it);
           o.traverse((c) => {
             c.castShadow = true;

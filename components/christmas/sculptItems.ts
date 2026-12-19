@@ -20,4 +20,8 @@ export function placeProp(obj: THREE.Object3D, it: Item) {
     // ตั้งตรงเสมอ หันหน้าออกตามทิศผิวในแนวนอน (ผ้าพันคอ แขน หมวก)
     obj.rotation.set(0, Math.atan2(it.nx, it.nz) + it.rot, 0);
   }
+  // เอียงหน้า/หลังตามที่ผู้ใช้ปรับ แล้วยกห่างหรือกดจมตามแนวตั้งฉากกับผิว
+  if (it.tl) obj.rotateX(it.tl);
+  if (it.lf) obj.position.addScaledVector(lift.set(it.nx, it.ny, it.nz).normalize(), it.lf);
 }
+const lift = new THREE.Vector3();

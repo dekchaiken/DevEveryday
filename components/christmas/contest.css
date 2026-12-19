@@ -1,0 +1,210 @@
+/* กล่องประกวดตุ๊กตาหิมะ: การ์ดแดงเข้มอุ่น ๆ มีหิมะก้อนนุ่มทับขอบบน ตัวเลขเงินรางวัลสีทอง */
+.xc-box {
+  --xc-ink: #fff7ea;
+  --xc-mute: rgba(255, 240, 220, 0.72);
+  --xc-gold: #f4cf73;
+  position: relative;
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 22px 18px 16px;
+  border-radius: 20px;
+  color: var(--xc-ink);
+  font-family: var(--font-thai), system-ui, sans-serif;
+  letter-spacing: 0;
+  background:
+    radial-gradient(120% 80% at 85% 0%, rgba(255, 210, 140, 0.18), transparent 60%),
+    linear-gradient(160deg, #8e1426 0%, #5c0c1a 70%, #3f0912 100%);
+  box-shadow: 0 14px 34px rgba(60, 8, 18, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  overflow: visible;}
+/* หิมะทับขอบบน: ก้อนกลมซ้อนกันหลายลูก */
+.xc-snowcap {
+  position: absolute;
+  inset: -9px 6px auto;
+  height: 22px;
+  pointer-events: none;
+  background:
+    radial-gradient(14px 11px at 4% 70%, #fff 96%, transparent 100%),
+    radial-gradient(22px 14px at 14% 55%, #fff 96%, transparent 100%),
+    radial-gradient(16px 12px at 25% 68%, #fff 96%, transparent 100%),
+    radial-gradient(26px 15px at 38% 52%, #fff 96%, transparent 100%),
+    radial-gradient(18px 12px at 51% 66%, #fff 96%, transparent 100%),
+    radial-gradient(24px 14px at 63% 54%, #fff 96%, transparent 100%),
+    radial-gradient(16px 11px at 75% 68%, #fff 96%, transparent 100%),
+    radial-gradient(22px 14px at 86% 55%, #fff 96%, transparent 100%),
+    radial-gradient(14px 11px at 96% 70%, #fff 96%, transparent 100%),
+    linear-gradient(#fff, #fff) 0 100% / 100% 9px no-repeat;
+  filter: drop-shadow(0 3px 3px rgba(40, 0, 10, 0.25));
+  border-radius: 12px 12px 6px 6px;}
+.xc-snowcap::after {
+  /* น้ำแข็งย้อยเล็ก ๆ */
+  content: "";
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 100%;
+  height: 9px;
+  background:
+    linear-gradient(to bottom, #eef8ff, transparent) 8% 0 / 4px 9px no-repeat,
+    linear-gradient(to bottom, #eef8ff, transparent) 31% 0 / 3px 6px no-repeat,
+    linear-gradient(to bottom, #eef8ff, transparent) 57% 0 / 4px 8px no-repeat,
+    linear-gradient(to bottom, #eef8ff, transparent) 82% 0 / 3px 6px no-repeat;}
+.xc-top {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;}
+.xc-kicker {
+  display: block;
+  font-size: 12.5px;
+  color: var(--xc-mute);}
+.xc-total {
+  display: block;
+  font-size: clamp(34px, 8vw, 46px);
+  line-height: 1.05;
+  font-weight: 800;
+  color: var(--xc-gold);
+  text-shadow: 0 2px 0 rgba(80, 30, 0, 0.45), 0 0 22px rgba(255, 200, 90, 0.35);
+  font-variant-numeric: tabular-nums;}
+.xc-count {
+  display: flex;
+  gap: 6px;}
+.xc-count span {
+  display: grid;
+  justify-items: center;
+  min-width: 46px;
+  padding: 6px 4px 4px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);}
+.xc-count b {
+  color: var(--xc-ink);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;}
+.xc-count small {
+  font-size: 10.5px;
+  color: var(--xc-mute);}
+.xc-prizes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;}
+.xc-prizes li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 6px;
+  border-radius: 14px;
+  background: rgba(255, 250, 240, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+  color: var(--xc-mute);}
+.xc-prizes li.p1 {
+  background: rgba(244, 207, 115, 0.16);
+  border-color: rgba(244, 207, 115, 0.4);}
+.xc-prizes b {
+  font-size: 18px;
+  color: var(--xc-ink);
+  font-variant-numeric: tabular-nums;}
+.xc-medal {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-weight: 800;
+  font-size: 13px;
+  color: #3b2200;
+  background: radial-gradient(circle at 35% 30%, #fff6cf, #e8b84a 60%, #a8771c);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);}
+.xc-medal.m2 {
+  color: #2a2f36;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #c4ccd6 60%, #808a96);}
+.xc-medal.m3 {
+  color: #2e1406;
+  background: radial-gradient(circle at 35% 30%, #ffe2c6, #c98a52 60%, #82502a);}
+.xc-dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;}
+.xc-dates div {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.18);}
+.xc-dates dt {
+  font-size: 11.5px;
+  color: var(--xc-mute);}
+.xc-dates dd {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;}
+.xc-fine {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--xc-mute);}
+.xc-box h3 {
+  margin: 0;
+  font-size: 22px;
+  color: var(--xc-gold);}
+.xc-thanks {
+  margin: 0;
+  line-height: 1.65;
+  font-size: 14px;}
+.xc-winners {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;}
+.xc-winners button {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px 6px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.07);
+  cursor: pointer;}
+.xc-winners button:disabled {
+  cursor: default;}
+.xc-winners img {
+  border-radius: 10px;
+  background: #e9eef4;}
+.xc-wname {
+  min-width: 0;
+  display: grid;}
+.xc-wname b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;}
+.xc-wname small {
+  font-size: 11.5px;
+  color: var(--xc-mute);}
+.xc-wprize {
+  font-weight: 800;
+  color: var(--xc-gold);}
+.xc-box.is-compact {
+  margin: 4px 0 10px;
+  padding: 18px 14px 12px;
+  gap: 10px;}
+.xc-box.is-compact .xc-total {
+  font-size: 32px;}
+.xc-box.is-compact .xc-count span {
+  min-width: 40px;}
+@media (max-width: 420px) {
+  .xc-count span {
+    min-width: 38px;}
+  .xc-count b {
+    font-size: 17px;}
+  .xc-dates {
+    grid-template-columns: 1fr;}
+}

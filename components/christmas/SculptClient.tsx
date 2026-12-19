@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { STAMPS, packStrokes } from "@/lib/christmas/sculpt";
-import { ITEMS_MAX, NAME_MAX, PROP_GROUPS, PROPS, type SavedWork } from "@/lib/christmas/villageWork";
+import { ITEMS_MAX, NAME_MAX, PROP_COLORS, PROP_GROUPS, PROPS, type SavedWork } from "@/lib/christmas/villageWork";
 import { getClientId } from "./clientId";
 import type { SculptApi, SculptTool, StudioState } from "./SculptStudio";
 import "./village.css";
@@ -20,10 +20,23 @@ const SculptStudio = dynamic(() => import("./SculptStudio"), {
 });
 
 const TOOLS: { k: SculptTool; label: string; hint: string }[] = [
-  { k: "add", label: "เติม", hint: "กดค้างหรือลากบนตัวเพื่อโปะหิมะ · กดบนพื้นเพื่อเริ่มก้อนใหม่" },
+  {
+    k: "ball",
+    label: "ปั้นก้อน",
+    hint: "กดค้างบนพื้นหรือบนก้อนเดิม ก้อนหิมะจะค่อย ๆ โต · ลากเพื่อย้าย · ปล่อยเพื่อวาง",
+  },
+  {
+    k: "add",
+    label: "เติม",
+    hint: "กดค้างหรือลากบนตัวเพื่อโปะหิมะ · กดบนพื้นเพื่อเริ่มก้อนใหม่",
+  },
   { k: "sub", label: "ขุด", hint: "ลากบนตัวเพื่อขุดออก ลากซ้ำที่เดิมจะลึกขึ้น" },
   { k: "smooth", label: "เกลี่ย", hint: "ลากบนผิวที่ขรุขระให้เรียบเนียน" },
-  { k: "drill", label: "เจาะ", hint: "แตะเพื่อเจาะรู หรือลากเพื่อสลักเป็นร่อง เช่น ปาก คิ้ว" },
+  {
+    k: "drill",
+    label: "เจาะ",
+    hint: "แตะเพื่อเจาะรู หรือลากเพื่อสลักเป็นร่อง เช่น ปาก คิ้ว",
+  },
   { k: "cut", label: "เลื่อย", hint: "ลากเส้นผ่านส่วนที่จะตัด ฝั่งที่เล็กกว่าจะถูกตัดทิ้ง" },
   { k: "stamp", label: "แม่พิมพ์", hint: "เลือกรูปแล้วแตะบนตัว จะปั๊มเป็นลายนูน" },
   { k: "paint", label: "ทาสี", hint: "เลือกสีแล้วลากบนตัว · สีขาวคือลบสีกลับเป็นหิมะ" },
@@ -70,8 +83,16 @@ type Mine = { id: string; v: number; updatedAt: number; name: string };
 export default function SculptClient({ roomId, roomName }: { roomId: string; roomName: string }) {
   const api = useRef<SculptApi | null>(null);
   const binRef = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<StudioState>({ canUndo: false, canRedo: false, strokes: 0, items: 0, selected: false, overBin: false });
-  const [tool, setTool] = useState<SculptTool>("add");
+  const [state, setState] = useState<StudioState>({
+    canUndo: false,
+    canRedo: false,
+    strokes: 0,
+    items: 0,
+    selected: false,
+    sel: null,
+    overBin: false,
+  });
+  const [tool, setTool] = useState<SculptTool>("ball");
   const [hint, setHint] = useState(TOOLS[0].hint);
   const [brush, setBrush] = useState(0.11);
   const [color, setColor] = useState(COLORS[1].hex);
@@ -111,9 +132,18 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
       let saved: Mine | null = null;
       try {
         const r = await fetch(`/api/christmas/village?room=${roomId}&clientId=${encodeURIComponent(getClientId())}`);
-        const j = (await r.json()) as { items?: (Mine & { id: string })[]; mine?: string | null };
+        const j = (await r.json()) as {
+          items?: (Mine & { id: string })[];
+          mine?: string | null;
+        };
         const hit = j.items?.find((x) => x.id === j.mine);
-        if (hit) saved = { id: hit.id, v: hit.v, updatedAt: hit.updatedAt, name: hit.name };
+        if (hit)
+          saved = {
+            id: hit.id,
+            v: hit.v,
+            updatedAt: hit.updatedAt,
+            name: hit.name,
+          };
       } catch {
         // โหลดรายชื่อไม่ได้ (เน็ตหลุด) ยังปั้นได้ตามปกติ แค่ไม่รู้ว่าเคยตั้งไว้
       }
@@ -147,7 +177,10 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
       const w = api.current?.work();
       if (!w) return;
       try {
-        const draft: Draft = { at: Date.now(), work: { strokes: packStrokes(w.strokes), items: w.items } };
+        const draft: Draft = {
+          at: Date.now(),
+          work: { strokes: packStrokes(w.strokes), items: w.items },
+        };
         localStorage.setItem(draftKey(roomId), JSON.stringify(draft));
       } catch {
         // ที่เก็บเต็มหรือใช้ไม่ได้ ข้ามไป งานยังอยู่บนจอ
@@ -175,7 +208,12 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
           thumb: a.snapshot(),
         }),
       });
-      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string; v?: number; error?: string };
+      const j = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        id?: string;
+        v?: number;
+        error?: string;
+      };
       if (!res.ok || !j.ok || !j.id) {
         setSaveErr(j.error ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง");
         return;
@@ -207,8 +245,12 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
   // รูปย่อของตกแต่งวาดตอนเปิดถาดครั้งแรก ไม่ถ่วงตอนโหลดหน้า
   useEffect(() => {
     if (tool !== "deco" || Object.keys(thumbs).length || !api.current) return;
-    const id = window.setTimeout(() => setThumbs(api.current?.thumbs() ?? {}), 30);
-    return () => window.clearTimeout(id);
+    let alive = true;
+    const id = window.setTimeout(() => void api.current?.thumbs().then((t) => alive && setThumbs(t)), 30);
+    return () => {
+      alive = false;
+      window.clearTimeout(id);
+    };
   }, [tool, thumbs]);
 
   // ปุ่มลัดบนคอม: ⌘Z / Ctrl+Z ย้อนกลับ, ⇧⌘Z / Ctrl+Y ทำซ้ำ
@@ -392,23 +434,67 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
         </div>
 
         <div className="xv-dock">
-          {state.selected ? (
-            <div className="xv-ctx" aria-label="ปรับของที่เลือก">
-              <button type="button" className="xv-btn" onClick={() => api.current?.itemAction("rotL")}>
-                หมุนซ้าย
-              </button>
-              <button type="button" className="xv-btn" onClick={() => api.current?.itemAction("rotR")}>
-                หมุนขวา
-              </button>
-              <button type="button" className="xv-btn" onClick={() => api.current?.itemAction("smaller")}>
-                เล็กลง
-              </button>
-              <button type="button" className="xv-btn" onClick={() => api.current?.itemAction("bigger")}>
-                ใหญ่ขึ้น
-              </button>
-              <button type="button" className="xv-btn is-danger" onClick={() => api.current?.itemAction("delete")}>
-                ลบ
-              </button>
+          {state.sel ? (
+            <div className="xv-edit" aria-label="ปรับของที่เลือก">
+              <div className="xv-edit-grid">
+                {(
+                  [
+                    ["ขนาด", "sc", 0.35, 3, 0.01],
+                    ["หมุน", "rot", -Math.PI, Math.PI, 0.01],
+                    ["เอียง", "tl", -1.2, 1.2, 0.01],
+                    ["ยก", "lf", -0.06, 0.2, 0.002],
+                  ] as const
+                ).map(([label, key, min, max, step]) => (
+                  <label key={key} className="xv-slider">
+                    <span>{label}</span>
+                    <input
+                      type="range"
+                      min={min}
+                      max={max}
+                      step={step}
+                      value={state.sel ? state.sel[key] : 0}
+                      onChange={(e) => api.current?.itemLive({ [key]: Number(e.target.value) })}
+                      onPointerUp={() => api.current?.itemCommit()}
+                      onKeyUp={() => api.current?.itemCommit()}
+                      onTouchEnd={() => api.current?.itemCommit()}
+                      onBlur={() => api.current?.itemCommit()}
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="xv-edit-row">
+                {state.sel.tint && (
+                  <div className="xv-swatches" role="radiogroup" aria-label="สีของชิ้นนี้">
+                    {PROP_COLORS.map((c) => (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        role="radio"
+                        aria-checked={state.sel?.c === c.hex}
+                        aria-label={c.label}
+                        title={c.label}
+                        className={state.sel?.c === c.hex ? "is-on" : ""}
+                        style={{ background: hexCss(c.hex) }}
+                        onClick={() => {
+                          api.current?.itemLive({ c: c.hex });
+                          api.current?.itemCommit();
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+                <div className="xv-edit-actions">
+                  <button type="button" className="xv-btn" onClick={() => api.current?.itemAction("duplicate")}>
+                    ทำสำเนา
+                  </button>
+                  <button type="button" className="xv-btn is-danger" onClick={() => api.current?.itemAction("delete")}>
+                    ลบ
+                  </button>
+                  <button type="button" className="xv-btn is-main" onClick={() => api.current?.itemAction("done")}>
+                    เสร็จ
+                  </button>
+                </div>
+              </div>
             </div>
           ) : (
             (BRUSHED.includes(tool) || tool === "cut") && (

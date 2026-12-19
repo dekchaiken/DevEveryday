@@ -23,11 +23,14 @@ import { chunkCount, dirtyChunks, meshChunk, type Mesh } from "@/lib/christmas/s
 import { buildBackdrop, skyEnvironment } from "./villageScene";
 import { createRealKit } from "./realScene";
 import { ITEMS_MAX, PROPS, propSpec, type Item, type SavedWork, type Work } from "@/lib/christmas/villageWork";
-import { buildProp, disposeProp } from "./villageProps";
+import { buildProp, disposeProp, fabric, preloadPropModels } from "./villageProps";
+import { buildGlove, createPuffs, sculptSnowMaterial, snowUV, type HandMode } from "./sculptSnow";
 import { placeProp } from "./sculptItems";
 import { snowSurface } from "./zoneScenery";
 
-export type SculptTool = "add" | "sub" | "smooth" | "drill" | "cut" | "stamp" | "paint" | "deco" | "orbit";
+export type SculptTool = "ball" | "add" | "sub" | "smooth" | "drill" | "cut" | "stamp" | "paint" | "deco" | "orbit";
+// ของตกแต่งที่เลือกอยู่ (ให้แผงปรับขนาด หมุน เอียง ยก สี)
+export type SelItem = { k: string; sc: number; rot: number; tl: number; lf: number; c?: number; tint: boolean };
 
 
 export type StudioState = {
@@ -35,7 +38,8 @@ export type StudioState = {
   canRedo: boolean;
   strokes: number;
   items: number;
-  selected: boolean; // มีของตกแต่งถูกเลือกอยู่ (โชว์ปุ่มหมุน ย่อ ขยาย ลบ)
+  selected: boolean; // มีของตกแต่งถูกเลือกอยู่ (โชว์แผงปรับ)
+  sel: SelItem | null;
   overBin: boolean; // กำลังลากของไปเหนือถังขยะ
 };
 
@@ -46,7 +50,10 @@ export type SculptApi = {
   setStamp: (i: number) => void;
   setStraight: (on: boolean) => void;
   pickItem: (k: string | null) => void;
-  itemAction: (a: "rotL" | "rotR" | "bigger" | "smaller" | "delete") => void;
+  itemAction: (a: "rotL" | "rotR" | "bigger" | "smaller" | "delete" | "duplicate" | "done") => void;
+  // ปรับของที่เลือกแบบเห็นผลทันทีระหว่างลากแถบ แล้วบันทึกลงประวัติตอนปล่อย
+  itemLive: (patch: Partial<Pick<Item, "sc" | "rot" | "tl" | "lf" | "c">>) => void;
+  itemCommit: () => void;
   undo: () => void;
   redo: () => void;
   reset: (seed: boolean) => void;
@@ -55,7 +62,7 @@ export type SculptApi = {
   load: (w: SavedWork) => boolean;
   // รูปย่อ JPEG สี่เหลี่ยมจัตุรัส จัดกล้องให้เห็นทั้งตัวพร้อมฉากหลัง
   snapshot: (size?: number) => string;
-  thumbs: () => Record<string, string>;
+  thumbs: () => Promise<Record<string, string>>;
 };
 
 type Props = {
@@ -164,8 +171,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     let field: Field = newField();
 
     // วัสดุตัวหิมะชุดเดียวทุกก้อนย่อย สีมาจากสีต่อจุดยอด (ทาสี) วัสดุจึงต้องเปิด vertexColors
-    const snowMat = snowSurface();
-    snowMat.vertexColors = true;
+    const snowMat = sculptSnowMaterial();
     const sculpt = new THREE.Group();
     scene.add(sculpt);
     const [kx, ky, kz] = chunkCount(field);
@@ -184,6 +190,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       g.setAttribute("normal", new THREE.BufferAttribute(m.nrm, 3));
       g.setAttribute("color", new THREE.BufferAttribute(m.col, 3));
       g.setIndex(new THREE.BufferAttribute(m.idx, 1));
+      snowUV(g);
       g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, snowMat);
       mesh.castShadow = true;
@@ -211,7 +218,9 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     const countStrokes = () => base.length + hist.slice(0, hp).reduce((n, e) => n + (e.t === "s" ? e.list.length : 0), 0);
     const emit = () => {
       strokeCount = countStrokes();
-      cbs.current.onState({ canUndo: hp > 0, canRedo: hp < hist.length, strokes: strokeCount, items: items.length, selected: selected >= 0, overBin });
+      const si = items[selected];
+      const sel: SelItem | null = si ? { k: si.k, sc: si.sc, rot: si.rot, tl: si.tl ?? 0, lf: si.lf ?? 0, c: si.c, tint: !!propSpec(si.k)?.tint } : null;
+      cbs.current.onState({ canUndo: hp > 0, canRedo: hp < hist.length, strokes: strokeCount, items: items.length, selected: selected >= 0, sel, overBin });
     };
     const push = (e: Entry) => {
       hist.length = hp; // ทำอะไรใหม่หลังย้อนกลับ = ทิ้งรายการที่รอทำซ้ำ
@@ -242,7 +251,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         disposeProp(c);
       }
       items.forEach((it, i) => {
-        const o = buildProp(it.k);
+        const o = buildProp(it.k, it.c);
         o.userData.item = i;
         o.traverse((c) => {
           c.castShadow = true;
@@ -356,7 +365,8 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     };
 
     // ---------- เครื่องมือ ----------
-    let tool: SculptTool = "add";
+    // เริ่มที่เครื่องมือปั้นก้อน ลานว่าง กดค้างบนพื้นให้ก้อนหิมะค่อย ๆ โต
+    let tool: SculptTool = "ball";
     let brush = 0.11;
     let color = 0xc0354c;
     let stamp = 0;
@@ -419,6 +429,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
 
     let current: Stroke[] | null = null;
     let warnedFull = false;
+    let editBefore: Item[] | null = null;
     // รูที่กำลังเจาะ ใช้ตอนกดค้างให้รูลึกขึ้นจากปากรูเดิม
     let drillAt: { x: number; y: number; z: number; a: number; b: number; c: number; l: number } | null = null;
     const DRILL_R = 0.35;
@@ -472,7 +483,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     };
 
     const placeRing = (on: "snow" | "ground" | null) => {
-      const show = on && tool !== "orbit" && tool !== "cut" && tool !== "deco" && (on === "snow" || tool === "add");
+      const show = on && tool !== "orbit" && tool !== "cut" && tool !== "deco" && tool !== "ball" && (on === "snow" || tool === "add");
       if (!show) {
         ring.visible = false;
         return;
@@ -485,8 +496,39 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       ring.scale.setScalar(r);
     };
 
+    // ---------- ปั้นก้อน: กดค้างแล้วก้อนค่อย ๆ โตจากจุดที่กด ลากเพื่อย้าย ปล่อยแล้วติดกับพื้นหรือก้อนเดิม ----------
+    // ระหว่างกดยังเป็นก้อนตัวอย่างแยก (ไม่ได้ใส่ลงเนื้อหิมะ) จะได้ลากย้ายบนผิวเดิมได้ ปล่อยค่อยใส่จริงเป็นแปรงเดียว
+    const BALL_MIN = 0.07, BALL_MAX = 0.48, BALL_RATE = 0.2; // เมตร และเมตรต่อวินาที
+    const ballMat = sculptSnowMaterial();
+    ballMat.vertexColors = false;
+    const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), ballMat);
+    ballMesh.castShadow = true;
+    ballMesh.visible = false;
+    scene.add(ballMesh);
+    const ball = { on: false, r: BALL_MIN, p: new THREE.Vector3(), n: new THREE.Vector3(0, 1, 0), c: new THREE.Vector3() };
+    // จุดศูนย์กลางก้อนจากจุดแตะ: จมลงในผิวเดิมนิดหนึ่งให้เชื่อมกันเนียน
+    const ballCenter = () => ball.c.copy(ball.p).addScaledVector(ball.n, ball.r * 0.8);
+    // ขนาดใหญ่สุดที่ยังอยู่ในลานปั้น (ตารางกว้าง 2.24 เมตร สูงราว 2.1 เมตร)
+    const ballLimit = () => {
+      const c = ballCenter();
+      const room = Math.min(1.06 - Math.abs(c.x), 1.06 - Math.abs(c.z), 2.08 - c.y);
+      return Math.max(BALL_MIN, Math.min(BALL_MAX, room));
+    };
+
+    // ---------- มือถุงมือแทนเคอร์เซอร์ ----------
+    const glove = buildGlove(fabric("knit", 0xb3162f, 3), fabric("fleece", 0xfbf8f2, 2));
+    glove.group.visible = false;
+    scene.add(glove.group);
+    const puffs = createPuffs(null);
+    scene.add(puffs.points);
+    const handP = new THREE.Vector3(), handN = new THREE.Vector3(0, 1, 0);
+    let handOn = false;
+    let lastPuff = 0;
+    const HAND_TOOLS: SculptTool[] = ["ball", "add", "sub", "smooth", "paint"];
+
     // ---------- การแตะ ----------
     type Drag =
+      | { t: "ball" }
       | { t: "sculpt"; on: "snow" | "ground" }
       | { t: "saw"; x0: number; y0: number; x1: number; y1: number }
       | { t: "item"; i: number; before: Item[]; moved: boolean; sx: number; sy: number };
@@ -547,7 +589,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
           setGhost(null);
           rebuildItems();
           push({ t: "i", before, after: items.map((x) => ({ ...x })) });
-          cbs.current.onHint("วางแล้ว ลากเพื่อย้าย หรือใช้ปุ่มด้านล่างหมุน ย่อ ขยาย");
+          cbs.current.onHint("วางแล้ว ลากเพื่อย้าย · ปรับขนาด หมุน เอียง ยก และสีได้ที่แผงด้านล่าง");
           return;
         }
         // แตะที่ว่าง = ยกเลิกการเลือก
@@ -579,6 +621,18 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
 
       const on = pick(e.clientX, e.clientY);
       if (!on) return;
+      if (tool === "ball") {
+        if (!room()) return;
+        ball.on = true;
+        ball.r = BALL_MIN;
+        ball.p.copy(hitP);
+        ball.n.copy(hitN);
+        ballMesh.visible = true;
+        drag = { t: "ball" };
+        renderer.domElement.setPointerCapture?.(e.pointerId);
+        cbs.current.onHint("กดค้างให้ก้อนโต · ลากเพื่อย้าย · ปล่อยเพื่อวาง");
+        return;
+      }
       drag = { t: "sculpt", on };
       current = [];
       renderer.domElement.setPointerCapture?.(e.pointerId);
@@ -617,6 +671,9 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
           // ย้ายแล้วคงมุมหมุนและขนาดที่ปรับไว้ (ยกเว้นของรอบตัวที่ขนาดต้องตามความกว้างตรงนั้น)
           if (propSpec(it.k)?.align !== "axis") next.sc = it.sc;
           next.rot = it.rot;
+          if (it.c !== undefined) next.c = it.c;
+          if (it.tl) next.tl = it.tl;
+          if (it.lf) next.lf = it.lf;
           items[drag.i] = next;
           const i = drag.i;
           const obj = itemGroup.children.find((c) => c.userData.item === i);
@@ -627,6 +684,20 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       }
 
       const on = pick(e.clientX, e.clientY);
+      // มือตามจุดที่ชี้ (เฉพาะเครื่องมือปั้น) ซ่อนเคอร์เซอร์ของเครื่องแทน
+      handOn = !!on && HAND_TOOLS.includes(tool) && (on === "snow" || tool === "ball" || tool === "add");
+      if (on) {
+        handP.copy(hitP);
+        handN.copy(hitN);
+      }
+      renderer.domElement.style.cursor = handOn ? "none" : "";
+      if (drag?.t === "ball") {
+        if (on) {
+          ball.p.copy(hitP);
+          ball.n.copy(hitN);
+        }
+        return;
+      }
       if (tool === "deco") {
         ring.visible = false;
         if (ghost) {
@@ -652,6 +723,17 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       const d = drag;
       drag = null;
       if (!d) return;
+      if (d.t === "ball") {
+        ball.on = false;
+        ballMesh.visible = false;
+        ballCenter();
+        const st: Stroke = { k: "add", x: ball.c.x, y: ball.c.y, z: ball.c.z, r: ball.r, s: 1 };
+        doStroke(st);
+        push({ t: "s", list: [st] });
+        puffs.emit(ball.p, ball.n, 10);
+        cbs.current.onHint("วางแล้ว · กดค้างบนก้อนเพื่อซ้อนก้อนใหม่ หรือใช้เติม/เกลี่ยปั้นรูปทรงต่อ");
+        return;
+      }
       if (d.t === "sculpt") {
         finishStroke();
         return;
@@ -711,6 +793,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     el.addEventListener("pointercancel", onUp);
     const onLeave = () => {
       ring.visible = false;
+      handOn = false;
       if (ghost) ghost.visible = false;
     };
     el.addEventListener("pointerleave", onLeave);
@@ -720,8 +803,10 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     // ---------- รูปย่อของตกแต่งในถาด ----------
     // วาดครั้งเดียวด้วยเรนเดอร์เดิม ลงเป้าหมายนอกจอแล้วอ่านพิกเซลกลับ (Safari อ่านจากผ้าใบ WebGL ตรง ๆ ไม่ได้)
     let thumbCache: Record<string, string> | null = null;
-    const makeThumbs = () => {
+    // รอโมเดลจริงโหลดครบก่อนค่อยวาดรูปย่อ ไม่งั้นช่องของโมเดลจริงจะว่าง
+    const makeThumbs = async () => {
       if (thumbCache) return thumbCache;
+      await preloadPropModels();
       // เรนเดอร์ใหญ่สองเท่าแล้วย่อลงผ้าใบ 2 มิติ ได้ขอบเนียนโดยไม่ต้องอ่านพิกเซลจากเป้าหมายแบบ MSAA
       const S = 192, OUT = 96;
       const rt = new THREE.WebGLRenderTarget(S, S);
@@ -729,8 +814,9 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       const ts = new THREE.Scene();
       ts.environment = env;
       ts.environmentIntensity = 0.6;
-      ts.add(new THREE.HemisphereLight(0xffffff, 0xd8e4f0, 1.4));
-      const kl = new THREE.DirectionalLight(0xfff4e0, 1.6);
+      // เป้าหมายเรนเดอร์ไม่ผ่าน tone mapping แสงจึงต้องอ่อนกว่าในฉาก ไม่งั้นผ้าสีเข้มจะซีด
+      ts.add(new THREE.HemisphereLight(0xffffff, 0xd8e4f0, 1.0));
+      const kl = new THREE.DirectionalLight(0xfff4e0, 1.25);
       kl.position.set(1, 2, 3);
       ts.add(kl);
       const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 20);
@@ -807,10 +893,27 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       itemAction: (a) => {
         const it = items[selected];
         if (!it) return;
+        if (a === "done") {
+          // ปรับเสร็จ: เลิกเลือก ถาดของแต่งกลับมาให้เลือกชิ้นต่อไป
+          selected = -1;
+          highlight();
+          emit();
+          cbs.current.onHint("เลือกของชิ้นต่อไปจากถาด แล้วแตะบนตัวตุ๊กตา");
+          return;
+        }
         const before = items.map((x) => ({ ...x }));
         if (a === "delete") {
           items = items.filter((_, i) => i !== selected);
           selected = -1;
+        } else if (a === "duplicate") {
+          if (items.length >= ITEMS_MAX) {
+            cbs.current.onHint(`วางของได้สูงสุด ${ITEMS_MAX} ชิ้น`);
+            return;
+          }
+          // สำเนาวางเยื้องข้างนิดหนึ่งบนผิวเดิม แล้วเลือกตัวใหม่ให้ลากไปวางต่อได้เลย
+          const side = new THREE.Vector3(-it.nz, 0, it.nx).normalize().multiplyScalar(0.09);
+          items = [...items, { ...it, x: it.x + side.x, z: it.z + side.z }];
+          selected = items.length - 1;
         } else {
           const next = { ...it };
           if (a === "rotL") next.rot += Math.PI / 8;
@@ -821,6 +924,27 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         }
         rebuildItems();
         push({ t: "i", before, after: items.map((x) => ({ ...x })) });
+      },
+      itemLive: (patch) => {
+        const it = items[selected];
+        if (!it) return;
+        if (!editBefore) editBefore = items.map((x) => ({ ...x }));
+        const next: Item = { ...it, ...patch };
+        if (patch.c !== undefined && !propSpec(it.k)?.tint) delete next.c;
+        items = items.map((x, i) => (i === selected ? next : x));
+        // เปลี่ยนสีต้องสร้างชิ้นใหม่ (วัสดุต่างกัน) ที่เหลือแค่ย้ายตำแหน่งชิ้นเดิม
+        if (patch.c !== undefined) rebuildItems();
+        else {
+          const obj = itemGroup.children.find((c) => c.userData.item === selected);
+          if (obj) placeObj(obj, next);
+          highlight();
+        }
+        emit();
+      },
+      itemCommit: () => {
+        if (!editBefore) return;
+        push({ t: "i", before: editBefore, after: items.map((x) => ({ ...x })) });
+        editBefore = null;
       },
       undo: () => {
         if (hp === 0) return;
@@ -912,7 +1036,9 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       },
       thumbs: makeThumbs,
     };
-    api.reset(true);
+    // เปิดมาเป็นลานว่าง ปั้นเองตั้งแต่ก้อนแรก (ตุ๊กตาพื้นฐานเลือกได้จากปุ่มเริ่มใหม่)
+    api.reset(false);
+    void preloadPropModels();
     cbs.current.onReady(api);
 
     // เปิดให้สคริปต์ทดสอบอ่านและสั่งได้ ไม่มีผลกับผู้ใช้
@@ -920,6 +1046,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       api,
       stroke: doStroke,
       items: () => items,
+      hand: () => ({ visible: glove.group.visible, ball: ball.on, r: ball.r, cursor: renderer.domElement.style.cursor }),
       // จุดในฉากอยู่ตรงไหนบนจอ ให้สคริปต์ทดสอบเล็งแตะส่วนต่าง ๆ ของตัวได้แม่น
       project: (x: number, y: number, z: number) => {
         const v = new THREE.Vector3(x, y, z).project(camera);
@@ -942,8 +1069,35 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     ro.observe(mount);
 
     const t0 = performance.now();
+    let prevNow = performance.now();
     renderer.setAnimationLoop(() => {
       const now = performance.now();
+      const dt = Math.min(0.05, (now - prevNow) / 1000);
+      prevNow = now;
+      // ปั้นก้อน: ก้อนโตขึ้นเรื่อย ๆ ระหว่างกด จนถึงขนาดที่ยังอยู่ในลาน ตบ ๆ ให้แน่นเป็นจังหวะ
+      if (ball.on) {
+        ball.r = Math.min(ballLimit(), ball.r + BALL_RATE * dt * (1 - ball.r / (BALL_MAX * 1.4)));
+        ballCenter();
+        const wob = reduced ? 1 : 1 + Math.sin(now / 55) * 0.012;
+        ballMesh.position.copy(ball.c);
+        ballMesh.scale.set(ball.r * wob, ball.r * (2 - wob), ball.r * wob);
+        handP.copy(ball.c).addScaledVector(ball.n, ball.r * 0.2);
+        handN.copy(ball.n);
+        handOn = true;
+      }
+      // มือถุงมือ: ตบตอนเติม/ปั้นก้อน ถูตอนเกลี่ย ตักตอนขุด ลอยเฉย ๆ ตอนชี้
+      const pressing = ball.on || drag?.t === "sculpt";
+      const mode: HandMode = !pressing ? "idle" : tool === "smooth" ? "rub" : tool === "sub" ? "scoop" : "pat";
+      glove.group.visible = handOn && HAND_TOOLS.includes(tool);
+      if (glove.group.visible) {
+        const at = ball.on ? tmp.copy(ball.c).addScaledVector(ball.n, ball.r) : handP;
+        glove.update(dt, at, handN, camera.position, mode, reduced);
+        if (pressing && mode === "pat" && now - lastPuff > 190) {
+          puffs.emit(at, handN, 3);
+          lastPuff = now;
+        }
+      }
+      puffs.update(dt);
       // กดค้างอยู่กับที่ = ค่อย ๆ โปะหิมะเพิ่มตรงนั้น เหมือนเอามือกดหิมะเข้าไปทีละกำ
       if (drag?.t === "sculpt" && tool === "add" && now - lastTime > 70) {
         strokeAt(drag.on);
@@ -970,6 +1124,10 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       el.removeEventListener("pointerleave", onLeave);
       el.removeEventListener("contextmenu", noMenu);
       setGhost(null);
+      glove.dispose();
+      puffs.dispose();
+      ballMesh.geometry.dispose();
+      ballMat.dispose();
       for (const c of itemGroup.children) disposeProp(c);
       for (const c of chunks) c?.geometry.dispose();
       snowMat.dispose();

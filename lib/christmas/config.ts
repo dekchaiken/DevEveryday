@@ -4,6 +4,7 @@ import { cmd, storeConfigured } from "@/lib/redis";
 export type PayMode = "manual" | "gateway" | "paynoi" | "stripe";
 
 import { DEFAULT_ACTIVITIES, type ActivityConfig } from "./activities";
+import { DEFAULT_CONTEST, validateContest, type ContestConfig } from "./contest";
 export { DEFAULT_ACTIVITIES, type ActivityConfig };
 
 export type ChristmasConfig = {
@@ -20,6 +21,7 @@ export type ChristmasConfig = {
   blockedWords: string[]; // คำต้องห้ามเพิ่มเติมที่แอดมินกำหนด
   celebrateMessage: string; // ข้อความจากแอดมินที่ขึ้นตอนต้นคริสต์มาสแขวนครบ 999 คำอวยพร
   activities: ActivityConfig;
+  contest: ContestConfig; // ประกวดตุ๊กตาหิมะในหมู่บ้านปั้นหิมะ
 };
 
 export const DEFAULT_CONFIG: ChristmasConfig = {
@@ -36,6 +38,7 @@ export const DEFAULT_CONFIG: ChristmasConfig = {
   blockedWords: [],
   celebrateMessage: "ขอบคุณทุกคำอวยพรที่ช่วยกันแขวนจนต้นคริสต์มาสของเราเต็มต้น ขอให้ทุกคนมีความสุข สุขภาพแข็งแรง และสมหวังในทุกสิ่งตลอดปีใหม่นี้",
   activities: DEFAULT_ACTIVITIES,
+  contest: DEFAULT_CONTEST,
 };
 
 let memConfig: ChristmasConfig | null = null;
@@ -46,7 +49,7 @@ export async function getConfig(): Promise<ChristmasConfig> {
   if (!raw) return DEFAULT_CONFIG;
   try {
     const saved = JSON.parse(raw) as Partial<ChristmasConfig>;
-    return { ...DEFAULT_CONFIG, ...saved, activities: { ...DEFAULT_ACTIVITIES, ...(saved.activities ?? {}) } };
+    return { ...DEFAULT_CONFIG, ...saved, activities: { ...DEFAULT_ACTIVITIES, ...(saved.activities ?? {}) }, contest: { ...DEFAULT_CONTEST, ...(saved.contest ?? {}) } };
   } catch {
     return DEFAULT_CONFIG;
   }
@@ -84,6 +87,8 @@ export function validateConfig(input: Record<string, unknown>): { value: Christm
     typeof input.celebrateMessage === "string" && input.celebrateMessage.trim() ? input.celebrateMessage.trim().slice(0, 400) : DEFAULT_CONFIG.celebrateMessage;
   const activities = validateActivities(input.activities);
   if ("error" in activities) return activities;
+  const contest = validateContest(input.contest);
+  if ("error" in contest) return contest;
   // ตัวเลือกของ Stripe: ไม่ได้ส่งมาก็ใช้ค่าเดิม
   const sm = input.stripeMethods;
   const stripeMethods = sm === "card" || sm === "promptpay" || sm === "both" ? sm : DEFAULT_CONFIG.stripeMethods;
@@ -99,6 +104,7 @@ export function validateConfig(input: Record<string, unknown>): { value: Christm
   return {
     value: {
       activities: activities.value,
+      contest: contest.value,
       enabled: input.enabled !== false,
       payMode,
       presetPrices: presets,
