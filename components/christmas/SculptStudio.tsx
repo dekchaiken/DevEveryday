@@ -21,6 +21,7 @@ import {
 } from "@/lib/christmas/sculpt";
 import { chunkCount, dirtyChunks, meshChunk, type Mesh } from "@/lib/christmas/sculptMesh";
 import { buildBackdrop, skyEnvironment } from "./villageScene";
+import { createRealKit } from "./realScene";
 import { ITEMS_MAX, PROPS, propSpec, type Item, type SavedWork, type Work } from "@/lib/christmas/villageWork";
 import { buildProp, disposeProp } from "./villageProps";
 import { placeProp } from "./sculptItems";
@@ -122,7 +123,10 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     // งานปั้นต้องเห็นเงาบนรูปทรงชัดกว่าฉากทั่วไป จึงลดแสงรอบทิศลงให้แดดเป็นตัวปั้นรูป
     scene.environmentIntensity = 0.7;
     scene.fog = new THREE.Fog(0xdfe8f2, 22, 86);
-    const backdrop = buildBackdrop({ trees: coarse ? 36 : 54 });
+    // ฉากหลังสมจริงชุดเดียวกับหมู่บ้าน แสงสะท้อนเริ่มจากฟ้าที่สร้างเอง แล้วเปลี่ยนเป็น HDRI ฟ้าหิมะจริงเมื่อโหลดเสร็จ
+    const kit = createRealKit(renderer, { small: coarse });
+    void kit.env.then((t) => t && (scene.environment = t));
+    const backdrop = buildBackdrop(kit, { small: coarse });
     scene.add(backdrop.group);
 
     const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 300);
@@ -975,6 +979,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       selRing.geometry.dispose();
       (selRing.material as THREE.Material).dispose();
       backdrop.dispose();
+      kit.dispose();
       env.dispose();
       controls.dispose();
       renderer.dispose();

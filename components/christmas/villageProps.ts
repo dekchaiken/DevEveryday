@@ -10,6 +10,7 @@
 //   "axis"    อยู่กลางแกนของก้อน ที่ความสูงตามมุมที่แปะ (ผ้าพันคอ แขน ที่ปิดหู)
 //             ของพวกนี้สมมาตรรอบตัว ถ้าเอาไปแปะที่ผิวจะเบี้ยวไปข้างเดียว
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 // รายชื่อและวิธีแปะของแต่ละชิ้นอยู่ใน lib/christmas/villageWork.ts (เซิร์ฟเวอร์ใช้ตรวจงานด้วย)
 export { PROPS, PROP_GROUPS, propSpec, type PropSpec, type PropAlign } from "@/lib/christmas/villageWork";
@@ -258,6 +259,305 @@ const BUILDERS: Record<string, () => THREE.Group> = {
     return g;
   },
 };
+
+// ---------- ของตกแต่งชุดเพิ่ม (หมวก หน้า ตัว ประดับ) ----------
+// แกนเหมือนชุดแรก: "out" หันหน้า +Z จุดกำเนิดที่ผิว · "upright" จุดกำเนิดที่ฐาน · "axis" อยู่กลางตัว วงรอบรัศมีราว 0.24
+const gold = () => M("gold", () => new THREE.MeshStandardMaterial({ color: 0xe0ad3c, roughness: 0.22, metalness: 1 }));
+const glow = (c: number, i = 1.6) => M(`e|${c}|${i}`, () => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: 0.4 }));
+const lightsColored = (count: number, radius: number, turns: number, height: number) =>
+  G(`lights|${count}|${radius}|${turns}|${height}`, () => {
+    const cols = [0xff4d5e, 0xffd04a, 0x58d1ff, 0x74ff8a, 0xff9ad5];
+    const parts: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1);
+      const a = t * turns * Math.PI * 2;
+      const b = new THREE.SphereGeometry(0.022, 6, 4).toNonIndexed().translate(Math.sin(a) * radius, -t * height, Math.cos(a) * radius);
+      const c = new THREE.Color(cols[i % cols.length]);
+      const arr = new Float32Array((b.attributes.position as THREE.BufferAttribute).count * 3);
+      for (let k = 0; k < arr.length; k += 3) arr.set([c.r * 1.8, c.g * 1.8, c.b * 1.8], k);
+      b.setAttribute("color", new THREE.BufferAttribute(arr, 3));
+      b.deleteAttribute("uv");
+      parts.push(b);
+    }
+    return mergeGeometries(parts)!;
+  });
+const signTexture = () =>
+  M("signTex", () => {
+    const cv = document.createElement("canvas");
+    cv.width = 256;
+    cv.height = 128;
+    const g = cv.getContext("2d")!;
+    g.fillStyle = "#6e4527";
+    g.fillRect(0, 0, 256, 128);
+    g.strokeStyle = "rgba(255,240,210,0.5)";
+    g.lineWidth = 6;
+    g.strokeRect(8, 8, 240, 112);
+    g.fillStyle = "#fff6e4";
+    g.textAlign = "center";
+    g.font = "700 34px Georgia, serif";
+    g.fillText("Merry", 128, 56);
+    g.fillText("Christmas", 128, 96);
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 });
+  });
+
+const EXTRA_BUILDERS: Record<string, () => THREE.Group> = {
+  // ----- หัว -----
+  crown: () => {
+    const g = new THREE.Group();
+    g.add(mesh(CYL(0.17, 0.17, 0.09, 24), gold(), 0, 0.045, 0));
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const tip = mesh(CONE(0.035, 0.1, 6), gold(), Math.sin(a) * 0.16, 0.13, Math.cos(a) * 0.16);
+      g.add(tip);
+      g.add(mesh(SPHERE(0.018, 8, 6), glossy(i % 2 ? 0xc21a32 : 0x2b6fd6), Math.sin(a) * 0.172, 0.05, Math.cos(a) * 0.172));
+    }
+    return g;
+  },
+  antlers: () => {
+    const g = new THREE.Group();
+    const brown = std(0x6b4423, 0.85);
+    for (const s of [-1, 1]) {
+      const main = mesh(CYL(0.018, 0.025, 0.32, 8), brown, s * 0.12, 0.15, 0);
+      main.rotation.z = -s * 0.45;
+      g.add(main);
+      for (const [h, l, a] of [[0.12, 0.12, 0.9], [0.22, 0.1, 0.7], [0.29, 0.08, -0.3]] as const) {
+        const b = mesh(CYL(0.012, 0.016, l, 6), brown, s * (0.12 + Math.sin(0.45) * h) + s * Math.sin(a) * l * 0.4, 0.04 + h, Math.cos(a) * 0.03);
+        b.rotation.z = -s * a;
+        g.add(b);
+      }
+    }
+    g.add(mesh(TORUS(0.18, 0.015, 6, 20, Math.PI), std(0x8b1d2c, 0.6), 0, 0.0, 0));
+    return g;
+  },
+  halo: () => {
+    const g = new THREE.Group();
+    const h = mesh(TORUS(0.13, 0.018, 10, 32), glow(0xffd36a, 2.2), 0, 0.2, 0);
+    h.rotation.x = Math.PI / 2;
+    g.add(h);
+    return g;
+  },
+  bowHead: () => {
+    const g = new THREE.Group();
+    const red = glossy(0xc21a32);
+    g.add(mesh(TORUS(0.2, 0.02, 6, 22, Math.PI), red, 0, -0.02, 0));
+    for (const s of [-1, 1]) {
+      const loop = mesh(SPHERE(0.07, 12, 8), red, s * 0.08, 0.18, 0);
+      loop.scale.set(1.4, 0.8, 0.5);
+      g.add(loop);
+    }
+    g.add(mesh(SPHERE(0.035, 10, 8), red, 0, 0.18, 0));
+    return g;
+  },
+  elfHat: () => {
+    const g = new THREE.Group();
+    const green = std(0x2f7a4a, 0.85);
+    const cone = mesh(CONE(0.19, 0.42, 18), green, 0, 0.22, 0);
+    cone.rotation.z = -0.25;
+    g.add(cone);
+    const band = mesh(TORUS(0.18, 0.04, 8, 24), std(0xc21a32, 0.7), 0, 0.03, 0);
+    band.rotation.x = Math.PI / 2;
+    g.add(band);
+    g.add(mesh(SPHERE(0.04, 10, 8), gold(), 0.12, 0.42, 0));
+    return g;
+  },
+  // ----- หน้า -----
+  glasses: () => {
+    const g = new THREE.Group();
+    const black = std(0x1b1b20, 0.4, 0.3);
+    for (const s of [-1, 1]) g.add(mesh(TORUS(0.045, 0.008, 6, 20), black, s * 0.065, 0, 0.012));
+    g.add(mesh(BOX(0.04, 0.008, 0.008), black, 0, 0.008, 0.012));
+    return g;
+  },
+  shades: () => {
+    const g = new THREE.Group();
+    const lens = M("lens", () => new THREE.MeshPhysicalMaterial({ color: 0x15151c, roughness: 0.05, metalness: 0.3, clearcoat: 1 }));
+    for (const s of [-1, 1]) {
+      const l = mesh(CYL(0.05, 0.05, 0.012, 20), lens, s * 0.066, 0, 0.014);
+      l.rotation.x = Math.PI / 2;
+      l.scale.set(1.15, 1, 0.8);
+      g.add(l);
+    }
+    g.add(mesh(BOX(0.2, 0.012, 0.01), std(0x15151c, 0.3, 0.5), 0, 0.035, 0.014));
+    return g;
+  },
+  pipe: () => {
+    const g = new THREE.Group();
+    const wood = std(0x6b4423, 0.6);
+    const stem = mesh(CYL(0.008, 0.01, 0.12, 8), std(0x2b2018, 0.5), 0.04, -0.01, 0.06);
+    stem.rotation.set(Math.PI / 2, 0, 0.5);
+    g.add(stem);
+    g.add(mesh(CYL(0.025, 0.02, 0.05, 12), wood, 0.08, 0.01, 0.11));
+    return g;
+  },
+  mustache: () => {
+    const g = new THREE.Group();
+    const black = std(0x241a14, 0.7);
+    for (const s of [-1, 1]) {
+      const m = mesh(SPHERE(0.035, 10, 8), black, s * 0.035, 0, 0.012);
+      m.scale.set(1.5, 0.55, 0.6);
+      m.rotation.z = s * 0.25;
+      g.add(m);
+      const curl = mesh(SPHERE(0.016, 8, 6), black, s * 0.085, 0.012, 0.012);
+      g.add(curl);
+    }
+    return g;
+  },
+  // ----- ตัว -----
+  bowtie: () => {
+    const g = new THREE.Group();
+    const red = glossy(0xc21a32);
+    for (const s of [-1, 1]) {
+      const w = mesh(CONE(0.05, 0.08, 4), red, s * 0.045, 0, 0.015);
+      w.rotation.z = (s * Math.PI) / 2;
+      w.scale.set(1, 1, 0.45);
+      g.add(w);
+    }
+    g.add(mesh(SPHERE(0.022, 10, 8), red, 0, 0, 0.02));
+    return g;
+  },
+  heart: () => {
+    const g = new THREE.Group();
+    const red = glossy(0xd1213c);
+    for (const s of [-1, 1]) g.add(mesh(SPHERE(0.038, 12, 10), red, s * 0.026, 0.012, 0.015));
+    const tip = mesh(CONE(0.055, 0.07, 4), red, 0, -0.03, 0.015);
+    tip.rotation.z = Math.PI;
+    tip.scale.set(1, 1, 0.55);
+    g.add(tip);
+    return g;
+  },
+  wings: () => {
+    // ปีกนางฟ้า: ขนนกห้าเส้นต่อข้าง กางเป็นพัด สีขาวนวลเหลือบเงา มีแนวขอบทองด้านบน
+    const g = new THREE.Group();
+    // ขาวมุกอมฟ้า ตัดกับตัวตุ๊กตาที่เป็นหิมะขาว (ขาวล้วนจะกลืนจนมองไม่ออกว่าเป็นปีก)
+    const feather = M("feather", () => new THREE.MeshPhysicalMaterial({ color: 0xd9e3f2, roughness: 0.5, sheen: 1, sheenColor: new THREE.Color(0xffffff), sheenRoughness: 0.4, clearcoat: 0.3 }));
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 5; k++) {
+        const a = 0.2 + k * 0.3; // องศาจากแนวนอนขึ้นไป
+        const len = 0.52 - k * 0.05;
+        const f = mesh(G(`fea|${k}`, () => new THREE.SphereGeometry(1, 14, 8)), feather, 0, 0, 0.02 + k * 0.004);
+        f.scale.set(len / 2, 0.07, 0.03);
+        f.position.set(s * (0.04 + Math.cos(a) * len * 0.5), 0.02 + Math.sin(a) * len * 0.5, 0.02 + k * 0.004);
+        f.rotation.z = s * a;
+        g.add(f);
+      }
+      const rim = mesh(TORUS(0.3, 0.014, 6, 24, Math.PI * 0.45), gold(), s * 0.02, -0.08, 0.035);
+      rim.rotation.z = s > 0 ? 0.25 : Math.PI - 0.25 - Math.PI * 0.45;
+      g.add(rim);
+    }
+    return g;
+  },
+  cape: () => {
+    // ผ้าคลุมไหล่: วงรอบคอ แผ่นผ้าห้อยลงด้านหลัง (ฝั่ง -Z ตรงข้ามจุดที่แตะ)
+    const g = new THREE.Group();
+    const red = std(0xa3142e, 0.8);
+    const collar = mesh(TORUS(0.24, 0.035, 8, 28), gold(), 0, 0, 0);
+    collar.rotation.x = Math.PI / 2;
+    g.add(collar);
+    const cloth = mesh(G("capeCloth", () => new THREE.CylinderGeometry(0.26, 0.38, 0.55, 20, 1, true, Math.PI * 0.55, Math.PI * 0.9)), red, 0, -0.28, 0);
+    cloth.material = M("capeD", () => new THREE.MeshStandardMaterial({ color: 0xa3142e, roughness: 0.8, side: THREE.DoubleSide }));
+    g.add(cloth);
+    return g;
+  },
+  lights: () => {
+    // ไฟประดับพันรอบตัวเป็นเกลียว (วางกลางตัว ขยายตามความกว้าง)
+    const g = new THREE.Group();
+    g.add(mesh(lightsColored(28, 0.25, 1.6, 0.36), M("bulbs", () => new THREE.MeshBasicMaterial({ vertexColors: true })), 0, 0.18, 0));
+    return g;
+  },
+  // ----- ประดับ -----
+  ornament: () => {
+    const g = new THREE.Group();
+    for (const [x, y, c] of [[0, 0.1, 0xc21a32], [0.08, 0.07, 0xe0ad3c], [-0.07, 0.06, 0x2b6fd6]] as const) {
+      g.add(mesh(SPHERE(0.055, 18, 14), M(`orn|${c}`, () => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.12, metalness: 0.6, clearcoat: 1 })), x, y, 0));
+      g.add(mesh(CYL(0.014, 0.014, 0.02, 10), gold(), x, y + 0.06, 0));
+    }
+    return g;
+  },
+  miniTree: () => {
+    const g = new THREE.Group();
+    const green = std(0x1f5a35, 0.85);
+    for (let k = 0; k < 3; k++) g.add(mesh(CONE(0.12 - k * 0.03, 0.14, 12), green, 0, 0.1 + k * 0.08, 0));
+    g.add(mesh(CYL(0.02, 0.02, 0.06, 8), std(0x5a3a22, 0.9), 0, 0.03, 0));
+    g.add(mesh(G("ministar", () => new THREE.OctahedronGeometry(0.03)), glow(0xffd36a, 1.8), 0, 0.33, 0));
+    for (let i = 0; i < 7; i++) {
+      const a = i * 2.3;
+      const h = 0.1 + (i / 7) * 0.18;
+      const r = 0.1 - (i / 7) * 0.06;
+      g.add(mesh(SPHERE(0.012, 6, 4), glow([0xff4d5e, 0xffd04a, 0x58d1ff][i % 3], 1.5), Math.sin(a) * r, h, Math.cos(a) * r));
+    }
+    return g;
+  },
+  candle: () => {
+    const g = new THREE.Group();
+    g.add(mesh(CYL(0.03, 0.03, 0.14, 14), std(0xf6eee2, 0.5), 0, 0.07, 0));
+    g.add(mesh(CYL(0.05, 0.05, 0.012, 16), gold(), 0, 0.006, 0));
+    const flame = mesh(SPHERE(0.014, 8, 6), glow(0xffb347, 3), 0, 0.165, 0);
+    flame.scale.set(1, 1.8, 1);
+    g.add(flame);
+    return g;
+  },
+  cocoa: () => {
+    const g = new THREE.Group();
+    g.add(mesh(CYL(0.045, 0.04, 0.09, 18), glossy(0xc21a32), 0, 0.045, 0));
+    g.add(mesh(CYL(0.04, 0.04, 0.005, 18), std(0x5a3418, 0.4), 0, 0.085, 0));
+    for (const [x, z] of [[0.012, 0], [-0.015, 0.012]] as const) g.add(mesh(BOX(0.018, 0.018, 0.018), std(0xffffff, 0.8), x, 0.092, z));
+    const handle = mesh(TORUS(0.025, 0.008, 6, 14, Math.PI), glossy(0xc21a32), 0.045, 0.048, 0);
+    handle.rotation.z = -Math.PI / 2;
+    g.add(handle);
+    return g;
+  },
+  teddy: () => {
+    const g = new THREE.Group();
+    const fur = std(0x9a6a3c, 0.95);
+    g.add(mesh(SPHERE(0.07, 14, 10), fur, 0, 0.07, 0));
+    g.add(mesh(SPHERE(0.055, 14, 10), fur, 0, 0.17, 0));
+    for (const s of [-1, 1]) {
+      g.add(mesh(SPHERE(0.02, 8, 6), fur, s * 0.04, 0.215, 0));
+      g.add(mesh(SPHERE(0.025, 8, 6), fur, s * 0.07, 0.09, 0.02));
+      g.add(mesh(SPHERE(0.008, 6, 4), std(0x15151c, 0.3), s * 0.018, 0.18, 0.05));
+    }
+    g.add(mesh(SPHERE(0.018, 8, 6), std(0xd9b38a, 0.9), 0, 0.16, 0.048));
+    g.add(mesh(TORUS(0.035, 0.008, 6, 14), glossy(0xc21a32), 0, 0.12, 0));
+    return g;
+  },
+  umbrella: () => {
+    const g = new THREE.Group();
+    g.add(mesh(CYL(0.006, 0.006, 0.4, 8), std(0x2b2018, 0.5), 0, 0.2, 0));
+    const canopy = mesh(G("umb", () => new THREE.SphereGeometry(0.2, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2.6)), M("umbM", () => new THREE.MeshStandardMaterial({ color: 0xc21a32, roughness: 0.6, side: THREE.DoubleSide })), 0, 0.3, 0);
+    g.add(canopy);
+    const hook = mesh(TORUS(0.025, 0.006, 6, 12, Math.PI), std(0x2b2018, 0.5), 0.025, 0.0, 0);
+    hook.rotation.z = Math.PI;
+    g.add(hook);
+    return g;
+  },
+  signboard: () => {
+    const g = new THREE.Group();
+    const wood = std(0x6e4527, 0.85);
+    g.add(mesh(CYL(0.012, 0.012, 0.32, 8), wood, 0, 0.16, 0));
+    const board = mesh(G("signB", () => new THREE.BoxGeometry(0.26, 0.13, 0.015)), signTexture(), 0, 0.3, 0.01);
+    g.add(board);
+    return g;
+  },
+  snowglobe: () => {
+    const g = new THREE.Group();
+    g.add(mesh(CYL(0.06, 0.07, 0.04, 18), std(0x6e4527, 0.6), 0, 0.02, 0));
+    g.add(mesh(SPHERE(0.065, 18, 14), M("globe", () => new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0, transmission: 0.9, thickness: 0.05, transparent: true, opacity: 0.35 })), 0, 0.1, 0));
+    g.add(mesh(CONE(0.025, 0.05, 8), std(0x1f5a35, 0.8), 0, 0.09, 0));
+    g.add(mesh(SPHERE(0.045, 12, 6), std(0xffffff, 0.9), 0, 0.055, 0));
+    return g;
+  },
+  broom: () => {
+    const g = new THREE.Group();
+    const stick = mesh(CYL(0.008, 0.008, 0.45, 8), std(0x7a5232, 0.7), 0, 0.26, 0);
+    g.add(stick);
+    g.add(mesh(CONE(0.05, 0.12, 10), std(0xc9a25a, 0.95), 0, 0.04, 0));
+    g.add(mesh(TORUS(0.03, 0.006, 6, 12), std(0x8b1d2c, 0.6), 0, 0.1, 0));
+    return g;
+  },
+};
+Object.assign(BUILDERS, EXTRA_BUILDERS);
 
 // สร้างโมเดลของตกแต่งหนึ่งชิ้น (คนละชิ้นใช้รูปทรงและวัสดุร่วมกัน จึงสร้างซ้ำได้ถูก)
 export function buildProp(k: string): THREE.Group {

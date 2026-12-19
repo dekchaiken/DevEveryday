@@ -1,9 +1,8 @@
-// ฉากหลังของโซนหมู่บ้านปั้นหิมะ: ฟ้า ลานหิมะ เนินไกล ป่าสน บ้านไม้ และของวางรอบลาน
-//
-// แยกออกมาจากหน้าปั้น เพราะหน้าหมู่บ้านรวม (เฟส C) จะใช้ฉากชุดเดียวกัน
-// แสงไม่อยู่ในนี้ แต่ละหน้าตั้งเอง: หน้าปั้นต้องการเงาบนรูปทรงชัดกว่าหน้าเดินชม
+// ฉากหลังของลานปั้นหิมะ: ฟ้า ลานหิมะ ภูเขาไกล ป่าสน บ้านไม้ และของจริงรอบลาน
+// แสงไม่อยู่ในนี้ ลานปั้นตั้งเอง (ต้องการเงาบนรูปทรงชัดกว่าหน้าเดินชม)
 import * as THREE from "three";
-import { buildCottage, candyCane, giftBox, miniPine, snowSurface, type Updater } from "./zoneScenery";
+import type { Updater } from "./zoneScenery";
+import { worldUV, type RealKit } from "./realScene";
 
 export type Backdrop = {
   group: THREE.Group;
@@ -11,128 +10,154 @@ export type Backdrop = {
   dispose: () => void;
 };
 
-// ลานกลางเรียบ ขอบนอกเป็นคลื่นหิมะ ลานปั้นใช้ 9 เมตร หมู่บ้านขยายตามจำนวนตุ๊กตา
+// ลานปั้นรัศมี 9 เมตร ตรงกลางเรียบไว้ปั้น
 export const CLEARING_R = 9;
 
-export function buildBackdrop(opts: { seed?: number; trees?: number; clearing?: number } = {}): Backdrop {
+// ฉากหลังของลานปั้น ใช้ชุดเครื่องมือฉากสมจริงชุดเดียวกับหมู่บ้าน (พื้นหิมะ ต้นสน บ้านไม้ทาสี เสาไฟจริง)
+export function buildBackdrop(kit: RealKit, opts: { small: boolean; clearing?: number }): Backdrop {
   const C = opts.clearing ?? CLEARING_R;
   const group = new THREE.Group();
   const owned: { dispose: () => void }[] = [];
   const keep = <T extends { dispose: () => void }>(x: T) => (owned.push(x), x);
+  let seed = 20261219;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-  // ฟ้าไล่สีแบบเช้าหิมะตก ขอบฟ้าอุ่นนิดหนึ่ง ด้านบนเย็น ไม่ให้เป็นสีเดียวแบน ๆ
+  // ฟ้าไล่สี บนฟ้าเย็น ขอบฟ้าอุ่นฝั่งพระอาทิตย์
   const sky = new THREE.Mesh(
-    keep(new THREE.SphereGeometry(Math.max(120, C + 110), 32, 20)),
+    keep(new THREE.SphereGeometry(200, 32, 16)),
     keep(
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
         fog: false,
-        uniforms: { top: { value: new THREE.Color(0x9ab8d4) }, mid: { value: new THREE.Color(0xdfe8f2) }, bot: { value: new THREE.Color(0xf6ead9) } },
+        uniforms: { top: { value: new THREE.Color(0x7fa3c9) }, mid: { value: new THREE.Color(0xdfe7f1) }, warm: { value: new THREE.Color(0xf7dcc0) } },
         vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
         fragmentShader: `
-          varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 bot;
+          varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 warm;
           void main(){
-            float h = normalize(vP).y;
-            vec3 c = h > 0.0 ? mix(mid, top, pow(h, 0.7)) : mix(mid, bot, pow(-h, 0.6));
+            vec3 d = normalize(vP);
+            float h = max(d.y, 0.0);
+            vec3 c = mix(mid, top, pow(h, 0.6));
+            float sunSide = max(dot(normalize(vec3(0.6, 0.0, 0.5)), normalize(vec3(d.x, 0.0, d.z))), 0.0);
+            c = mix(c, warm, pow(1.0 - h, 6.0) * pow(sunSide, 2.0) * 0.8);
             gl_FragColor = vec4(c, 1.0);
           }`,
       }),
     ),
   );
   sky.frustumCulled = false;
-  sky.renderOrder = -1;
   group.add(sky);
 
-  // ลานหิมะ: กลางเรียบไว้ปั้น ขอบนอกค่อย ๆ เป็นลูกคลื่น
-  // ต้องมีจุดยอดหลายวงจากกลางถึงขอบ (RingGeometry วงในรัศมีศูนย์)
-  // เดิมใช้ CircleGeometry(C, 96, 1) โดยเข้าใจว่า 1 คือจำนวนวง แต่ที่จริงคือมุมเริ่มต้น
-  // พื้นจึงเป็นสามเหลี่ยมยาวจากกลางถึงขอบ แสงถูกเกลี่ยตามแนวยาว เห็นเป็นแถบเทาเป็นรัศมีเวลามองจากมุมสูง
-  const groundGeo = keep(new THREE.RingGeometry(0, C, 128, Math.max(16, Math.round(C * 1.6))));
+  // พื้นหิมะ: กลางลานเรียบ ขอบนอกเป็นลอนหิมะนุ่ม ๆ (หลายวงจากกลางถึงขอบ แสงจึงไม่เป็นแถบ)
+  const R = C + 70;
+  const groundGeo = keep(new THREE.RingGeometry(0, R, 128, 48));
   {
     const pos = groundGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
+      const x = pos.getX(i), y = pos.getY(i);
       const d = Math.hypot(x, y);
-      const flat = C - 5.6;
-      const w = Math.max(0, (d - flat) / (C - flat));
-      pos.setZ(i, (Math.sin(x * 0.9) * Math.cos(y * 1.1) * 0.1 + Math.sin(d * 1.7) * 0.05) * w * w);
+      const w = Math.min(1, Math.max(0, (d - C + 1) / 8));
+      pos.setZ(i, (Math.sin(x * 0.45) * Math.cos(y * 0.5) * 0.25 + Math.sin(d * 0.9) * 0.12) * w);
     }
     groundGeo.computeVertexNormals();
+    groundGeo.rotateX(-Math.PI / 2);
+    worldUV(groundGeo, 3);
   }
-  const ground = new THREE.Mesh(groundGeo, keep(snowSurface()));
-  ground.rotation.x = -Math.PI / 2;
+  const ground = new THREE.Mesh(groundGeo, kit.mats.snow);
   ground.receiveShadow = true;
   ground.name = "ground";
   group.add(ground);
 
-  // ทุ่งหิมะกว้างรอบนอก ให้ขอบลานไม่เป็นเส้นตัดชัด
-  const far = new THREE.Mesh(keep(new THREE.CircleGeometry(Math.max(90, C + 80), 56)), keep(new THREE.MeshStandardMaterial({ color: 0xf2f7ff, roughness: 0.95 })));
-  far.rotation.x = -Math.PI / 2;
-  far.position.y = -0.03;
-  group.add(far);
-
-  // เนินหิมะไกล ๆ ให้ขอบฟ้าไม่ว่างเปล่า ใช้รูปทรงกับวัสดุชุดเดียวทุกลูก
-  const hillGeo = keep(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5));
-  const hillMat = keep(new THREE.MeshStandardMaterial({ color: 0xe9f1fb, roughness: 0.96 }));
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + 0.3;
-    const r = Math.max(42, C + 34) + (i % 3) * 7;
-    const w = 16 + (i % 4) * 5;
-    const h = new THREE.Mesh(hillGeo, hillMat);
-    h.scale.set(w, w * 0.26, w);
-    h.position.set(Math.cos(a) * r, -1.2, Math.sin(a) * r);
-    group.add(h);
+  // ภูเขาหิมะไกล ๆ รอบทิศ
+  const mGeo = keep(new THREE.ConeGeometry(1, 1, 7, 4));
+  const mMat = keep(new THREE.MeshStandardMaterial({ color: 0xe9eef5, roughness: 0.95, flatShading: true }));
+  for (let k = 0; k < 11; k++) {
+    const a = (k / 11) * Math.PI * 2 + rnd() * 0.3;
+    const h = 22 + rnd() * 26;
+    const m = new THREE.Mesh(mGeo, mMat);
+    m.scale.set(28 + rnd() * 20, h, 24);
+    m.position.set(Math.cos(a) * (R - 10), h / 2 - 4, Math.sin(a) * (R - 10));
+    group.add(m);
   }
 
-  // ป่าสนมีหิมะเกาะยอด ตัวเดียวกับที่ใช้ในลานหลัก ทั้งเว็บจึงดูเป็นโลกเดียวกัน
-  let seed = opts.seed ?? 20261218;
-  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
-  const nTrees = opts.trees ?? 54;
+  // ป่าสนรอบลาน วาดทีละชนิดด้วย InstancedMesh
+  const nTrees = opts.small ? 46 : 80;
+  const mats = kit.trees.map(() => [] as THREE.Matrix4[]);
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
   for (let i = 0; i < nTrees; i++) {
     const a = rnd() * Math.PI * 2;
-    const r = C + 0.4 + rnd() * 26;
-    const t = miniPine(1.5 + rnd() * 2.6, 0.85 + rnd() * 0.5);
-    t.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-    t.rotation.y = rnd() * Math.PI * 2;
-    group.add(t);
+    // เว้นช่องตรงที่บ้านตั้งอยู่
+    const r = C + 2 + rnd() * 34;
+    const kind = Math.floor(rnd() * kit.trees.length);
+    const sc = 0.75 + rnd() * 0.6;
+    mats[kind].push(new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r), q.setFromAxisAngle(up, rnd() * 6.28).clone(), new THREE.Vector3(sc, sc, sc)));
   }
-
-  // บ้านไม้สองหลัง ให้รู้สึกว่าลานนี้อยู่ในหมู่บ้าน ไม่ใช่กลางทุ่งเปล่า
-  const cottages = [buildCottage({ body: "cream", lights: "warm" }), buildCottage({ body: "mint", lights: "warm" })];
-  cottages.forEach((c, i) => {
-    const a = -1.15 + i * 1.75;
-    const r = C + 4 + i * 2;
-    c.group.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-    c.group.rotation.y = -a + Math.PI / 2;
-    c.group.scale.setScalar(1.25);
-    group.add(c.group);
+  kit.trees.forEach((t, k) => {
+    const im = new THREE.InstancedMesh(t.geo, kit.treeMaterials, Math.max(1, mats[k].length));
+    mats[k].forEach((m, i) => im.setMatrixAt(i, m));
+    im.count = mats[k].length;
+    im.castShadow = true;
+    im.receiveShadow = true;
+    group.add(im);
+    owned.push({ dispose: () => im.dispose() });
   });
 
-  // ของเล็ก ๆ วางรอบลาน ให้สายตามีอะไรให้ดูระหว่างปั้น
-  for (let i = 0; i < 7; i++) {
-    const a = rnd() * Math.PI * 2;
-    const r = C - 1.6 - rnd() * 1.8;
-    const g = rnd() < 0.55 ? giftBox(0.3 + rnd() * 0.2, [0xc8323f, 0x2f7a4a, 0x3f74b8][i % 3], 0xf5e6b8) : candyCane();
-    g.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-    g.rotation.y = rnd() * Math.PI * 2;
-    group.add(g);
-  }
+  // บ้านไม้ทาสีสามหลังหันเข้าหาลาน
+  const LOOKS = [
+    { tint: 0xa8322a, door: 0x1f4d34 },
+    { tint: 0xf0e2c4, door: 0x7c1d24 },
+    { tint: 0x6f8fae, door: 0x5a2d16 },
+  ];
+  LOOKS.forEach((l, i) => {
+    const a = -2.0 + i * 1.05;
+    const r = C + 7 + i * 1.5;
+    const h = kit.house({ ...l, width: 5.8, depth: 5, seed: i + 3 });
+    h.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    h.rotation.y = Math.atan2(-h.position.x, -h.position.z);
+    group.add(h);
+  });
+
+  // ของจริงรอบลาน: เสาไฟสี่ต้น ม้านั่ง กองไฟมีแสงวูบวาบ ลังไม้
+  let fire: THREE.Sprite | null = null;
+  void kit.models.then((m) => {
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      const lamp = m.lamp.clone();
+      lamp.position.set(Math.cos(a) * (C - 0.6), 0, Math.sin(a) * (C - 0.6));
+      lamp.rotation.y = -a;
+      group.add(lamp);
+      const g = new THREE.Sprite(kit.mats.glow);
+      g.position.set(lamp.position.x, 3.55, lamp.position.z);
+      g.scale.setScalar(1.6);
+      group.add(g);
+    }
+    const bench = m.bench.clone();
+    bench.position.set(-C + 2.4, 0, 2.4);
+    bench.rotation.y = Math.PI / 2 + 0.4;
+    group.add(bench);
+    const pit = m.firepit.clone();
+    pit.position.set(C - 3.2, 0, -2.5);
+    group.add(pit);
+    fire = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: kit.glowTexture, color: 0xff8a3a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
+    fire.position.set(pit.position.x, 0.55, pit.position.z);
+    fire.scale.setScalar(1.6);
+    group.add(fire);
+    for (const [x, z, ry, y] of [[2.8, -C + 2.2, 0.4, 0], [3.0, -C + 2.1, -0.3, 0.35]] as const) {
+      const c = m.crate.clone();
+      c.position.set(x, y, z);
+      c.rotation.y = ry;
+      group.add(c);
+    }
+  });
 
   return {
     group,
-    update: (t, reduced) => cottages.forEach((c) => c.update(t, reduced)),
+    update: (t) => {
+      if (fire) fire.scale.setScalar(1.4 + Math.sin(t * 9) * 0.12 + Math.sin(t * 23) * 0.06);
+    },
     dispose: () => {
       for (const o of owned) o.dispose();
-      // ต้นสน บ้าน และของวาง สร้างด้วยรูปทรงของตัวเอง คืนให้หมด ยกเว้นที่ถูกทำเครื่องหมายว่าใช้ร่วม
-      group.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh) return;
-        if (!m.geometry.userData?.shared) m.geometry.dispose();
-        const mats = Array.isArray(m.material) ? m.material : [m.material];
-        for (const x of mats) if (!x.userData?.shared) x.dispose();
-      });
     },
   };
 }

@@ -1,11 +1,11 @@
 "use client";
 
-// หน้าหมู่บ้านปั้นหิมะ: เดินชมตุ๊กตาของทุกคน กดก่อนหน้า/ถัดไป หรือแตะตัวที่อยากดู กดถูกใจได้
-import { useCallback, useEffect, useRef, useState } from "react";
+// หน้าหมู่บ้านปั้นหิมะ: ถนนยาวเลื่อนข้างดูตุ๊กตาของทุกคน กดถูกใจ ดูใกล้ ๆ นั่งรถไฟ และดูอันดับยอดถูกใจ
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { VILLAGE_MAX } from "@/lib/christmas/villageWork";
 import type { TourState, TownApi, TownEntry } from "./VillageTown";
+import type { ViewTarget } from "./SculptViewer";
 import { getClientId } from "./clientId";
 import "./village.css";
 
@@ -13,59 +13,74 @@ const VillageTown = dynamic(() => import("./VillageTown"), {
   ssr: false,
   loading: () => <div className="xs-stage xv-loading">กำลังเดินเข้าหมู่บ้าน…</div>,
 });
+const SculptViewer = dynamic(() => import("./SculptViewer"), { ssr: false });
 
-export default function TownClient({ roomId, roomName, focusId, ride = false }: { roomId: string; roomName: string; focusId: string | null; ride?: boolean }) {
+type Page = { total: number; offset: number; items: TownEntry[]; mine: string | null; mineIndex: number; focusIndex: number };
+type RankRow = TownEntry & { room: string; roomName: string; rank: number };
+
+export default function TownClient({
+  roomId,
+  roomName,
+  focusId,
+  ride = false,
+  rank = false,
+}: {
+  roomId: string;
+  roomName: string;
+  focusId: string | null;
+  ride?: boolean;
+  rank?: boolean;
+}) {
   const api = useRef<TownApi | null>(null);
-  // รายชื่อชุดแรกส่งให้ฉากครั้งเดียว ถูกใจที่เปลี่ยนเก็บแยก ฉากจะได้ไม่สร้างใหม่ทุกครั้งที่กด
-  const [entries, setEntries] = useState<TownEntry[] | null>(null);
+  const [page, setPage] = useState<Page | null>(null);
+  const [cur, setCur] = useState<{ i: number; e: TownEntry | null }>({ i: 0, e: null });
   const [likes, setLikes] = useState<Record<string, number>>({});
   const [liked, setLiked] = useState<Record<string, boolean>>({});
-  const [mine, setMine] = useState<string | null>(null);
-  const [focus, setFocus] = useState(0);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [tour, setTour] = useState<TourState>({ on: false, paused: false });
+  const [view, setView] = useState<ViewTarget | null>(null);
+  const [rankOpen, setRankOpen] = useState(rank);
+  const [rankScope, setRankScope] = useState<"room" | "all">("room");
+  const [rankRows, setRankRows] = useState<RankRow[] | null>(null);
 
+  // ช่วงแรกที่ดึงมา: รอบตัวที่ระบุ (มาจากอันดับ) หรือรอบตัวของเรา ไม่งั้นหัวถนน
   useEffect(() => {
     let alive = true;
-    (async () => {
-      try {
-        const r = await fetch(`/api/christmas/village?room=${roomId}&clientId=${encodeURIComponent(getClientId())}`);
-        const j = (await r.json()) as { items?: TownEntry[]; mine?: string | null; error?: string };
+    const q = new URLSearchParams({ room: roomId, limit: "100", clientId: getClientId() });
+    if (focusId) q.set("around", focusId);
+    else q.set("start", "mine");
+    fetch(`/api/christmas/village?${q}`)
+      .then((r) => r.json())
+      .then((j: Page & { error?: string }) => {
         if (!alive) return;
-        if (!r.ok || !j.items) throw new Error(j.error ?? "");
-        setEntries(j.items);
-        setLikes(Object.fromEntries(j.items.map((e) => [e.id, e.likes])));
-        setMine(j.mine ?? null);
-      } catch {
-        if (alive) setErr("โหลดหมู่บ้านไม่สำเร็จ ลองรีเฟรชหน้าอีกครั้ง");
-      }
-    })();
+        if (!Array.isArray(j.items)) throw new Error(j.error ?? "");
+        setPage(j);
+      })
+      .catch(() => alive && setErr("โหลดหมู่บ้านไม่สำเร็จ ลองรีเฟรชหน้าอีกครั้ง"));
     return () => {
       alive = false;
     };
-  }, [roomId]);
+  }, [roomId, focusId]);
 
-  const start = entries ? Math.max(0, entries.findIndex((e) => e.id === (focusId ?? mine))) : 0;
-  // มาจากปุ่ม "นั่งรถไฟชมเมือง" ในแผง Event: ขึ้นรถให้เองหลังกล้องบินลงจากมุมสูงเสร็จ
+  const start = page ? (page.focusIndex >= 0 ? page.focusIndex : page.mineIndex >= 0 ? page.mineIndex : 0) : 0;
+  const initial = useMemo(() => (page ? { offset: page.offset, items: page.items } : { offset: 0, items: [] }), [page]);
   const autoRide = useRef(ride);
   const onReady = useCallback((a: TownApi) => {
     api.current = a;
     if (autoRide.current) {
       autoRide.current = false;
-      window.setTimeout(() => a.tour(true), 2900);
+      window.setTimeout(() => a.tour(true), 1500);
     }
   }, []);
-  const onFocus = useCallback((i: number) => setFocus(i), []);
+  const onFocus = useCallback((i: number, e: TownEntry | null) => setCur({ i, e }), []);
   const onTour = useCallback((t: TourState) => setTour(t), []);
 
-  // ปุ่มลูกศรบนคีย์บอร์ดเดินไปตัวก่อนหน้า/ถัดไป
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!entries?.length) return;
-      if (e.key === "ArrowRight") api.current?.go(focus + 1);
-      else if (e.key === "ArrowLeft") api.current?.go(focus - 1);
-      // ระหว่างนั่งรถ: เว้นวรรคหยุด/ไปต่อ Esc ลงจากรถ
+      if (view || rankOpen) return;
+      if (e.key === "ArrowRight") api.current?.step(1);
+      else if (e.key === "ArrowLeft") api.current?.step(-1);
       else if (e.key === " " && tour.on) {
         e.preventDefault();
         api.current?.tourPause();
@@ -73,26 +88,31 @@ export default function TownClient({ roomId, roomName, focusId, ride = false }: 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [entries, focus, tour.on]);
+  }, [cur.i, tour.on, view, rankOpen]);
 
-  const cur = entries?.[focus];
-  const like = async () => {
-    if (!cur || liked[cur.id]) return;
-    setLiked((m) => ({ ...m, [cur.id]: true }));
+  const likeOf = (e: { id: string; likes: number }) => likes[e.id] ?? e.likes;
+  const like = async (room: string, id: string) => {
+    if (liked[id]) return;
+    setLiked((m) => ({ ...m, [id]: true }));
     try {
       const r = await fetch("/api/christmas/village/like", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ room: roomId, id: cur.id, clientId: getClientId() }),
+        body: JSON.stringify({ room, id, clientId: getClientId() }),
       });
       const j = (await r.json().catch(() => ({}))) as { likes?: number; error?: string };
-      if (typeof j.likes === "number") setLikes((m) => ({ ...m, [cur.id]: j.likes! }));
+      if (typeof j.likes === "number") {
+        const n = j.likes;
+        setLikes((m) => ({ ...m, [id]: n }));
+        setView((v) => (v && v.id === id ? { ...v, likes: n } : v));
+        setRankRows((rows) => rows?.map((x) => (x.id === id ? { ...x, likes: n } : x)) ?? rows);
+      }
       if (!r.ok) {
         setMsg(j.error ?? "กดถูกใจไม่สำเร็จ");
-        if (r.status !== 409) setLiked((m) => ({ ...m, [cur.id]: false }));
+        if (r.status !== 409) setLiked((m) => ({ ...m, [id]: false }));
       }
     } catch {
-      setLiked((m) => ({ ...m, [cur.id]: false }));
+      setLiked((m) => ({ ...m, [id]: false }));
       setMsg("เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง");
     }
   };
@@ -102,9 +122,39 @@ export default function TownClient({ roomId, roomName, focusId, ride = false }: 
     return () => window.clearTimeout(id);
   }, [msg]);
 
+  // อันดับ: โหลดใหม่ทุกครั้งที่เปิดหรือสลับขอบเขต
+  useEffect(() => {
+    if (!rankOpen) return;
+    let alive = true;
+    setRankRows(null);
+    fetch(`/api/christmas/village/rank?room=${rankScope === "all" ? "all" : roomId}&limit=50`)
+      .then((r) => r.json())
+      .then((j: { items?: RankRow[] }) => alive && setRankRows(j.items ?? []))
+      .catch(() => alive && setRankRows([]));
+    return () => {
+      alive = false;
+    };
+  }, [rankOpen, rankScope, roomId]);
+
+  const showInVillage = async (t: ViewTarget) => {
+    setView(null);
+    setRankOpen(false);
+    if (t.room !== roomId) {
+      window.location.href = `/Christmas/village?room=${t.room}&focus=${t.id}`;
+      return;
+    }
+    try {
+      const j = (await (await fetch(`/api/christmas/village?room=${roomId}&around=${t.id}&limit=1`)).json()) as Page;
+      if (j.focusIndex >= 0) api.current?.go(j.focusIndex);
+    } catch {
+      setMsg("หาตุ๊กตาตัวนี้ไม่เจอ");
+    }
+  };
+
   const studio = `/Christmas/village/studio?room=${roomId}`;
-  const n = entries?.length ?? 0;
-  const mineIdx = entries && mine ? entries.findIndex((e) => e.id === mine) : -1;
+  const n = page?.total ?? 0;
+  const mine = page?.mine ?? null;
+  const e = cur.e;
 
   return (
     <main className="xv">
@@ -115,27 +165,31 @@ export default function TownClient({ roomId, roomName, focusId, ride = false }: 
         <div className="xv-title">
           <b>หมู่บ้านปั้นหิมะ</b>
           <small>
-            {roomName} · {n}/{VILLAGE_MAX} ตัว
+            {roomName} · {n.toLocaleString("th-TH")} ตัว
           </small>
         </div>
         <div className="xv-actions">
-          {mineIdx >= 0 && (
-            <button type="button" className="xv-btn" onClick={() => api.current?.go(mineIdx)}>
+          <button type="button" className="xv-btn xt-rankbtn" onClick={() => setRankOpen(true)} aria-label="อันดับ">
+            <span aria-hidden>🏆</span>
+            <span className="xv-lbl">อันดับ</span>
+          </button>
+          {page && page.mineIndex >= 0 && (
+            <button type="button" className="xv-btn" onClick={() => api.current?.go(page.mineIndex)}>
               ของฉัน
             </button>
           )}
           <Link className="xv-btn is-main" href={studio}>
-            {mine ? "แก้ตุ๊กตาของฉัน" : "ปั้นตุ๊กตาของฉัน"}
+            {mine ? "แก้ตุ๊กตา" : "ปั้นของฉัน"}
           </Link>
         </div>
       </header>
 
       <section className="xv-body">
-        {entries && <VillageTown room={roomId} entries={entries} mine={mine} start={start} onFocus={onFocus} onReady={onReady} onTour={onTour} />}
-        {!entries && !err && <div className="xs-stage xv-loading">กำลังเดินเข้าหมู่บ้าน…</div>}
+        {page && <VillageTown room={roomId} total={page.total} initial={initial} mine={mine} start={start} onFocus={onFocus} onReady={onReady} onTour={onTour} />}
+        {!page && !err && <div className="xs-stage xv-loading">กำลังเดินเข้าหมู่บ้าน…</div>}
         {err && <div className="xs-stage xv-loading">{err}</div>}
 
-        {entries && n === 0 && (
+        {page && n === 0 && (
           <div className="xt-empty">
             <b>หมู่บ้าน{roomName}ยังว่างอยู่</b>
             <p>ยังไม่มีใครตั้งตุ๊กตาหิมะเลย เป็นคนแรกของจังหวัดไหม</p>
@@ -150,16 +204,17 @@ export default function TownClient({ roomId, roomName, focusId, ride = false }: 
             {msg}
           </p>
         )}
+        {page && n > 0 && !tour.on && <p className="xt-swipe">ลากซ้ายขวาเพื่อเดินดู · แตะตัวที่อยากดู</p>}
 
-        {cur && (
+        {page && n > 0 && (
           <div className="xt-dock">
             {tour.on ? (
               <div className="xt-tourbar" role="status">
                 <span className="xt-tour-title">
-                  <TrainIcon /> รถไฟชมเมือง · จุดแวะ {focus + 1}/{n}
+                  <TrainIcon /> รถไฟชมเมือง · จุดแวะ {(cur.i + 1).toLocaleString("th-TH")}/{n.toLocaleString("th-TH")}
                 </span>
                 <button type="button" className="xv-btn" onClick={() => api.current?.tourPause()}>
-                  {tour.paused ? "ไปต่อ" : "หยุดชั่วคราว"}
+                  {tour.paused ? "ไปต่อ" : "หยุด"}
                 </button>
                 <button type="button" className="xv-btn" onClick={() => api.current?.tour(false)}>
                   ลงจากรถ
@@ -168,45 +223,126 @@ export default function TownClient({ roomId, roomName, focusId, ride = false }: 
             ) : (
               <button type="button" className="xt-ride" onClick={() => api.current?.tour(true)}>
                 <TrainIcon /> นั่งรถไฟชมเมือง
-                <small>จอดให้ดูทีละตัว วนรอบหมู่บ้าน</small>
+                <small>จอดให้ดูทีละตัว เพลิน ๆ</small>
               </button>
             )}
-          <div className="xt-card" aria-live="polite">
-            <button type="button" className="xt-nav" onClick={() => api.current?.go(focus - 1)} aria-label="ตัวก่อนหน้า" disabled={n < 2}>
-              ‹
-            </button>
-            <img className="xt-thumb" src={`/api/christmas/village/thumb?room=${roomId}&id=${cur.id}&v=${cur.v}`} alt="" width={64} height={64} />
-            <div className="xt-info">
-              <b>
-                {cur.name}
-                {cur.id === mine && <span className="xt-mine">ของคุณ</span>}
-              </b>
-              <small>
-                ตัวที่ {focus + 1} จาก {n}
-              </small>
+            <div className="xt-card" aria-live="polite">
+              <button type="button" className="xt-nav" onClick={() => api.current?.step(-1)} aria-label="ตัวก่อนหน้า" disabled={cur.i <= 0 && !tour.on}>
+                ‹
+              </button>
+              {e ? (
+                <button
+                  type="button"
+                  className="xt-thumbbtn"
+                  onClick={() => setView({ room: roomId, id: e.id, v: e.v, name: e.name, likes: likeOf(e), ig: e.ig })}
+                  aria-label={`ดู ${e.name} ใกล้ ๆ`}
+                >
+                  <img className="xt-thumb" src={`/api/christmas/village/thumb?room=${roomId}&id=${e.id}&v=${e.v}`} alt="" width={64} height={64} />
+                  <span className="xt-zoom" aria-hidden>
+                    ⤢
+                  </span>
+                </button>
+              ) : (
+                <span className="xt-thumb" aria-hidden />
+              )}
+              <div className="xt-info">
+                <b>
+                  {e?.name ?? "…"}
+                  {e && e.id === mine && <span className="xt-mine">ของคุณ</span>}
+                </b>
+                <small>
+                  ตัวที่ {(cur.i + 1).toLocaleString("th-TH")} จาก {n.toLocaleString("th-TH")}
+                  {e?.ig && (
+                    <>
+                      {" · "}
+                      <a href={`https://instagram.com/${e.ig}`} target="_blank" rel="noopener noreferrer">
+                        @{e.ig}
+                      </a>
+                    </>
+                  )}
+                </small>
+              </div>
+              <button
+                type="button"
+                className={e && liked[e.id] ? "xt-like is-on" : "xt-like"}
+                onClick={() => e && like(roomId, e.id)}
+                disabled={!e || e.id === mine}
+                aria-label={`ถูกใจ ตอนนี้ ${e ? likeOf(e) : 0}`}
+                title={e && e.id === mine ? "ถูกใจตุ๊กตาของตัวเองไม่ได้" : "ถูกใจ"}
+              >
+                ♥ {e ? likeOf(e) : 0}
+              </button>
+              <button type="button" className="xt-nav" onClick={() => api.current?.step(1)} aria-label="ตัวถัดไป" disabled={cur.i >= n - 1 && !tour.on}>
+                ›
+              </button>
             </div>
-            <button
-              type="button"
-              className={liked[cur.id] ? "xt-like is-on" : "xt-like"}
-              onClick={like}
-              disabled={cur.id === mine}
-              aria-label={`ถูกใจ ตอนนี้ ${likes[cur.id] ?? 0}`}
-              title={cur.id === mine ? "ถูกใจตุ๊กตาของตัวเองไม่ได้" : "ถูกใจ"}
-            >
-              ♥ {likes[cur.id] ?? 0}
-            </button>
-            <button type="button" className="xt-nav" onClick={() => api.current?.go(focus + 1)} aria-label="ตัวถัดไป" disabled={n < 2}>
-              ›
-            </button>
           </div>
+        )}
+
+        {rankOpen && (
+          <div className="xr-back" role="presentation" onClick={() => setRankOpen(false)}>
+            <section className="xr-panel" role="dialog" aria-modal="true" aria-label="อันดับตุ๊กตาหิมะ" onClick={(ev) => ev.stopPropagation()}>
+              <header className="xr-head">
+                <div>
+                  <span className="xr-kicker">EVENT · ประกวดตุ๊กตาหิมะ</span>
+                  <h2>อันดับยอดถูกใจ</h2>
+                </div>
+                <button type="button" className="xw-close is-dark" onClick={() => setRankOpen(false)} aria-label="ปิด">
+                  ×
+                </button>
+              </header>
+              <nav className="xr-tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={rankScope === "room"} className={rankScope === "room" ? "is-on" : ""} onClick={() => setRankScope("room")}>
+                  {roomName}
+                </button>
+                <button type="button" role="tab" aria-selected={rankScope === "all"} className={rankScope === "all" ? "is-on" : ""} onClick={() => setRankScope("all")}>
+                  ทั้งประเทศ
+                </button>
+              </nav>
+              <ol className="xr-list">
+                {rankRows === null && <li className="xr-note">กำลังจัดอันดับ…</li>}
+                {rankRows?.length === 0 && <li className="xr-note">ยังไม่มีตุ๊กตาในอันดับ เป็นคนแรกเลย!</li>}
+                {rankRows?.map((x) => (
+                  <li key={`${x.room}|${x.id}`}>
+                    <button
+                      type="button"
+                      className="xr-row"
+                      onClick={() => setView({ room: x.room, roomName: x.roomName, id: x.id, v: x.v, name: x.name, likes: likeOf(x), ig: x.ig, rank: x.rank })}
+                    >
+                      <span className={`xr-no r${Math.min(x.rank, 4)}`}>{x.rank}</span>
+                      <img src={`/api/christmas/village/thumb?room=${x.room}&id=${x.id}&v=${x.v}`} alt="" width={52} height={52} loading="lazy" />
+                      <span className="xr-name">
+                        <b>{x.name}</b>
+                        <small>
+                          {x.roomName}
+                          {x.ig ? ` · @${x.ig}` : ""}
+                        </small>
+                      </span>
+                      <span className="xr-likes">♥ {likeOf(x).toLocaleString("th-TH")}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              <p className="xr-foot">ตัดสินจากยอดถูกใจ · กดที่ตุ๊กตาเพื่อหมุนดูใกล้ ๆ · หนึ่งเครื่องถูกใจได้ตัวละครั้ง</p>
+            </section>
           </div>
+        )}
+
+        {view && (
+          <SculptViewer
+            target={{ ...view, likes: likes[view.id] ?? view.likes }}
+            liked={!!liked[view.id]}
+            isMine={view.id === mine && view.room === roomId}
+            onLike={() => like(view.room, view.id)}
+            onClose={() => setView(null)}
+            onShowInVillage={() => showInVillage(view)}
+          />
         )}
       </section>
     </main>
   );
 }
 
-// รูปรถไฟไอน้ำเล็ก ๆ ใช้ในปุ่มและแถบรถไฟ
 function TrainIcon() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden className="xt-ico">

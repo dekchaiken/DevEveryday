@@ -315,6 +315,13 @@
   border-radius: 12px;
   background: #efe6d4;
   color: #8a5a33;}
+.xev-rank {
+  margin: 8px 18px 18px;
+  border-color: #e0a83a;
+  background: linear-gradient(180deg, #fff8e6, #fdf0d2);}
+.xev-rank .xev-num {
+  background: linear-gradient(180deg, #ffe3a1, #e0a83a);
+  color: #4a2a04;}
 .xev-soon {
   display: flex;
   align-items: center;

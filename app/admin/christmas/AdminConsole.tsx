@@ -1496,16 +1496,19 @@ function GiftModeration({ dash, toast }: { dash: Dash; toast: (t: Toast["tone"],
 }
 
 // ตุ๊กตาในหมู่บ้านปั้นหิมะ: รูปย่อทุกตัวของจังหวัด ใหม่สุดก่อน ลบได้ (กดสองครั้งยืนยัน เพราะลบแล้วกู้คืนไม่ได้)
-type Sculpt = { id: string; name: string; createdAt: number; updatedAt: number; likes: number; v: number };
+type Sculpt = { id: string; name: string; createdAt: number; updatedAt: number; likes: number; v: number; ig?: string };
 function VillageModeration({ dash, toast }: { dash: Dash; toast: (t: Toast["tone"], s: string) => void }) {
   const [room, setRoom] = useState(dash.rooms[0]?.id ?? "bangkok");
   const [list, setList] = useState<Sculpt[] | null>(null);
   const [arm, setArm] = useState<string | null>(null);
+  const [total, setTotal] = useState(0);
   const load = useCallback(async () => {
     setList(null);
     setArm(null);
-    const d = (await fetch(`/api/christmas/village?room=${room}`, { cache: "no-store" }).then((r) => r.json())) as { items?: Sculpt[] };
-    setList([...(d.items ?? [])].sort((a, b) => b.updatedAt - a.updatedAt));
+    // 300 ตัวล่าสุด (หมู่บ้านรับได้หลายพันตัว ดึงทั้งหมดในหน้าแอดมินจะหนักเกิน) ตัวที่มีคนกดถูกใจเยอะดูได้ในอันดับ
+    const d = (await fetch(`/api/christmas/village?room=${room}&newest=1&limit=300`, { cache: "no-store" }).then((r) => r.json())) as { items?: Sculpt[]; total?: number };
+    setList(d.items ?? []);
+    setTotal(d.total ?? 0);
   }, [room]);
   useEffect(() => {
     void load();
@@ -1525,7 +1528,7 @@ function VillageModeration({ dash, toast }: { dash: Dash; toast: (t: Toast["tone
   return (
     <section className="adm-card">
       <header className="adm-card-head">
-        <h2>หมู่บ้านปั้นหิมะ {list ? `· ${list.length} ตัว` : ""}</h2>
+        <h2>หมู่บ้านปั้นหิมะ {list ? `· ${total.toLocaleString("th-TH")} ตัว` : ""}</h2>
         <select value={room} onChange={(e) => setRoom(e.target.value)} aria-label="เลือกจังหวัด">
           {dash.rooms.map((r) => (
             <option key={r.id} value={r.id}>
@@ -1534,7 +1537,10 @@ function VillageModeration({ dash, toast }: { dash: Dash; toast: (t: Toast["tone
           ))}
         </select>
       </header>
-      <p className="adm-muted">ตุ๊กตาที่คนปั้นเองแล้วตั้งในหมู่บ้าน ดูรูปย่อแล้วลบตัวที่ไม่เหมาะสมได้ ลบแล้วเจ้าของปั้นตัวใหม่ได้</p>
+      <p className="adm-muted">
+        ตุ๊กตาที่คนปั้นเองแล้วตั้งในหมู่บ้าน 300 ตัวล่าสุด ดูรูปย่อแล้วลบตัวที่ไม่เหมาะสมได้ ลบแล้วเจ้าของปั้นตัวใหม่ได้ ·
+        ผู้ชนะประกวดดูที่ <a href={`/Christmas/village?room=${room}&rank=1`} target="_blank" rel="noreferrer">อันดับยอดถูกใจ</a> แล้วติดต่อทาง IG ที่ขึ้นไว้
+      </p>
       {list === null ? (
         <p className="adm-muted">กำลังโหลด…</p>
       ) : list.length === 0 ? (
@@ -1550,6 +1556,14 @@ function VillageModeration({ dash, toast }: { dash: Dash; toast: (t: Toast["tone
                   <b>{x.name}</b>
                   <small>
                     ♥ {x.likes} · แก้ {x.v} ครั้ง ·{" "}
+                    {x.ig && (
+                      <>
+                        <a href={`https://instagram.com/${x.ig}`} target="_blank" rel="noreferrer">
+                          IG @{x.ig}
+                        </a>{" "}
+                        ·{" "}
+                      </>
+                    )}
                     <a href={`/Christmas/village?room=${room}&focus=${x.id}`} target="_blank" rel="noreferrer">
                       ดูในหมู่บ้าน
                     </a>
