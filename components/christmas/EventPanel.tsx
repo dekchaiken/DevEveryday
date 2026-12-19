@@ -1,13 +1,17 @@
 "use client";
 
 // แผงกิจกรรม (Event) บนหน้าต้นไม้หลัก: ชวนเข้าหมู่บ้านปั้นหิมะ ปั้นตุ๊กตา เดินชม นั่งรถไฟชมเมือง และดูอันดับประกวด
-// ประกวดตัดสินจากยอดถูกใจ ยังไม่บอกจำนวนเงินรางวัลจนกว่าจะสรุปวันปิดประกวดและการจ่ายรางวัล
+// ประกวดตัดสินจากยอดถูกใจ เงินรางวัล วันปิดโหวต และวันประกาศผลมาจากการตั้งค่าของแอดมิน
 import { useEffect, useState } from "react";
+import { ContestBox, useContest } from "./ContestBox";
 import { Icon } from "./Icon";
 import { markInternalNav } from "./skipIntro";
 import "./event.css";
 
 export function EventButton({ onOpen }: { onOpen: () => void }) {
+  const c = useContest();
+  const total = c ? c.prizes[0] + c.prizes[1] + c.prizes[2] : 0;
+  const sub = !c || c.phase === "off" ? "ปั้นเอง แล้วนั่งรถไฟชม" : c.phase === "open" ? `ชิงรางวัล ฿${total.toLocaleString("th-TH")}` : c.phase === "closed" ? "ปิดโหวตแล้ว รอประกาศผล" : "ประกาศผลแล้ว!";
   return (
     <button type="button" className="xev-btn" onClick={onOpen} aria-label="Event หมู่บ้านปั้นหิมะ เปิดแผงกิจกรรม">
       <span className="xev-tag">EVENT</span>
@@ -17,8 +21,13 @@ export function EventButton({ onOpen }: { onOpen: () => void }) {
       </span>
       <span className="xev-text">
         <b>หมู่บ้านปั้นหิมะ</b>
-        <small>ปั้นเอง แล้วนั่งรถไฟชม</small>
+        <small>{sub}</small>
       </span>
+      {c?.phase === "open" && (
+        <span className="xev-prize" aria-hidden>
+          ฿{total.toLocaleString("th-TH")}
+        </span>
+      )}
       <span className="xev-go" aria-hidden>
         เข้าร่วม <span>›</span>
       </span>
@@ -28,6 +37,7 @@ export function EventButton({ onOpen }: { onOpen: () => void }) {
 
 export function EventPanel({ roomId, roomName, onClose }: { roomId: string; roomName: string; onClose: () => void }) {
   const [count, setCount] = useState<number | null>(null);
+  const contest = useContest();
 
   useEffect(() => {
     let alive = true;
@@ -66,6 +76,8 @@ export function EventPanel({ roomId, roomName, onClose }: { roomId: string; room
             {count === null ? "กำลังนับตุ๊กตาในหมู่บ้าน…" : count === 0 ? "หมู่บ้านนี้ยังว่าง เป็นคนแรกเลย!" : `ตอนนี้มีตุ๊กตาในหมู่บ้าน ${count} ตัว`}
           </span>
         </header>
+
+        {contest && <ContestBox c={contest} />}
 
         <div className="xev-steps">
           <a className="xev-card is-main" href={`/Christmas/village/studio?room=${roomId}`} onClick={go}>
@@ -109,7 +121,7 @@ export function EventPanel({ roomId, roomName, onClose }: { roomId: string; room
           </span>
           <span>
             <b>ประกวดตุ๊กตาหิมะ · ดูอันดับ</b>
-            <small>ตัดสินจากยอดถูกใจ มีอันดับทั้งจังหวัดและทั้งประเทศ · กติกาและวันตัดสินประกาศที่นี่</small>
+            <small>ตัดสินจากยอดถูกใจรวมทั้งประเทศ · ดูอันดับทั้งจังหวัดและทั้งประเทศ แล้วกดหมุนดูตุ๊กตาใกล้ ๆ</small>
           </span>
         </a>
       </section>

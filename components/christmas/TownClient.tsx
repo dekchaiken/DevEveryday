@@ -7,6 +7,7 @@ import Link from "next/link";
 import type { TourState, TownApi, TownEntry } from "./VillageTown";
 import type { ViewTarget } from "./SculptViewer";
 import { getClientId } from "./clientId";
+import { ContestBox, useContest } from "./ContestBox";
 import "./village.css";
 
 const VillageTown = dynamic(() => import("./VillageTown"), {
@@ -41,6 +42,7 @@ export default function TownClient({
   const [tour, setTour] = useState<TourState>({ on: false, paused: false });
   const [view, setView] = useState<ViewTarget | null>(null);
   const [rankOpen, setRankOpen] = useState(rank);
+  const contest = useContest();
   const [rankScope, setRankScope] = useState<"room" | "all">("room");
   const [rankRows, setRankRows] = useState<RankRow[] | null>(null);
 
@@ -300,6 +302,16 @@ export default function TownClient({
                 </button>
               </nav>
               <ol className="xr-list">
+                {/* กล่องรางวัลอยู่บนสุดของรายการ เลื่อนผ่านไปได้ จอมือถือจะได้เห็นอันดับเต็ม ๆ */}
+                {contest && contest.phase !== "off" && (
+                  <li className="xr-contest">
+                    <ContestBox
+                      c={contest}
+                      compact
+                      onWinner={(w) => setView({ room: w.room, roomName: w.roomName, id: w.id, v: w.v, name: w.name, likes: w.likes, ig: w.ig, rank: w.rank })}
+                    />
+                  </li>
+                )}
                 {rankRows === null && <li className="xr-note">กำลังจัดอันดับ…</li>}
                 {rankRows?.length === 0 && <li className="xr-note">ยังไม่มีตุ๊กตาในอันดับ เป็นคนแรกเลย!</li>}
                 {rankRows?.map((x) => (
@@ -323,7 +335,10 @@ export default function TownClient({
                   </li>
                 ))}
               </ol>
-              <p className="xr-foot">ตัดสินจากยอดถูกใจ · กดที่ตุ๊กตาเพื่อหมุนดูใกล้ ๆ · หนึ่งเครื่องถูกใจได้ตัวละครั้ง</p>
+              <p className="xr-foot">
+                {contest && contest.phase !== "open" && contest.phase !== "off" ? "ปิดโหวตแล้ว อันดับนี้คือผลสุดท้าย · " : "ตัดสินจากยอดถูกใจทั้งประเทศ · "}
+                กดที่ตุ๊กตาเพื่อหมุนดูใกล้ ๆ · หนึ่งเครื่องถูกใจได้ตัวละครั้ง
+              </p>
             </section>
           </div>
         )}

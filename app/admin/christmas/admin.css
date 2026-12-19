@@ -929,3 +929,23 @@
   color: var(--adm-ink, #f3efe6);}
 .adm-stripe-opts .adm-hint {
   margin-top: 4px;}
+
+/* การ์ดตั้งค่าประกวดตุ๊กตาหิมะ */
+.adm-fieldset {
+  display: grid;
+  gap: 10px;
+  margin: 6px 0 4px;
+  padding: 14px;
+  border: 1px solid rgba(232, 209, 154, 0.25);
+  border-radius: 12px;}
+.adm-fieldset legend {
+  padding: 0 6px;
+  font-weight: 600;}
+.adm-row3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;}
+@media (max-width: 560px) {
+  .adm-row3 {
+    grid-template-columns: 1fr;}
+}

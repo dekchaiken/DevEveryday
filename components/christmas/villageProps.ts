@@ -11,6 +11,7 @@
 //             ของพวกนี้สมมาตรรอบตัว ถ้าเอาไปแปะที่ผิวจะเบี้ยวไปข้างเดียว
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { PROPS } from "@/lib/christmas/villageWork";
 
 // รายชื่อและวิธีแปะของแต่ละชิ้นอยู่ใน lib/christmas/villageWork.ts (เซิร์ฟเวอร์ใช้ตรวจงานด้วย)
 export { PROPS, PROP_GROUPS, propSpec, type PropSpec, type PropAlign } from "@/lib/christmas/villageWork";
@@ -51,6 +52,173 @@ const CONE = (r: number, h: number, s = 14) => G(`co|${r}|${h}|${s}`, () => new 
 const TORUS = (r: number, t: number, a = 10, b = 22, arc = Math.PI * 2) => G(`to|${r}|${t}|${a}|${b}|${arc}`, () => new THREE.TorusGeometry(r, t, a, b, arc));
 const BOX = (a: number, b: number, c: number) => G(`bx|${a}|${b}|${c}`, () => new THREE.BoxGeometry(a, b, c));
 
+
+// ---------- สีที่ผู้ใช้เลือก ----------
+// buildProp ตั้งค่านี้ก่อนเรียกตัวสร้าง ชิ้นส่วนที่เปลี่ยนสีได้ใช้ tc(สีเดิม) แทนสีตายตัว
+let TINT: number | null = null;
+const tc = (fallback: number) => TINT ?? fallback;
+
+// ---------- พื้นผิวผ้าจริง (Poly Haven CC0: knitted_fleece velour_velvet polar_fleece) ----------
+// ใช้ลายนูนกับความหยาบของผ้าจริง สีมาจากสีที่ตั้ง จึงเปลี่ยนสีได้โดยยังเห็นลายถักหรือขนผ้า
+type FabricKind = "knit" | "velvet" | "fleece";
+const FABRIC_FILE: Record<FabricKind, string> = { knit: "knitted_fleece", velvet: "velour_velvet", fleece: "polar_fleece" };
+const texCache = new Map<string, THREE.Texture>();
+// รอพื้นผิวผ้าโหลดเสร็จก่อนวาดรูปย่อ ไม่งั้นแผนที่ความหยาบยังว่าง (อ่านได้ 0) ผ้าจะมันวาวซีดเหมือนพลาสติก
+const texWait: Promise<void>[] = [];
+function fabricTex(kind: FabricKind, map: "nor" | "arm", repeat: number): THREE.Texture | null {
+  if (typeof document === "undefined") return null;
+  const key = `${kind}|${map}|${repeat}`;
+  let t = texCache.get(key);
+  if (!t) {
+    let done!: () => void;
+    texWait.push(new Promise<void>((r) => (done = r)));
+    t = new THREE.TextureLoader().load(`/village/textures/${FABRIC_FILE[kind]}_${map}.jpg`, () => done(), undefined, () => done());
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat, repeat);
+    t.userData.shared = true;
+    texCache.set(key, t);
+  }
+  return t;
+}
+export const fabric = (kind: FabricKind, color: number, repeat = 3) =>
+  M(`fab|${kind}|${color}|${repeat}`, () => {
+    // ขนผ้าสะท้อนแสงเป็นสีเดียวกับผ้าแต่สว่างกว่านิดหนึ่ง (มากไปผ้าจะดูซีดเป็นสีพาสเทล)
+    const sheen = new THREE.Color(color).lerp(new THREE.Color(0xffffff), kind === "velvet" ? 0.12 : 0.2);
+    return new THREE.MeshPhysicalMaterial({
+      color,
+      normalMap: fabricTex(kind, "nor", repeat),
+      normalScale: new THREE.Vector2(kind === "knit" ? 1.6 : 1, kind === "knit" ? 1.6 : 1),
+      roughnessMap: fabricTex(kind, "arm", repeat),
+      roughness: 1,
+      sheen: kind === "velvet" ? 0.8 : 0.45,
+      sheenColor: sheen,
+      sheenRoughness: kind === "velvet" ? 0.35 : 0.6,
+    });
+  });
+
+// หมวกซานตาทรงจริง: กรวยผ้าที่งอพับลงด้านข้างตามน้ำหนักพู่ (ไม่ใช่กรวยตรง)
+function floppyCone(base: number, height: number): THREE.BufferGeometry {
+  const ringN = 22, segN = 24;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  const p0 = new THREE.Vector3(0, 0, 0), p1 = new THREE.Vector3(0, height * 0.75, 0), p2 = new THREE.Vector3(height * 0.55, height * 0.62, 0);
+  const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
+  for (let i = 0; i <= segN; i++) {
+    const t = i / segN;
+    const c = curve.getPoint(t);
+    const tan = curve.getTangent(t);
+    const n1 = new THREE.Vector3(0, 0, 1);
+    const n2 = new THREE.Vector3().crossVectors(tan, n1).normalize();
+    const r = base * (1 - t) ** 0.9 + 0.012;
+    for (let j = 0; j <= ringN; j++) {
+      const a = (j / ringN) * Math.PI * 2;
+      const v = n1.clone().multiplyScalar(Math.cos(a) * r).add(n2.clone().multiplyScalar(Math.sin(a) * r)).add(c);
+      pos.push(v.x, v.y, v.z);
+      uv.push(j / ringN, t);
+    }
+  }
+  for (let i = 0; i < segN; i++)
+    for (let j = 0; j < ringN; j++) {
+      const a = i * (ringN + 1) + j, b = a + ringN + 1;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+// ---------- โมเดลจริง (โหลดครั้งเดียว ใช้ซ้ำทุกชิ้น) ----------
+const modelCache = new Map<string, Promise<THREE.Group>>();
+const modelReady = new Map<string, THREE.Group>(); // โหลดเสร็จแล้ว ใช้ได้ทันทีไม่ต้องรอ
+function loadModel(name: string): Promise<THREE.Group> {
+  let p = modelCache.get(name);
+  if (!p) {
+    p = import("three/examples/jsm/loaders/GLTFLoader.js").then(
+      ({ GLTFLoader }) =>
+        new Promise<THREE.Group>((resolve) => {
+          new GLTFLoader().load(
+            `/village/models/${name}/${name}.gltf`,
+            (r) => {
+              const src = r.scene;
+              // จัดให้ฐานอยู่ที่ y = 0 และกึ่งกลางอยู่ที่แกน ตรงกับแบบแผนของของตกแต่ง
+              const box = new THREE.Box3().setFromObject(src);
+              const c = box.getCenter(new THREE.Vector3());
+              src.position.set(-c.x, -box.min.y, -c.z);
+              const wrap = new THREE.Group();
+              wrap.add(src);
+              wrap.traverse((o) => {
+                const m = o as THREE.Mesh;
+                if (!m.isMesh) return;
+                m.castShadow = true;
+                m.geometry.userData.shared = true;
+                const mats = Array.isArray(m.material) ? m.material : [m.material];
+                mats.forEach((x) => (x.userData.shared = true));
+              });
+              modelReady.set(name, wrap);
+              resolve(wrap);
+            },
+            undefined,
+            () => resolve(new THREE.Group()),
+          );
+        }),
+    );
+    modelCache.set(name, p);
+  }
+  return p;
+}
+// เรียกตอนเปิดลานปั้น ให้โมเดลจริงพร้อมก่อนเปิดถาด
+export function preloadPropModels(): Promise<unknown> {
+  // สร้างวัสดุผ้าทุกชนิดไว้ก่อน ให้เริ่มโหลดพื้นผิว แล้วรอทั้งโมเดลและพื้นผิว
+  if (typeof document !== "undefined") for (const k of PROPS) disposeProp(buildProp(k.k));
+  return Promise.all([...Object.values(MODEL_PROPS).map((m) => loadModel(m.file)), ...texWait]);
+}
+const MODEL_PROPS: Record<string, { file: string; scale: number; tint?: boolean }> = {
+  knitHat: { file: "fishermans_hat", scale: 1.5, tint: true },
+  gloves: { file: "garden_gloves_01", scale: 1.1 },
+  boots: { file: "rubber_boots", scale: 1.0 },
+  duck: { file: "rubber_duck_toy", scale: 0.9 },
+  apple: { file: "food_apple_01", scale: 1.3 },
+  basket: { file: "wicker_basket_01", scale: 0.95 },
+  oilLamp: { file: "vintage_oil_lamp", scale: 0.45 },
+};
+function modelProp(k: string): THREE.Group {
+  const spec = MODEL_PROPS[k];
+  const g = new THREE.Group();
+  const tint = spec.tint ? TINT : null;
+  const attach = (src: THREE.Group) => {
+    const c = src.clone();
+    c.scale.setScalar(spec.scale);
+    if (tint !== null) {
+      // เปลี่ยนสี: ใช้ลายนูนและความหยาบของโมเดลเดิม แต่สีเป็นสีที่เลือก
+      c.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const base = m.material as THREE.MeshStandardMaterial;
+        m.material = M(`mt|${spec.file}|${base.name}|${tint}`, () => {
+          const x = base.clone();
+          x.map = null;
+          x.color = new THREE.Color(tint);
+          return x;
+        });
+      });
+    }
+    // โมเดลมาถึงทีหลัง ต้องรับรหัสชิ้นจากกลุ่ม (ลานปั้นใช้ item หมู่บ้านใช้ slot) ไม่งั้นแตะเลือกไม่ได้
+    c.traverse((o) => {
+      o.userData.item = g.userData.item;
+      o.userData.slot = g.userData.slot;
+      o.castShadow = true;
+    });
+    g.add(c);
+  };
+  // โหลดไว้แล้ว = ใส่ทันที (รูปย่อวาดได้เลย) ยังไม่ได้โหลด = ใส่เมื่อโหลดเสร็จ
+  const ready = modelReady.get(spec.file);
+  if (ready) attach(ready);
+  else void loadModel(spec.file).then(attach);
+  return g;
+}
+
 // ---------- ชิ้นส่วนแต่ละชนิด ----------
 const BUILDERS: Record<string, () => THREE.Group> = {
   // ----- หัว -----
@@ -63,36 +231,36 @@ const BUILDERS: Record<string, () => THREE.Group> = {
     return g;
   },
   hatSanta: () => {
+    // หมวกซานตา: กำมะหยี่แดงงอพับข้าง ขอบกับพู่เป็นขนนุ่มสีขาว
     const g = new THREE.Group();
-    const red = std(0xc8323f, 0.62);
-    const fur = std(0xfdfbf6, 0.9);
-    const cone = mesh(CONE(0.2, 0.36, 18), red, 0, 0.2, 0);
-    cone.rotation.z = 0.2;
-    g.add(cone);
-    // วงขนหมวกนอนราบรอบหัว (TorusGeometry ตั้งต้นตั้งตรง ต้องพลิกลงก่อน)
-    const brim = mesh(TORUS(0.2, 0.05, 10, 26), fur, 0, 0.04, 0);
+    g.add(mesh(G("santaCone", () => floppyCone(0.2, 0.46)), fabric("velvet", tc(0xb3162f), 2), 0, 0.03, 0));
+    const brim = mesh(TORUS(0.2, 0.058, 14, 36), fabric("fleece", 0xfbf8f2, 4), 0, 0.045, 0);
     brim.rotation.x = Math.PI / 2;
     g.add(brim);
-    g.add(mesh(SPHERE(0.07), fur, 0.14, 0.36, 0));
+    g.add(mesh(SPHERE(0.065, 18, 14), fabric("fleece", 0xfbf8f2, 2), 0.25, 0.31, 0));
     return g;
   },
   hatBeanie: () => {
+    // หมวกไหมพรม: ผ้าถักลายจริง ขอบพับหนา พู่ไหมพรมบนยอด
     const g = new THREE.Group();
-    const c = std(0x3f74b8, 0.92);
-    const cap = mesh(G("beanie", () => new THREE.SphereGeometry(0.21, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55)), c, 0, 0.02, 0);
-    g.add(cap);
-    const fold = mesh(TORUS(0.2, 0.045, 10, 26), std(0xfdfbf6, 0.95), 0, 0.03, 0);
-    fold.rotation.x = Math.PI / 2;
-    g.add(fold);
-    g.add(mesh(SPHERE(0.075, 12, 10), std(0xfdfbf6, 0.95), 0, 0.24, 0));
+    const knit = fabric("knit", tc(0x2b5fae), 4);
+    g.add(mesh(G("beanie", () => new THREE.SphereGeometry(0.21, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.55)), knit, 0, 0.02, 0));
+    g.add(mesh(G("beanieCuff", () => new THREE.CylinderGeometry(0.215, 0.215, 0.09, 32, 1, true)), M("knitCuffD", () => knit), 0, 0.05, 0));
+    const roll = mesh(TORUS(0.213, 0.03, 10, 32), knit, 0, 0.095, 0);
+    roll.rotation.x = Math.PI / 2;
+    g.add(roll);
+    g.add(mesh(SPHERE(0.075, 16, 12), fabric("knit", 0xf1ece2, 6), 0, 0.245, 0));
     return g;
   },
   earmuff: () => {
     const g = new THREE.Group();
-    const c = std(0xe0607e, 0.85);
-    // ก้านคาดเป็นครึ่งวงโค้งข้ามหัวจากหูซ้ายไปหูขวา
-    g.add(mesh(TORUS(0.21, 0.022, 8, 24, Math.PI), std(0x2a2a33, 0.5), 0, -0.02, 0));
-    for (const s of [-1, 1]) g.add(mesh(SPHERE(0.085, 14, 10), c, s * 0.2, -0.04, 0));
+    // ก้านคาดเป็นครึ่งวงโค้งข้ามหัวจากหูซ้ายไปหูขวา ที่ปิดหูเป็นขนนุ่ม
+    g.add(mesh(TORUS(0.21, 0.02, 8, 28, Math.PI), std(0x2a2a33, 0.4, 0.3), 0, -0.02, 0));
+    for (const s of [-1, 1]) {
+      const puff = mesh(SPHERE(0.085, 18, 14), fabric("fleece", tc(0xe58fb0), 2), s * 0.2, -0.04, 0);
+      puff.scale.set(0.75, 1, 1);
+      g.add(puff);
+    }
     return g;
   },
 
@@ -129,14 +297,19 @@ const BUILDERS: Record<string, () => THREE.Group> = {
 
   // ----- ตัว -----
   scarf: () => {
+    // ผ้าพันคอถักไหมพรม: พันรอบคอ ปลายสองข้างห้อยลงมีพู่
     const g = new THREE.Group();
-    const c = std(0xc8323f, 0.85);
-    const wrap = mesh(TORUS(0.23, 0.055, 12, 28), c, 0, 0, 0);
+    const knit = fabric("knit", tc(0xb3162f), 5);
+    const wrap = mesh(TORUS(0.23, 0.058, 14, 40), knit, 0, 0, 0);
     wrap.rotation.x = Math.PI / 2;
+    wrap.scale.set(1, 1, 0.85);
     g.add(wrap);
-    const tail = mesh(BOX(0.1, 0.3, 0.05), c, 0.08, -0.17, 0.18);
-    tail.rotation.z = 0.12;
-    g.add(tail);
+    for (const [x, z, rz, len] of [[0.09, 0.19, 0.1, 0.34], [0.0, 0.215, -0.06, 0.27]] as const) {
+      const tail = mesh(G(`scarfTail|${len}`, () => new THREE.BoxGeometry(0.1, len, 0.035, 1, 6, 1)), knit, x, -len / 2 + 0.02, z);
+      tail.rotation.z = rz;
+      g.add(tail);
+      for (let k = 0; k < 5; k++) g.add(mesh(CYL(0.006, 0.006, 0.05, 5), knit, x - 0.04 + k * 0.02 + Math.sin(rz) * len, -len + 0.0, z));
+    }
     return g;
   },
   buttons: () => {
@@ -230,22 +403,24 @@ const BUILDERS: Record<string, () => THREE.Group> = {
   },
   gift: () => {
     const g = new THREE.Group();
-    const box = std(0x3f74b8, 0.6);
-    const band = std(0xf5e6b8, 0.4, 0.2);
+    const box = glossy(tc(0x2b5fae));
+    const band = std(0xe0ad3c, 0.3, 0.8);
     g.add(mesh(BOX(0.17, 0.15, 0.17), box, 0, 0.075, 0));
-    g.add(mesh(BOX(0.18, 0.04, 0.05), band, 0, 0.075, 0));
-    g.add(mesh(BOX(0.05, 0.04, 0.18), band, 0, 0.075, 0));
-    g.add(mesh(TORUS(0.04, 0.014, 8, 14), band, 0, 0.16, 0));
+    g.add(mesh(BOX(0.18, 0.152, 0.04), band, 0, 0.075, 0));
+    g.add(mesh(BOX(0.04, 0.152, 0.18), band, 0, 0.075, 0));
+    for (const s of [-1, 1]) {
+      const loop = mesh(TORUS(0.035, 0.012, 8, 16), band, s * 0.03, 0.17, 0);
+      loop.rotation.y = s * 0.6;
+      g.add(loop);
+    }
     return g;
   },
   mitten: () => {
     const g = new THREE.Group();
-    const c = std(0xc8323f, 0.9);
-    g.add(mesh(G("mittenBody", () => new THREE.CapsuleGeometry(0.05, 0.08, 4, 10)), c, 0, 0.09, 0));
-    g.add(mesh(G("mittenThumb", () => new THREE.CapsuleGeometry(0.025, 0.04, 4, 8)), c, 0.055, 0.08, 0));
-    const cuff = mesh(TORUS(0.052, 0.018, 8, 16), std(0xfdfbf6, 0.95), 0, 0.03, 0);
-    cuff.rotation.x = Math.PI / 2;
-    g.add(cuff);
+    const knit = fabric("knit", tc(0xb3162f), 3);
+    g.add(mesh(G("mittenBody", () => new THREE.CapsuleGeometry(0.05, 0.08, 6, 14)), knit, 0, 0.09, 0));
+    g.add(mesh(G("mittenThumb", () => new THREE.CapsuleGeometry(0.025, 0.04, 4, 10)), knit, 0.055, 0.08, 0));
+    g.add(mesh(G("mittenCuff", () => new THREE.CylinderGeometry(0.056, 0.056, 0.05, 20)), fabric("fleece", 0xfbf8f2, 2), 0, 0.03, 0));
     return g;
   },
   snowflake: () => {
@@ -340,7 +515,7 @@ const EXTRA_BUILDERS: Record<string, () => THREE.Group> = {
   },
   bowHead: () => {
     const g = new THREE.Group();
-    const red = glossy(0xc21a32);
+    const red = fabric("velvet", tc(0xc21a32), 2);
     g.add(mesh(TORUS(0.2, 0.02, 6, 22, Math.PI), red, 0, -0.02, 0));
     for (const s of [-1, 1]) {
       const loop = mesh(SPHERE(0.07, 12, 8), red, s * 0.08, 0.18, 0);
@@ -352,8 +527,8 @@ const EXTRA_BUILDERS: Record<string, () => THREE.Group> = {
   },
   elfHat: () => {
     const g = new THREE.Group();
-    const green = std(0x2f7a4a, 0.85);
-    const cone = mesh(CONE(0.19, 0.42, 18), green, 0, 0.22, 0);
+    const green = fabric("velvet", tc(0x1f6b3f), 2);
+    const cone = mesh(CONE(0.19, 0.42, 24), green, 0, 0.22, 0);
     cone.rotation.z = -0.25;
     g.add(cone);
     const band = mesh(TORUS(0.18, 0.04, 8, 24), std(0xc21a32, 0.7), 0, 0.03, 0);
@@ -407,7 +582,7 @@ const EXTRA_BUILDERS: Record<string, () => THREE.Group> = {
   // ----- ตัว -----
   bowtie: () => {
     const g = new THREE.Group();
-    const red = glossy(0xc21a32);
+    const red = fabric("velvet", tc(0xc21a32), 2);
     for (const s of [-1, 1]) {
       const w = mesh(CONE(0.05, 0.08, 4), red, s * 0.045, 0, 0.015);
       w.rotation.z = (s * Math.PI) / 2;
@@ -419,7 +594,7 @@ const EXTRA_BUILDERS: Record<string, () => THREE.Group> = {
   },
   heart: () => {
     const g = new THREE.Group();
-    const red = glossy(0xd1213c);
+    const red = glossy(tc(0xd1213c));
     for (const s of [-1, 1]) g.add(mesh(SPHERE(0.038, 12, 10), red, s * 0.026, 0.012, 0.015));
     const tip = mesh(CONE(0.055, 0.07, 4), red, 0, -0.03, 0.015);
     tip.rotation.z = Math.PI;
@@ -455,8 +630,13 @@ const EXTRA_BUILDERS: Record<string, () => THREE.Group> = {
     const collar = mesh(TORUS(0.24, 0.035, 8, 28), gold(), 0, 0, 0);
     collar.rotation.x = Math.PI / 2;
     g.add(collar);
-    const cloth = mesh(G("capeCloth", () => new THREE.CylinderGeometry(0.26, 0.38, 0.55, 20, 1, true, Math.PI * 0.55, Math.PI * 0.9)), red, 0, -0.28, 0);
-    cloth.material = M("capeD", () => new THREE.MeshStandardMaterial({ color: 0xa3142e, roughness: 0.8, side: THREE.DoubleSide }));
+    const capeColor = tc(0xa3142e);
+    const cloth = mesh(G("capeCloth", () => new THREE.CylinderGeometry(0.26, 0.38, 0.55, 24, 4, true, Math.PI * 0.55, Math.PI * 0.9)), red, 0, -0.28, 0);
+    cloth.material = M(`capeD|${capeColor}`, () => {
+      const m = (fabric("velvet", capeColor, 3) as THREE.MeshPhysicalMaterial).clone();
+      m.side = THREE.DoubleSide;
+      return m;
+    });
     g.add(cloth);
     return g;
   },
@@ -525,7 +705,8 @@ const EXTRA_BUILDERS: Record<string, () => THREE.Group> = {
   umbrella: () => {
     const g = new THREE.Group();
     g.add(mesh(CYL(0.006, 0.006, 0.4, 8), std(0x2b2018, 0.5), 0, 0.2, 0));
-    const canopy = mesh(G("umb", () => new THREE.SphereGeometry(0.2, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2.6)), M("umbM", () => new THREE.MeshStandardMaterial({ color: 0xc21a32, roughness: 0.6, side: THREE.DoubleSide })), 0, 0.3, 0);
+    const umbC = tc(0xc21a32);
+    const canopy = mesh(G("umb", () => new THREE.SphereGeometry(0.2, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2.6)), M(`umbM|${umbC}`, () => new THREE.MeshPhysicalMaterial({ color: umbC, roughness: 0.4, clearcoat: 0.5, side: THREE.DoubleSide })), 0, 0.3, 0);
     g.add(canopy);
     const hook = mesh(TORUS(0.025, 0.006, 6, 12, Math.PI), std(0x2b2018, 0.5), 0.025, 0.0, 0);
     hook.rotation.z = Math.PI;
@@ -558,11 +739,14 @@ const EXTRA_BUILDERS: Record<string, () => THREE.Group> = {
   },
 };
 Object.assign(BUILDERS, EXTRA_BUILDERS);
+for (const k of Object.keys(MODEL_PROPS)) BUILDERS[k] = () => modelProp(k);
 
-// สร้างโมเดลของตกแต่งหนึ่งชิ้น (คนละชิ้นใช้รูปทรงและวัสดุร่วมกัน จึงสร้างซ้ำได้ถูก)
-export function buildProp(k: string): THREE.Group {
+// สร้างโมเดลของตกแต่งหนึ่งชิ้น color = สีที่ผู้ใช้เลือก (เฉพาะของที่เปลี่ยนสีได้ ชิ้นอื่นไม่สนใจ)
+export function buildProp(k: string, color?: number): THREE.Group {
   const make = BUILDERS[k];
+  TINT = color ?? null;
   const g = make ? make() : new THREE.Group();
+  TINT = null;
   g.name = `prop:${k}`;
   return g;
 }

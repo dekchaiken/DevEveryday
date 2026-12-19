@@ -29,6 +29,15 @@ type Config = {
   blockedWords: string[];
   celebrateMessage: string;
   activities: ActivityConfig;
+  contest?: { on: boolean; endsAt: number; announceAt: number; prizes: [number, number, number]; thanks: string };
+};
+// ค่าตั้งต้นของการประกวด (ตรงกับ lib/christmas/contest.ts) ใช้ตอนการตั้งค่าเก่ายังไม่มีช่องนี้
+const CONTEST_DEFAULT = {
+  on: true,
+  endsAt: Date.UTC(2026, 11, 31, 16, 59, 59),
+  announceAt: Date.UTC(2027, 0, 1, 3, 0, 0),
+  prizes: [800, 450, 250] as [number, number, number],
+  thanks: "ขอบคุณทุกคนที่มาร่วมปั้นตุ๊กตาหิมะ แต่งตัวให้น่ารัก และส่งหัวใจให้กันในหมู่บ้านปั้นหิมะ ทุกตัวสวยในแบบของตัวเอง สวัสดีปีใหม่ ขอให้ปีนี้อบอุ่นเหมือนหมู่บ้านของเรานะ",
 };
 type Order = { id: string; room: string; kind: string; amount: number; name: string; message: string; mode: string; status: string; createdAt: number; paidAt: number | null; providerRef: string };
 type Dash = {
@@ -1957,6 +1966,52 @@ function Settings({ dash, reload, toast }: { dash: Dash; reload: () => void; toa
             <span>ข้อความฉลองเมื่อต้นคริสต์มาสแขวนครบ 999 คำอวยพร (ขึ้นให้ทุกคนในห้องเห็น ลงชื่อ ADMIN)</span>
             <textarea rows={3} maxLength={400} value={form.celebrateMessage ?? ""} onChange={(e) => set("celebrateMessage", e.target.value)} />
           </label>
+          {(() => {
+            const c = form.contest ?? CONTEST_DEFAULT;
+            const setC = (patch: Partial<typeof c>) => set("contest", { ...c, ...patch });
+            return (
+              <fieldset className="adm-fieldset">
+                <legend>ประกวดตุ๊กตาหิมะ (หมู่บ้านปั้นหิมะ)</legend>
+                <p className="adm-muted">
+                  ตัดสินจากยอดถูกใจ อันดับ 1–3 ทั้งประเทศได้รางวัล · หลังปิดโหวตจะกดถูกใจเพิ่มไม่ได้ อันดับจึงนิ่งรอประกาศ ·
+                  ถึงวันประกาศ หน้า Event กับหน้าอันดับจะขึ้นผู้ชนะพร้อมข้อความขอบคุณ · ติดต่อผู้ชนะทาง IG ในการ์ดหมู่บ้านปั้นหิมะ
+                </p>
+                <label className="adm-check">
+                  <input type="checkbox" checked={c.on} onChange={(e) => setC({ on: e.target.checked })} /> เปิดการประกวด
+                </label>
+                <label>
+                  <span>ปิดโหวต (เวลาไทย)</span>
+                  <input type="datetime-local" className="adm-dt" value={toBkkInput(c.endsAt)} onChange={(e) => { const v = fromBkkInput(e.target.value); if (v) setC({ endsAt: v }); }} />
+                </label>
+                <label>
+                  <span>ประกาศผล (เวลาไทย)</span>
+                  <input type="datetime-local" className="adm-dt" value={toBkkInput(c.announceAt)} onChange={(e) => { const v = fromBkkInput(e.target.value); if (v) setC({ announceAt: v }); }} />
+                </label>
+                <div className="adm-row3">
+                  {(["อันดับ 1", "อันดับ 2", "อันดับ 3"] as const).map((l, i) => (
+                    <label key={l}>
+                      <span>{l} (฿)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={c.prizes[i]}
+                        onChange={(e) => {
+                          const p = [...c.prizes] as [number, number, number];
+                          p[i] = Math.max(0, Math.round(Number(e.target.value) || 0));
+                          setC({ prizes: p });
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <p className="adm-muted">รวม ฿{(c.prizes[0] + c.prizes[1] + c.prizes[2]).toLocaleString("th-TH")}</p>
+                <label>
+                  <span>ข้อความขอบคุณตอนประกาศผล</span>
+                  <textarea rows={3} maxLength={500} value={c.thanks} onChange={(e) => setC({ thanks: e.target.value })} />
+                </label>
+              </fieldset>
+            );
+          })()}
           <button className="adm-btn primary" disabled={saving}>
             {saving ? "กำลังบันทึก…" : "บันทึกการตั้งค่า"}
           </button>
