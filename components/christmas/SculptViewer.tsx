@@ -12,6 +12,7 @@ import { buildProp, disposeProp } from "./villageProps";
 import { placeProp } from "./sculptItems";
 import { createRealKit, worldUV } from "./realScene";
 import { sculptSnowMaterial, snowUV } from "./sculptSnow";
+import { createSnowfall } from "./snowfall";
 
 export type ViewTarget = { room: string; roomName?: string; id: string; v: number; name: string; likes: number; ig?: string; rank?: number };
 
@@ -149,8 +150,14 @@ export default function SculptViewer({
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(mount);
+    // หิมะโปรยเบา ๆ รอบตุ๊กตา
+    const snow = createSnowfall({ count: 900, box: [7, 5, 7], size: 0.03, speed: 0.55 });
+    scene.add(snow.points);
+    const snowAt = new THREE.Vector3();
+    const st0 = performance.now();
     renderer.setAnimationLoop(() => {
       controls.update();
+      snow.update((performance.now() - st0) / 1000, snowAt.set(controls.target.x, 0, controls.target.z), renderer.domElement.height, camera.fov);
       renderer.render(scene, camera);
     });
     return () => {
@@ -158,6 +165,7 @@ export default function SculptViewer({
       renderer.setAnimationLoop(null);
       ro.disconnect();
       controls.dispose();
+      snow.dispose();
       mesh?.geometry.dispose();
       if (props) disposeProp(props);
       sculptMat.dispose();

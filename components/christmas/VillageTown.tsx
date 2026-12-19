@@ -17,8 +17,9 @@ import { PROPS, type Item, type SavedWork } from "@/lib/christmas/villageWork";
 import { buildProp, disposeProp } from "./villageProps";
 import { placeProp } from "./sculptItems";
 import { snowSurface } from "./zoneScenery";
-import { createRealKit, createSnowfall, worldUV, type HouseLook } from "./realScene";
-import { sculptSnowMaterial, snowUV } from "./sculptSnow";
+import { createRealKit, worldUV, type HouseLook } from "./realScene";
+import { createSnowfall } from "./snowfall";
+import { sculptSnowMaterial, snowFluffy, snowUV } from "./sculptSnow";
 import { buildXmasTrain } from "./xmasTrain";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -415,7 +416,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       parts.forEach((g) => g.dispose());
       return keep(merged);
     })();
-    const iceMat = keep(new THREE.MeshPhysicalMaterial({ color: 0xe2f3ff, roughness: 0.08, transmission: 0.6, thickness: 0.05, transparent: true, opacity: 0.85 }));
+    const iceMat = keep(new THREE.MeshPhysicalMaterial({ color: 0xe2f3ff, roughness: 0.08, clearcoat: 1, transparent: true, opacity: 0.85 }));
     const logGeo = keep(new THREE.CylinderGeometry(0.045, 0.05, 0.62, 10));
     const logCapGeo = keep(new THREE.SphereGeometry(0.06, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2));
     const barkMat = keep(new THREE.MeshStandardMaterial({ color: 0x4a3221, roughness: 0.95 }));
@@ -728,10 +729,12 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       pos.set(x, portrait ? 2.0 : 2.3, camDist);
       look.set(x, portrait ? 0.62 : 1.3, 0);
     };
-    // นั่งม้านั่งฝั่งไกลของตู้ชมวิว มองข้ามตู้ไปหาแถวตุ๊กตา ขอบตู้กับราวทองเป็นกรอบล่างของภาพ (รู้สึกว่านั่งรถอยู่จริง)
+    // ยืนกลางตู้ชมวิว ตาสูงพ้นราวทอง มองลงไปหาแถวตุ๊กตา เห็นตั้งแต่หัวจรดฐาน
+    // (เดิมนั่งฝั่งไกล ผนังตู้กับราวบังครึ่งล่างของตุ๊กตา) ขอบราวยังโผล่ที่ขอบล่างของภาพให้รู้ว่าอยู่บนรถ
+    // คำนวณ: กล้องสูง 2.35 ห่างตุ๊กตา 3.4 เมตร เส้นสายตาถึงฐานผ่านผนังใกล้ (z 2.62) ที่สูง 1.8 สูงกว่าราว (1.45)
     const seatPose = (x: number, pos: THREE.Vector3, look: THREE.Vector3) => {
-      pos.set(x, 1.95, RAIL_Z + 0.42);
-      look.set(x, portrait ? 0.95 : 1.12, 0);
+      pos.set(x, 2.35, RAIL_Z + 0.1);
+      look.set(x, portrait ? 0.69 : 0.98, 0);
     };
     let baseFov = 38;
     const rideFov = () => (portrait ? 68 : 52);
@@ -909,7 +912,9 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       }
     });
 
-    const snow = createSnowfall(coarse ? 650 : 1500, kit.glowTexture);
+    // หิมะโปรยรอบกล้อง: เกล็ดใกล้ใหญ่นุ่ม เกล็ดไกลเล็ก คิดในการ์ดจอทั้งหมด
+    const snow = createSnowfall({ count: coarse ? 2400 : 5000, box: [30, 12, 26], size: 0.045, speed: 0.75 });
+    const snowAt = new THREE.Vector3();
     scene.add(snow.points);
 
     const resize = () => {
@@ -1013,7 +1018,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       mark("tiles", tG);
       sun.position.set(camX, 0, 0).add(SUN_OFF);
       sun.target.position.set(camX, 0, -2);
-      snow.update(dt, time, camX, 4);
+      snow.update(time, snowAt.set(camera.position.x, 0, camera.position.z - 6), renderer.domElement.height, camera.fov);
       for (const t of tiles.values()) if (t.fire) t.fire.scale.setScalar(1.4 + Math.sin(time * 9 + t.group.id) * 0.12 + Math.sin(time * 23) * 0.06);
 
       const tTiles = performance.now();
@@ -1064,6 +1069,11 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
 
     // ตัวเลขสำหรับสคริปต์ทดสอบ
     (window as unknown as { __town?: unknown }).__town = {
+      // สวิตช์วัดแรงเครื่อง: ปิดหิมะโปรย / ปิดผิวก้อนปุย
+      perf: (o: { snow?: boolean; fluffy?: boolean }) => {
+        if (o.snow !== undefined) snow.points.visible = o.snow;
+        if (o.fluffy !== undefined) snowFluffy.value = o.fluffy ? 1 : 0;
+      },
       info: () => ({
         calls: renderer.info.render.calls,
         tris: renderer.info.render.triangles,

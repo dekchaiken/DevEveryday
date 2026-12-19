@@ -25,6 +25,7 @@ import { createRealKit } from "./realScene";
 import { ITEMS_MAX, PROPS, propSpec, type Item, type SavedWork, type Work } from "@/lib/christmas/villageWork";
 import { buildProp, disposeProp, fabric, preloadPropModels } from "./villageProps";
 import { buildGlove, createPuffs, sculptSnowMaterial, snowUV, type HandMode } from "./sculptSnow";
+import { createSnowfall } from "./snowfall";
 import { placeProp } from "./sculptItems";
 import { snowSurface } from "./zoneScenery";
 
@@ -505,6 +506,10 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     ballMesh.castShadow = true;
     ballMesh.visible = false;
     scene.add(ballMesh);
+    // หิมะโปรยรอบลานปั้น บรรยากาศเหมือนปั้นกลางหิมะตกจริง
+    const snowfall = createSnowfall({ count: coarse ? 1100 : 2200, box: [14, 8, 14], size: 0.035, speed: 0.6 });
+    scene.add(snowfall.points);
+    const snowAt = new THREE.Vector3();
     const ball = { on: false, r: BALL_MIN, p: new THREE.Vector3(), n: new THREE.Vector3(0, 1, 0), c: new THREE.Vector3() };
     // จุดศูนย์กลางก้อนจากจุดแตะ: จมลงในผิวเดิมนิดหนึ่งให้เชื่อมกันเนียน
     const ballCenter = () => ball.c.copy(ball.p).addScaledVector(ball.n, ball.r * 0.8);
@@ -1046,6 +1051,19 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       api,
       stroke: doStroke,
       items: () => items,
+      // ตรวจวัสดุของของตกแต่งหนึ่งชิ้น (ไว้หาว่าพื้นผิวโหลดหรือหลุด)
+      propInfo: (k: string) => {
+        const o = buildProp(k);
+        const out: unknown[] = [];
+        o.traverse((c) => {
+          const m = c as THREE.Mesh;
+          if (!m.isMesh) return;
+          const mat = m.material as THREE.MeshStandardMaterial;
+          out.push([mat.type, !!mat.map, (mat.map?.image as { width?: number } | undefined)?.width ?? null, !!m.geometry.attributes.uv, mat.color?.getHexString()]);
+        });
+        disposeProp(o);
+        return out;
+      },
       hand: () => ({ visible: glove.group.visible, ball: ball.on, r: ball.r, cursor: renderer.domElement.style.cursor }),
       // จุดในฉากอยู่ตรงไหนบนจอ ให้สคริปต์ทดสอบเล็งแตะส่วนต่าง ๆ ของตัวได้แม่น
       project: (x: number, y: number, z: number) => {
@@ -1110,6 +1128,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         lastTime = now;
       }
       backdrop.update((now - t0) / 1000, reduced);
+      snowfall.update((now - t0) / 1000, snowAt.set(controls.target.x, 0, controls.target.z), renderer.domElement.height, camera.fov);
       controls.update();
       renderer.render(scene, camera);
     });
@@ -1125,6 +1144,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       el.removeEventListener("contextmenu", noMenu);
       setGhost(null);
       glove.dispose();
+      snowfall.dispose();
       puffs.dispose();
       ballMesh.geometry.dispose();
       ballMat.dispose();
