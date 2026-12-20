@@ -183,10 +183,12 @@ export function buildCampfire(opts: { x: number; z: number; glowTex: THREE.Textu
   halo.position.y = 0.7;
   halo.scale.set(3.2, 3.2, 1);
   group.add(halo);
-  // แสงไฟจริงส่องรอบ ๆ (กะพริบตามเปลว)
-  const light = new THREE.PointLight(0xff9a4a, opts.small ? 4.5 : 6.5, 9, 1.6);
-  light.position.set(0, 0.9, 0);
-  group.add(light);
+  // แสงไฟส่องพื้นรอบกองไฟ: แผ่นเรืองแสงบนพื้น (ไม่ใช้ไฟจริง ไฟจุดหนึ่งดวงทำให้ทั้งฉากวาดหนักขึ้นมากบนมือถือ)
+  const pool = new THREE.Mesh(keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), keep(new THREE.MeshBasicMaterial({ map: opts.glowTex, color: 0xff8a3a, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })));
+  pool.position.y = 0.04;
+  pool.scale.set(6.5, 1, 6.5);
+  pool.renderOrder = 3;
+  group.add(pool);
 
   // ---------- ประกายไฟลอยขึ้น ----------
   const N = opts.small ? 40 : 80;
@@ -280,7 +282,7 @@ export function buildCampfire(opts: { x: number; z: number; glowTex: THREE.Textu
     update: (t, dt, reduced) => {
       for (const m of flames) m.uniforms.uTime.value = reduced ? 0.5 : t;
       const flick = reduced ? 1 : 0.85 + Math.sin(t * 13) * 0.06 + Math.sin(t * 7.3 + 1) * 0.07 + Math.sin(t * 23) * 0.03;
-      light.intensity = (opts.small ? 4.5 : 6.5) * flick;
+      (pool.material as THREE.MeshBasicMaterial).opacity = 0.5 * flick;
       halo.material.opacity = 0.45 + 0.12 * flick;
       label.position.y = 3.1 + Math.sin(t * 1.4) * 0.06;
       if (reduced) return;

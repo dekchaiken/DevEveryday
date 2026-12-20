@@ -93,6 +93,8 @@ const isBall = (st: Stroke) => st.k === "add" && st.s >= 1 && st.r >= 0.035;
 // รอยเกลี่ยคอระหว่างก้อน (ใส่ให้เองตอนวางก้อนติดกัน) ใช้ความแรงเฉพาะนี้แยกจากการเกลี่ยของผู้ใช้
 const NECK_S = 0.97;
 const isNeck = (st: Stroke) => st.k === "smooth" && Math.abs(st.s - NECK_S) < 1e-6;
+// ตุ๊กตาหิมะหนึ่งตัวปั้นได้ 3 ก้อน (ตัว อก หัว) ขนาดแต่ละก้อนตามใจ ที่เหลือแต่งด้วยเครื่องมืออื่น
+const MAX_BALLS = 3;
 
 export default function SculptStudio({ onState, onHint, onReady, binRef }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -550,6 +552,70 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       pick: null as { idx: number; downX: number; downY: number; at: number } | null,
       keep: null as Stroke[] | null,
       moved: [] as Stroke[], // รายละเอียดบนก้อน (ตา ปาก สี ลาย) ที่ย้ายตามก้อน เก็บเป็นตำแหน่งเทียบจุดกลางก้อน
+      // ดูดซ้อน: ลากเข้าใกล้ก้อนอื่นแล้วก้อนจะไปรอบนยอดก้อนนั้นให้เอง ไม่ต้องเล็งให้ตรงเป๊ะ
+      snap: null as Stroke | null,
+      snapC: new THREE.Vector3(),
+      noGrow: false, // ครบ 3 ก้อนแล้ว กดบนก้อนเดิมได้แค่หยิบย้าย ไม่โปะก้อนใหม่
+    };
+    const snapC2 = new THREE.Vector3();
+    const ballShown = new THREE.Vector3();
+    // วงแหวนเรืองบนยอดก้อนที่จะซ้อน บอกว่าปล่อยตอนนี้ก้อนจะไปอยู่ตรงนั้น
+    const snapRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.85, depthTest: false }),
+    );
+    snapRing.renderOrder = 11;
+    snapRing.visible = false;
+    scene.add(snapRing);
+    const countBalls = (list: Stroke[]) => list.filter(isBall).length;
+    const projV = new THREE.Vector3();
+    const toScreen = (x: number, y: number, z: number) => {
+      projV.set(x, y, z).project(camera);
+      const r = renderer.domElement.getBoundingClientRect();
+      return { x: r.left + ((projV.x + 1) / 2) * r.width, y: r.top + ((1 - projV.y) / 2) * r.height };
+    };
+    // หาก้อนที่จะซ้อน: นิ้วอยู่บนก้อน หรืออยู่ใกล้ยอดก้อนบนจอ แล้วไล่ขึ้นไปหาก้อนบนสุดของกองนั้น
+    const findSnap = (cx: number, cy: number, on: "snow" | "ground" | null): Stroke | null => {
+      const list = (ball.carry ? ball.keep : liveStrokes()) ?? [];
+      const balls = list.filter(isBall);
+      if (!balls.length) return null;
+      let best: Stroke | null = null;
+      if (on === "snow") {
+        const bi = ballAt(list, hitP);
+        if (bi >= 0) best = list[bi];
+      }
+      if (!best) {
+        let bestD = Infinity;
+        for (const b of balls) {
+          const top = toScreen(b.x, b.y + b.r, b.z);
+          const mid = toScreen(b.x, b.y, b.z);
+          const rad = Math.hypot(top.x - mid.x, top.y - mid.y);
+          const d = Math.hypot(cx - top.x, cy - top.y);
+          if (d < Math.max(36, rad * 1.1) && d < bestD) {
+            bestD = d;
+            best = b;
+          }
+        }
+      }
+      if (!best) return null;
+      for (let guard = 0; guard < 6; guard++) {
+        const b0: Stroke = best;
+        const above = balls.find((b) => b !== b0 && b.y > b0.y + b0.r * 0.3 && Math.hypot(b.x - b0.x, b.z - b0.z) < b0.r * 0.8);
+        if (!above) break;
+        best = above;
+      }
+      return best;
+    };
+    const setSnap = (t: Stroke | null) => {
+      ball.snap = t;
+      snapRing.visible = !!t;
+      if (!t) return;
+      // จุดกลางก้อนที่จะวาง: ตั้งตรงบนยอด จมลงนิดหนึ่งเหมือนน้ำหนักกด
+      const r = Math.max(BALL_MIN, ball.r);
+      ball.snapC.set(t.x, t.y + (t.r + r) * 0.86, t.z);
+      const ringR = Math.min(t.r * 0.62, r * 0.9);
+      snapRing.position.set(t.x, t.y + t.r * 0.97, t.z);
+      snapRing.scale.setScalar(ringR);
     };
     // รอยกลิ้งบนหิมะ: แผ่นวงกลมสีหิมะอัดแน่น (ฟ้าอ่อน) วางตามทาง จางหายหลังปล่อย
     const TRAIL_N = 360;
@@ -692,6 +758,8 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         if (drag?.t === "ball") {
           // ยกเลิกก้อนที่ถืออยู่: ก้อนที่หยิบขึ้นมากลับไปอยู่ที่เดิม
           ball.on = false;
+          ball.snap = null;
+          snapRing.visible = false;
           ballMesh.visible = false;
           if (ball.carry) {
             ball.carry = false;
@@ -779,6 +847,13 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
           const bi = ballAt(liveStrokes(), hitP);
           if (bi >= 0) ball.pick = { idx: bi, downX: e.clientX, downY: e.clientY, at: performance.now() };
         }
+        ball.noGrow = countBalls(liveStrokes()) >= MAX_BALLS;
+        ball.snap = null;
+        snapRing.visible = false;
+        if (ball.noGrow && !ball.pick) {
+          cbs.current.onHint(`ปั้นครบ ${MAX_BALLS} ก้อนแล้ว · ลากก้อนที่มีอยู่เพื่อย้ายหรือซ้อน · เติมหิมะเพิ่มได้ด้วยเครื่องมือ "เติม"`);
+          return;
+        }
         ball.on = true;
         ball.r = BALL_START;
         ball.vr = BALL_START;
@@ -796,7 +871,16 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         lastTrail.set(1e9, 0, 0);
         drag = { t: "ball" };
         renderer.domElement.setPointerCapture?.(e.pointerId);
-        cbs.current.onHint(on === "ground" ? "ลากไปบนพื้นหิมะเพื่อกลิ้งให้ก้อนโต · ลากขึ้นไปบนก้อนเดิมแล้วปล่อยเพื่อซ้อน" : ball.pick ? "ลากเพื่อหยิบก้อนนี้ไปวางที่อื่น · กดค้างไว้เฉย ๆ = โปะก้อนเล็กเพิ่ม" : "กดค้างไว้ให้ก้อนเล็กโตขึ้น · ปล่อยเพื่อติดกับก้อนเดิม");
+        if (ball.noGrow) ballMesh.visible = false;
+        cbs.current.onHint(
+          on === "ground"
+            ? "ลากไปบนพื้นหิมะเพื่อกลิ้งให้ก้อนโต · ลากเข้าใกล้ก้อนอื่นแล้วปล่อย ก้อนจะขึ้นไปซ้อนให้เอง"
+            : ball.noGrow
+              ? "ลากเพื่อหยิบก้อนนี้ไปวางที่อื่น"
+              : ball.pick
+                ? "ลากเพื่อหยิบก้อนนี้ไปวางที่อื่น · กดค้างไว้เฉย ๆ = โปะก้อนเล็กเพิ่ม"
+                : "กดค้างไว้ให้ก้อนเล็กโตขึ้น · ปล่อยเพื่อติดกับก้อนเดิม",
+        );
         return;
       }
       drag = { t: "sculpt", on };
@@ -860,12 +944,17 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       if (drag?.t === "ball") {
         // กดบนก้อนเดิมแล้วลากออก (ก่อนก้อนเล็กที่โปะจะโต) = หยิบก้อนนั้นขึ้นมาถือ
         if (ball.pick && !ball.carry) {
-          const far = Math.hypot(e.clientX - ball.pick.downX, e.clientY - ball.pick.downY) > 10;
-          if (far && performance.now() - ball.pick.at < 900 && liftBall(ball.pick.idx)) {
+          const far = Math.hypot(e.clientX - ball.pick.downX, e.clientY - ball.pick.downY) > 8;
+          if (far && (ball.noGrow || performance.now() - ball.pick.at < 1500) && liftBall(ball.pick.idx)) {
             ballMesh.quaternion.identity();
-            cbs.current.onHint("ถือก้อนอยู่ · ปล่อยบนพื้นเพื่อวาง หรือปล่อยบนก้อนอื่นเพื่อซ้อน");
+            ballMesh.visible = true;
+            cbs.current.onHint("ถือก้อนอยู่ · ปล่อยบนพื้นเพื่อวาง · ลากเข้าใกล้ก้อนอื่นจะขึ้นวงทอง ปล่อยแล้วซ้อนให้ตรงกลางเอง");
           } else if (far) ball.pick = null;
         }
+        // ครบ 3 ก้อนและไม่ได้หยิบก้อนไหน: ไม่มีอะไรให้ทำต่อ
+        if (ball.noGrow && !ball.carry) return;
+        // ดูดซ้อน: ก้อนที่ถือหรือกลิ้งมา (ไม่ใช่ก้อนเล็กที่กำลังโปะบนก้อนเดิม) ลากเข้าใกล้ก้อนอื่น = ไปรอบนยอด
+        if (ball.carry || (ball.surface === "ground" && !ball.pick)) setSnap(findSnap(e.clientX, e.clientY, on));
         if (on) {
           if (on === "ground") {
             // ก้อนต้องอยู่ในลานปั้นทั้งลูก
@@ -902,6 +991,8 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     // เคลื่อนก้อนไปหาจุดที่มือชี้ทีละส่วน (alpha 0–1) บนพื้น = กลิ้งจริง: โตตามหิมะที่เก็บ หมุนตามระยะ ทิ้งรอย
     // ขึ้นไปบนก้อนเดิม = ยกขึ้นวาง (ไม่กลิ้ง ไม่โต)
     const stepRoll = (alpha: number) => {
+      // รอซ้อนอยู่บนยอดก้อนอื่น: ไม่กลิ้ง ไม่โต
+      if (ball.snap) return;
       if (ball.carry) {
         // ถือก้อนอยู่: ลอยตามมือนุ่ม ๆ ไม่กลิ้งไม่โต (สลับพื้น/ก้อน = ย้ายทันที)
         if (ball.ts !== ball.surface) {
@@ -962,8 +1053,22 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         ball.r = Math.max(BALL_MIN, ball.r);
         ball.on = false;
         ballMesh.visible = false;
+        snapRing.visible = false;
+        // ครบ 3 ก้อนแล้วกดเฉย ๆ บนก้อน (ไม่ได้หยิบ): ไม่เพิ่มอะไร
+        if (ball.noGrow && !ball.carry) {
+          ball.pick = null;
+          ball.snap = null;
+          return;
+        }
         ballCenter();
         if (ball.carry && ball.surface === "ground") ball.c.y = ball.r * 0.8; // วางบนพื้น: ฐานจมพื้นเท่าก้อนกลิ้ง
+        if (ball.snap) {
+          setSnap(ball.snap); // ขนาดก้อนอาจเปลี่ยนตั้งแต่ตอนเริ่มดูด คำนวณจุดวางใหม่
+          ball.c.copy(ball.snapC);
+          ball.p.set(ball.snapC.x, ball.snapC.y - ball.r, ball.snapC.z);
+          ball.n.set(0, 1, 0);
+        }
+        ball.snap = null;
         const st: Stroke = { k: "add", x: ball.c.x, y: ball.c.y, z: ball.c.z, r: ball.r, s: 1 };
         if (ball.carry && ball.keep) {
           // ย้ายก้อน: รายการใหม่ = ที่เหลือ + ก้อนที่จุดใหม่ + คอรอยต่อ + รายละเอียดที่ติดมากับก้อน
@@ -982,7 +1087,14 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         ball.pick = null;
         puffs.emit(ball.p, ball.n, 10);
         trailFade = 0.001;
-        cbs.current.onHint("วางแล้ว · กลิ้งก้อนใหม่บนพื้น แล้วลากขึ้นไปวางบนก้อนนี้เพื่อซ้อน");
+        {
+          const n = countBalls(liveStrokes());
+          cbs.current.onHint(
+            n >= MAX_BALLS
+              ? `ครบ ${MAX_BALLS} ก้อนแล้ว · ลากก้อนไหนก็ได้เพื่อย้ายหรือสลับซ้อน แล้วไปแต่งหน้าตาต่อ`
+              : `วางแล้ว (${n}/${MAX_BALLS} ก้อน) · กลิ้งก้อนใหม่ แล้วลากเข้าใกล้ก้อนนี้ ก้อนจะขึ้นไปซ้อนให้เอง`,
+          );
+        }
         return;
       }
       if (d.t === "sculpt") {
@@ -1254,7 +1366,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         // ซ่อนตัวช่วยบนจอ จัดกล้องหน้าตรงเฉียงนิด ๆ ให้เห็นทั้งตัว แล้ววาดลงผ้าใบหลักหนึ่งเฟรม
         // อ่านภาพจากผ้าใบทันทีในงานเดียวกัน (Safari ล้างผ้าใบ WebGL ข้ามเฟรม) แล้ววาดมุมเดิมกลับ
         // ถุงมือ ก้อนที่กำลังถือ รอยกลิ้ง และไอหิมะก็ไม่ควรติดไปในรูปประกวด
-        const helpers: THREE.Object3D[] = [ring, selRing, glove.group, ballMesh, trail, puffs.points, ...(ghost ? [ghost] : [])];
+        const helpers: THREE.Object3D[] = [ring, selRing, snapRing, glove.group, ballMesh, trail, puffs.points, ...(ghost ? [ghost] : [])];
         const was = helpers.map((h) => h.visible);
         helpers.forEach((h) => (h.visible = false));
         const box = new THREE.Box3().setFromObject(sculpt).union(new THREE.Box3().setFromObject(itemGroup));
@@ -1342,7 +1454,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       if (ball.on) {
         // บนก้อนเดิม (ยกมาวางหรือกดตรงนั้น): กดค้างให้โตช้า ๆ แบบโปะหิมะ · บนพื้น: โตจากการกลิ้งเท่านั้น
         stepRoll(1 - Math.exp(-dt * FOLLOW));
-        if (ball.surface === "snow" && !ball.carry) ball.r = Math.min(ballLimit(), ball.r + BALL_RATE * dt * (1 - ball.r / (BALL_MAX * 1.4)));
+        if (ball.surface === "snow" && !ball.carry && !ball.snap && !ball.noGrow) ball.r = Math.min(ballLimit(), ball.r + BALL_RATE * dt * (1 - ball.r / (BALL_MAX * 1.4)));
         else ball.r = Math.min(ballLimit(), ball.r);
         ball.vr += (ball.r - ball.vr) * (1 - Math.exp(-dt * GROW_VIS));
         ball.moving = Math.max(0, ball.moving - dt);
@@ -1350,6 +1462,14 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         ball.c.copy(ball.p).addScaledVector(settleN(), ball.vr * (ball.surface === "snow" ? 0.84 : 0.8));
         // ถืออยู่: ยกลอยเหนือจุดวางนิดหนึ่ง ปล่อยแล้วค่อยลงไปนั่งพอดี
         if (ball.carry) ball.c.y += 0.05 + Math.sin(now / 260) * 0.008;
+        // รอซ้อน: ลอยอยู่เหนือยอดก้อนเป้าหมายพอดี (เลื่อนเข้าหานุ่ม ๆ) วงทองกะพริบเบา ๆ
+        if (ball.snap) {
+          snapC2.copy(ball.snapC);
+          snapC2.y += 0.06;
+          ballShown.lerp(snapC2, 1 - Math.exp(-dt * 16));
+          ball.c.copy(ballShown);
+          (snapRing.material as THREE.MeshBasicMaterial).opacity = 0.6 + Math.sin(now / 160) * 0.25;
+        } else ballShown.copy(ball.c);
         // ตอนกลิ้งก้อนยุบลงนิด ๆ ตามน้ำหนัก กดค้างบนก้อนเดิมจะสั่นเบา ๆ เหมือนตบให้แน่น
         const wob = reduced || ball.carry ? 1 : ball.surface === "ground" ? (ball.moving > 0 ? 1.025 : 1) : 1 + Math.sin(now / 55) * 0.012;
         ballMesh.position.copy(ball.c);

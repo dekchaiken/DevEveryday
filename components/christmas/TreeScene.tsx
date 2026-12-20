@@ -418,9 +418,13 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     rim.position.set(-7, 4, -5);
     scene.add(rim);
     // ไฟอุ่นจากโคนต้นสาดขึ้น ทำให้ต้นกับลานรอบ ๆ อบอุ่นกว่าส่วนที่ไกลออกไป
-    const hearth = new THREE.PointLight(0xffb867, 2.2, 16, 2);
-    hearth.position.set(0, 1.1, 0);
-    scene.add(hearth);
+    // มือถือไม่ใช้ไฟจริง (ไฟจุดหนึ่งดวงทำให้ทุกวัสดุทั้งฉากคำนวณแสงเพิ่ม วัดแล้วราวหนึ่งในสี่ของเวลาวาด)
+    // ใช้แผ่นแสงอุ่นเรือง ๆ บนพื้นรอบโคนต้นแทน ให้ลานยังดูอุ่นเหมือนกัน
+    if (!isSmall) {
+      const hearth = new THREE.PointLight(0xffb867, 2.2, 16, 2);
+      hearth.position.set(0, 1.1, 0);
+      scene.add(hearth);
+    }
 
     // ---------- พื้นหิมะ ----------
     // พื้นหิมะ: ผิวเป็นลอนกองหิมะเบา ๆ รอบนอก โคนต้นเรียบ และมีเม็ดหิมะจากเท็กซ์เจอร์
@@ -465,6 +469,17 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
 
     // ---------- ต้นคริสต์มาส: พุ่มสนจากกิ่งจริง ไฟ สายลูกปัด ดาว ผ้าคลุมโคน และกล่องของขวัญ (treeModel.ts) ----------
     const glowTex = makeGlowTexture();
+    if (isSmall) {
+      // แอ่งแสงอุ่นรอบโคนต้น (แทนไฟจริงบนมือถือ)
+      const warm = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffb867, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending }),
+      );
+      warm.position.y = 0.035;
+      warm.scale.set(15, 1, 15);
+      warm.renderOrder = 2;
+      scene.add(warm);
+    }
     const tree = buildTreeModel({ variant: TREE_VARIANT, small: isSmall, glowTex, starLight: false });
     tree.group.name ||= "tree";
     scene.add(tree.group);
