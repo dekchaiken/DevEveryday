@@ -3,6 +3,7 @@
 // หน้าตั้งบ้านหิมะ Exclusive แบบหน้าเดียว: ตัวอย่าง 3 มิติอยู่บนสุดตลอด ด้านล่างเป็นทีละขั้น (แพ็กเกจ → ตกแต่ง → ป้ายชื่อ)
 // ระดับของบ้านขึ้นกับยอดสนับสนุน ตัวเลือกที่เกินสิทธิ์แสดงเป็นแม่กุญแจพร้อมปุ่มอัปเกรด
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { PickAreaButton } from "./PickAreaButton";
 import {
   BASE_LABEL,
   BOARD_LABEL,
@@ -317,15 +318,20 @@ export function GiantEditor(p: GiantEditorProps) {
           {validAmount && <em>ได้แพ็กเกจ {tier.name}</em>}
         </label>
         <div className="xgh-spot">
+          {p.onPickOnScene && (
+            <PickAreaButton
+              onClick={p.onPickOnScene}
+              memoKey="giant"
+              autoNote="เลือกจากแผนที่"
+              need={p.spotPick === null}
+              sub="แตะจุดว่างบนลานจริงเพื่อตั้งบ้าน ไม่เลือกระบบจะหาจุดให้"
+              chosen={p.spotPick === null ? null : `จุด ${p.spotPick + 1}`}
+            />
+          )}
           <div className="xgh-spot-info">
             <span>ตำแหน่งบนลาน</span>
             <b>{p.spotPick === null ? "ระบบเลือกให้ตอนชำระ" : `จุด ${p.spotPick + 1}`}</b>
           </div>
-          {p.onPickOnScene && (
-            <button type="button" className="xgh-btn is-gold" onClick={p.onPickOnScene}>
-              เลือกบนฉาก
-            </button>
-          )}
           <button type="button" className="xgh-btn" onClick={() => setShowMap((v) => !v)} aria-expanded={showMap}>
             {showMap ? "ซ่อนแผนที่" : "แผนที่"}
           </button>

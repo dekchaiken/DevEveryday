@@ -7,9 +7,9 @@ import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { readJson } from "@/lib/christmas/apiJson";
 import type { OrderPreview } from "@/lib/christmas/types";
-import { Icon } from "./Icon";
 import { useDonateConfig, type DonateCfg } from "./PaymentPanel";
 import { rememberPending } from "./pendingOrders";
+import { PayQrFrame, PaySuccess, WaitDots, receiptRows, usePaidPhase } from "./PayFx";
 
 const CUPS = [
   { amount: 39, label: "ชาเย็นแก้วเล็ก" },
@@ -50,7 +50,13 @@ export function TeaPay({
   stateRef.current = onState;
 
   const paid = order?.status === "paid";
-  useEffect(() => stateRef.current(paid ? "paid" : order ? "paying" : "pick"), [order, paid]);
+  const phase = usePaidPhase(paid);
+  const [paidAt, setPaidAt] = useState(0);
+  useEffect(() => {
+    if (paid) setPaidAt(Date.now());
+  }, [paid]);
+  // กล่องส่งประกวดยังอยู่ในโหมดจ่ายจนกว่าแอนิเมชันเงินเข้าจะจบ แล้วค่อยกลับมาโชว์หัวข้อขอบคุณ
+  useEffect(() => stateRef.current(phase === "done" && paid ? "paid" : order ? "paying" : "pick"), [order, paid, phase]);
 
   // โหมด manual ไม่มีรูป QR จากผู้ให้บริการ สร้างจากข้อความพร้อมเพย์เอง
   useEffect(() => {
@@ -111,14 +117,10 @@ export function TeaPay({
 
   if (cfg && (!cfg.enabled || cfg.payReady === false)) return <>{fallback}</>;
 
-  if (paid && order) {
+  if (paid && order && phase === "done") {
     return (
-      <div className="xtp is-paid" role="status">
-        <span className="xtp-ok" aria-hidden>
-          <Icon name="check" size={26} />
-        </span>
-        <b>ได้รับชาไทยแล้ว ขอบคุณมาก</b>
-        <p>ยอด ฿{order.payAmount ?? order.amount} ทีม Dev EveryDay มีแรงทำต่อแล้ว</p>
+      <div className="xtp is-paid">
+        <PaySuccess tone="tea" compact title="ได้รับชาไทยแล้ว ขอบคุณมาก" amount={Number(order.payAmount ?? order.amount)} rows={receiptRows(order, paidAt || Date.now()).slice(0, 2)} />
       </div>
     );
   }
@@ -130,7 +132,14 @@ export function TeaPay({
       <div className="xtp is-paying">
         <div className="xtp-head">
           <span className="xtp-pulse" aria-hidden />
-          รอการชำระเงิน · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+          {phase === "flip" ? (
+            "ได้รับเงินแล้ว"
+          ) : (
+            <>
+              รอเงินเข้า
+              <WaitDots /> · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+            </>
+          )}
         </div>
         {order.mode === "stripe" ? (
           order.payUrl ? (
@@ -141,7 +150,7 @@ export function TeaPay({
             <span className="xtp-wait">กำลังเตรียมหน้าจ่ายเงิน…</span>
           )
         ) : img ? (
-          <img className="xtp-qr" src={img} alt={`QR พร้อมเพย์ ยอด ${pay} บาท`} />
+          <PayQrFrame src={img} alt={`QR พร้อมเพย์ ยอด ${pay} บาท`} flipping={phase === "flip"} size={190} />
         ) : (
           <span className="xtp-wait">กำลังสร้าง QR…</span>
         )}
