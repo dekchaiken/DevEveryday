@@ -1,6 +1,7 @@
 "use client";
 
-// เลี้ยงชาไทยหลังส่งประกวด: เลือกแก้ว แล้วจ่ายผ่านระบบเดียวกับปุ่มสนับสนุนบนลาน (paynoi ยืนยันอัตโนมัติ)
+// เลี้ยงชาไทยหลังส่งประกวด: เป็นสินน้ำใจล้วน ๆ ไม่มีราคาให้เลือก ใส่ยอดเองเท่าที่สะดวก หรือไม่ใส่เลยก็ได้
+// จ่ายผ่านระบบเดียวกับปุ่มสนับสนุนบนลาน (paynoi ยืนยันอัตโนมัติ)
 // คำสั่งเป็นประเภท "สนับสนุนทีม" ที่มาจากหน้าส่งประกวด (source: contest) แอดมินจึงแยกยอดได้ว่าเป็นค่าชาไทย
 // ทำหน้าตาเองในไฟล์นี้แทน PaymentPanel เพราะต้องพอดีกล่องส่งประกวดโดยไม่ต้องเลื่อนหน้า
 import { useEffect, useRef, useState } from "react";
@@ -8,21 +9,13 @@ import QRCode from "qrcode";
 import { readJson } from "@/lib/christmas/apiJson";
 import type { OrderPreview } from "@/lib/christmas/types";
 import { useDonateConfig, type DonateCfg } from "./PaymentPanel";
+import { Icon } from "./Icon";
 import { rememberPending } from "./pendingOrders";
 import { PayQrFrame, PaySuccess, WaitDots, receiptRows, usePaidPhase } from "./PayFx";
 
-const CUPS = [
-  { amount: 39, label: "ชาเย็นแก้วเล็ก" },
-  { amount: 59, label: "แก้วใหญ่ หวานน้อย" },
-  { amount: 99, label: "เลี้ยงทั้งทีม" },
-];
-
-// ใช้เฉพาะยอดที่ระบบรับได้ (ราคาที่ตั้งไว้ หรืออยู่ในช่วงกรอกเอง) ถ้าไม่ตรงสักแก้วใช้ราคาที่ตั้งไว้แทน
-function cupsFor(cfg: DonateCfg) {
-  const ok = (n: number) => cfg.presetPrices.includes(n) || (n >= cfg.customMin && n <= cfg.customMax);
-  const cups = CUPS.filter((c) => ok(c.amount));
-  if (cups.length > 0) return cups;
-  return cfg.presetPrices.slice(0, 3).map((amount, i) => ({ amount, label: CUPS[i]?.label ?? "ชาไทย" }));
+// ยอดที่ระบบรับได้: อยู่ในช่วงที่แอดมินตั้งไว้ (ยอดขั้นต่ำมาจากหน้าตั้งค่า และต้องไม่ต่ำกว่าขั้นต่ำของ paynoi)
+function amountOk(cfg: DonateCfg, n: number) {
+  return Number.isInteger(n) && ((n >= cfg.customMin && n <= cfg.customMax) || cfg.presetPrices.includes(n));
 }
 
 export type TeaState = "pick" | "paying" | "paid";
@@ -42,7 +35,8 @@ export function TeaPay({
 }) {
   const { cfg } = useDonateConfig();
   const [order, setOrder] = useState<OrderPreview | null>(null);
-  const [busy, setBusy] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [custom, setCustom] = useState("");
   const [error, setError] = useState("");
   const [qr, setQr] = useState("");
   const [seconds, setSeconds] = useState(0);
@@ -87,7 +81,7 @@ export function TeaPay({
   }, [order?.id, paid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function start(amount: number) {
-    setBusy(amount);
+    setBusy(true);
     setError("");
     try {
       const res = await fetch("/api/christmas/donate", {
@@ -111,7 +105,7 @@ export function TeaPay({
     } catch (err) {
       setError(err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
@@ -165,21 +159,46 @@ export function TeaPay({
     );
   }
 
+  const n = Number(custom);
+  const valid = cfg !== null && custom !== "" && amountOk(cfg, n);
   return (
-    <div className="xtp">
-      <div className="xtp-cups" role="group" aria-label="เลือกแก้วชาไทย">
-        {(cfg ? cupsFor(cfg) : CUPS).map((c) => (
-          <button type="button" key={c.amount} disabled={!cfg || busy !== null} onClick={() => void start(c.amount)}>
-            <b>{busy === c.amount ? "…" : `฿${c.amount}`}</b>
-            <small>{c.label}</small>
-          </button>
-        ))}
+    <form
+      className="xtp"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!cfg) return;
+        if (!valid) return setError(`ใส่ได้ตั้งแต่ ฿${cfg.customMin} ถึง ฿${cfg.customMax.toLocaleString("th-TH")}`);
+        void start(n);
+      }}
+    >
+      <div className="xtp-free">
+        <label className="xtp-input">
+          <b aria-hidden>฿</b>
+          <input
+            inputMode="numeric"
+            value={custom}
+            placeholder={cfg ? `ใส่เท่าที่สะดวก (ตั้งแต่ ${cfg.customMin})` : "ใส่เท่าที่สะดวก"}
+            aria-label="ยอดที่อยากเลี้ยงชา"
+            onChange={(e) => {
+              setCustom(e.target.value.replace(/\D/g, "").slice(0, 6));
+              setError("");
+            }}
+          />
+        </label>
+        <button type="submit" className="xtp-give" disabled={!cfg || busy || custom === ""}>
+          {busy ? "กำลังเตรียม…" : (
+            <>
+              <Icon name="heart" size={15} /> เลี้ยงชา
+            </>
+          )}
+        </button>
       </div>
+      <p className="xtp-free-note">สินน้ำใจล้วน ๆ ใส่เท่าไหร่ก็ได้ หรือข้ามไปเลยก็ได้นะ</p>
       {error && (
         <p className="xtp-err" role="alert">
           {error}
         </p>
       )}
-    </div>
+    </form>
   );
 }
