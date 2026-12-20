@@ -45,7 +45,7 @@ export async function createPaynoiTransaction(amountBaht: number, ref1: string):
   return {
     transId: String(d.trans_id),
     qrImage: String(d.qr_image_base64 ?? ""),
-    amountSatang: Number(d.amount_check),
+    amountSatang: Math.round(Number(d.amount_check)),
     expireAt: String(d.expire_at ?? ""),
   };
 }
@@ -58,7 +58,7 @@ export async function checkPaynoiTransaction(transId: string): Promise<PaynoiChe
   return {
     transId: String(d.trans_id ?? transId),
     ref1: String(d.ref1 ?? ""),
-    amountSatang: Number(d.amount_check),
+    amountSatang: Math.round(Number(d.amount_check)),
     paymentStatus: String(d.payment_status ?? ""),
   };
 }
@@ -73,5 +73,8 @@ export function paynoiPaid(status: string): boolean {
 }
 
 export function paynoiMatches(check: PaynoiCheck, expectedSatang: number | undefined): boolean {
-  return paynoiPaid(check.paymentStatus) && expectedSatang !== undefined && Math.round(check.amountSatang) === expectedSatang;
+  // ปัดทั้งสองฝั่ง: paynoi อาจส่งยอดสตางค์เป็นทศนิยมลอยตัว เช่น 19.01 x 100 = 1900.9999999999998
+  // ซึ่งแสดงผลเป็น 19.01 เหมือนกัน แต่เทียบด้วย === แล้วไม่เท่ากัน
+  if (expectedSatang === undefined || !Number.isFinite(Number(expectedSatang))) return false;
+  return paynoiPaid(check.paymentStatus) && Math.round(Number(check.amountSatang)) === Math.round(Number(expectedSatang));
 }
