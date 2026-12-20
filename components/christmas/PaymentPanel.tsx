@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import type { OrderPreview } from "@/lib/christmas/types";
 import { Icon } from "./Icon";
+import { PayQrFrame, PaySuccess, WaitDots, receiptRows, usePaidPhase } from "./PayFx";
 
 // ค่าการตั้งค่าที่หน้าเว็บใช้ (ราคาและสถานะการเปิดรับ)
 export type DonateCfg = {
@@ -42,6 +43,11 @@ export function PaymentPanel({
   const [qr, setQr] = useState("");
   const [seconds, setSeconds] = useState(0);
   const paid = order.status === "paid";
+  const phase = usePaidPhase(paid);
+  const [paidAt, setPaidAt] = useState(() => Date.now());
+  useEffect(() => {
+    if (paid) setPaidAt(Date.now());
+  }, [paid]);
   const updateRef = useRef(onUpdate);
   updateRef.current = onUpdate;
 
@@ -91,27 +97,26 @@ export function PaymentPanel({
     return () => window.removeEventListener("beforeunload", warn);
   }, [paid]);
 
-  if (paid) {
+  if (phase === "done") {
+    const what = order.kind === "giant" ? "บ้านหิมะ Exclusive ของคุณขึ้นบนลานแล้ว" : order.kind === "decor" ? "ตุ๊กตาหิมะ Exclusive ของคุณวางรอบต้นแล้ว" : order.kind === "message" ? "ข้อความของคุณกำลังขึ้นบนท้องฟ้า" : "ขอบคุณที่สนับสนุนทีม DevEveryday";
     return (
-      <div className="xmas-pay-panel is-done" role="status">
-        <span className="xmas-pay-check" aria-hidden>
-          <Icon name="check" size={30} />
-        </span>
-        <b>ชำระเรียบร้อยแล้ว</b>
-        <p>ขอบคุณที่สนับสนุน ฿{order.amount}</p>
-        <button type="button" className="xmas-submit" onClick={onClose}>
-          ปิด
-        </button>
+      <div className="xmas-pay-panel is-done">
+        <PaySuccess amount={Number(order.payAmount ?? order.amount)} rows={receiptRows(order, paidAt)} message={what}>
+          <button type="button" className="xmas-submit" onClick={onClose}>
+            {order.kind === "giant" || order.kind === "decor" ? "ไปดูบนลาน" : "เสร็จแล้ว"}
+          </button>
+        </PaySuccess>
       </div>
     );
   }
+  const flipping = phase === "flip";
 
   const ss = String(seconds % 60).padStart(2, "0");
   return (
     <div className="xmas-pay-panel">
       <div className="xmas-pay-head">
         <span className="xmas-pay-pulse" aria-hidden />
-        รอการชำระเงิน · {Math.floor(seconds / 60)}:{ss}
+        {flipping ? "ได้รับเงินแล้ว" : <>รอเงินเข้า<WaitDots /> · {Math.floor(seconds / 60)}:{ss}</>}
       </div>
       {/* Stripe: ไม่มี QR ในเว็บเรา ลูกค้าไปจ่ายที่หน้าของ Stripe (พร้อมเพย์หรือบัตร) แล้วเด้งกลับมา
           หน้านี้ยังถามสถานะจากเซิร์ฟเวอร์ตามปกติ และเซิร์ฟเวอร์เป็นคนไปถาม Stripe อีกที */}
@@ -128,8 +133,8 @@ export function PaymentPanel({
         </div>
       ) : (
       <div className="xmas-pay-qr">
-        {order.mode === "manual" && qr && <img src={qr} alt="QR PromptPay" width={220} height={220} />}
-        {(order.mode === "gateway" || order.mode === "paynoi") && order.qrImage && <img src={order.qrImage} alt="QR PromptPay" width={220} height={220} />}
+        {order.mode === "manual" && qr && <PayQrFrame src={qr} alt="QR PromptPay" flipping={flipping} />}
+        {(order.mode === "gateway" || order.mode === "paynoi") && order.qrImage && <PayQrFrame src={order.qrImage} alt="QR PromptPay" flipping={flipping} />}
         {!qr && !order.qrImage && <span className="xmas-hint">กำลังสร้าง QR…</span>}
       </div>
       )}

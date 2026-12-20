@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PickAreaButton } from "./PickAreaButton";
 import type { Decor } from "@/lib/christmas/decor";
 import { SLOT_COUNT } from "@/lib/christmas/decor";
 import { isReservedSlot, SLOT_POSITIONS } from "@/lib/christmas/slots";
@@ -315,9 +316,19 @@ export function DecorModal({
               <span className="xmas-mk2-hint">ลากเพื่อหมุนดู</span>
             </div>
 
-            <div className="xmas-mk-card" data-step="0" data-on={step === 0}>
+            <div className={`xmas-mk-card ${slot === null ? "is-need" : ""}`} data-step="0" data-on={step === 0}>
               <span className="xmas-mk-label">ช่องวาง (1–{SLOT_COUNT})</span>
-              <div className="xmas-mk-slot-row">
+              {onPickOnMap && (
+                <PickAreaButton
+                  onClick={() => onPickOnMap()}
+                  memoKey="doll"
+                  need={slot === null}
+                  sub="แตะช่องว่างบนลานจริง เห็นเลยว่าอยู่ตรงไหนของต้น"
+                  chosen={slot === null ? null : `ช่อง ${slot + 1}`}
+                />
+              )}
+              {onPickOnMap && <span className="xmas-mk-or">หรือใส่เลขช่อง / สุ่ม</span>}
+              <div className="xmas-mk-slot-row is-two">
                 <input
                   inputMode="numeric"
                   value={slot === null ? "" : String(slot + 1)}
@@ -330,9 +341,6 @@ export function DecorModal({
                 />
                 <button type="button" className="xmas-mk-chip" onClick={randomFree}>
                   สุ่ม
-                </button>
-                <button type="button" className="xmas-mk-chip" onClick={() => onPickOnMap?.()}>
-                  บนฉาก
                 </button>
               </div>
               <div className={`xmas-mk-status is-${statusTone}`}>

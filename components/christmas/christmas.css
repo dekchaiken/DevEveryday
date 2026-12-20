@@ -3834,7 +3834,7 @@ a.xmas-social-chip:hover {
   display: grid;
   place-items: center;
   min-height: 228px;
-  padding: 10px;
+  padding: 4px;
   border-radius: 18px;
   background: #fff;}
 .xmas-pay-qr img {
@@ -10119,3 +10119,126 @@ body:has(.xcel) .xact {
 :where(button, a, span, small, b, p, li, i) > .xicon {
   vertical-align: -0.18em;
   flex: none;}
+
+/* ---------- ปุ่มเลือกพื้นที่เอง (ตุ๊กตาหิมะ และบ้านหิมะ Exclusive) ---------- */
+.xpa {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px 10px 10px;
+  border-radius: 16px;
+  border: 1.5px solid #d6a84a;
+  background: linear-gradient(135deg, #fff9e8 0%, #fbe7b4 55%, #f6d58a 100%);
+  color: #6b4a12;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;}
+.xpa:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px -12px rgba(160, 110, 20, 0.7);}
+.xpa:active {
+  transform: translateY(0) scale(0.99);}
+.xpa-map {
+  width: 40px;
+  height: 40px;
+  color: #a8781e;}
+.xpa-pin {
+  transform-origin: 20px 27px;
+  animation: xpa-pin 1.8s ease-in-out infinite;}
+.xpa-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;}
+.xpa-text b {
+  font-size: 15px;
+  font-weight: 700;
+  color: #4d3308;}
+.xpa-text small {
+  font-size: 12px;
+  line-height: 1.35;
+  color: rgba(77, 51, 8, 0.72);}
+.xpa-go {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #4d3308;
+  color: #fff3d2;}
+/* ยังไม่ได้เลือก: เรืองแสงเป็นจังหวะ และมีประกายวิ่งผ่าน */
+.xpa.is-need {
+  animation: xpa-glow 1.9s ease-in-out infinite;}
+.xpa.is-need::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.75) 48%, transparent 66%);
+  transform: translateX(-100%);
+  animation: xpa-shine 2.6s ease-in-out infinite;}
+.xpa.is-need .xpa-go {
+  animation: xpa-nudge 1.2s ease-in-out infinite;}
+.xpa.is-set {
+  border-color: rgba(47, 154, 98, 0.55);
+  background: linear-gradient(135deg, #f3fbf6, #dff3e7);
+  color: #1d4a33;}
+.xpa.is-set .xpa-text b {
+  color: #1d4a33;}
+.xpa.is-set .xpa-text small {
+  color: rgba(29, 74, 51, 0.7);}
+.xpa.is-set .xpa-go {
+  background: #1d4a33;}
+.xpa.is-set .xpa-pin {
+  animation: none;}
+/* การ์ดช่องวางของตุ๊กตา: เน้นทั้งการ์ดตอนยังไม่เลือก */
+.xmas-mk-card.is-need {
+  border-color: #e0b35a;
+  box-shadow: 0 0 0 3px rgba(224, 179, 90, 0.2);}
+.xmas-mk-or {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--ink-2);}
+.xmas-mk-or::before,
+.xmas-mk-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);}
+.xmas-mk-slot-row.is-two {
+  grid-template-columns: minmax(0, 1fr) auto;}
+/* บ้านหิมะ Exclusive: ปุ่มเลือกพื้นที่กินเต็มแถว ข้อมูลตำแหน่งอยู่ใต้ปุ่ม */
+.xgh-spot .xpa {
+  flex: 1 1 100%;}
+@keyframes xpa-glow {
+  50% {
+    box-shadow: 0 0 0 5px rgba(224, 169, 59, 0.28), 0 10px 26px -12px rgba(200, 140, 30, 0.8);}}
+@keyframes xpa-shine {
+  0%,
+  35% {
+    transform: translateX(-100%);}
+  80%,
+  100% {
+    transform: translateX(100%);}}
+@keyframes xpa-pin {
+  0%,
+  100% {
+    transform: translateY(0);}
+  50% {
+    transform: translateY(-3px);}}
+@keyframes xpa-nudge {
+  50% {
+    transform: translateX(3px);}}
+@media (prefers-reduced-motion: reduce) {
+  .xpa,
+  .xpa::after,
+  .xpa *,
+  .xpa.is-need {
+    animation: none !important;}}

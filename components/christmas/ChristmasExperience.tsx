@@ -2407,7 +2407,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
 
       {/* แถบเลือกช่องบนฉาก: แตะช่องสีเขียวบนพื้น แล้วกดใช้ช่องนี้ */}
       {giantPick && (
-        <div className="xz-pick" role="group" aria-label="เลือกจุดตั้งบ้านหิมะ Exclusive บนฉาก">
+        <div className="xz-pick" role="group" aria-label="เลือกพื้นที่ตั้งบ้านหิมะ Exclusive บนลาน">
           <span className={`xz-pick-note is-${pickNote?.tone ?? "idle"}`}>{pickNote?.text ?? "แตะกรอบสีเขียวเพื่อเลือกจุดตั้งบ้าน · ลากเพื่อเลื่อนดู บีบนิ้วหรือกด +/− เพื่อซูม (ส้ม = มีคนจอง · แดง = ซื้อแล้ว)"}</span>
           <div className="xz-pick-actions">
             <button type="button" className="xz-hud-btn is-ghost xz-pick-zoom" onClick={() => treeRef.current?.zoomBy(0.75)} aria-label="ซูมเข้า">
@@ -2434,7 +2434,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
         </div>
       )}
       {pickMode && (
-        <div className="xz-pick" role="group" aria-label="เลือกช่องวางตุ๊กตาบนฉาก">
+        <div className="xz-pick" role="group" aria-label="เลือกพื้นที่วางตุ๊กตาบนลาน">
           <span className={`xz-pick-note is-${pickNote?.tone ?? "idle"}`}>{pickNote?.text ?? "แตะช่องสีเขียวเพื่อเลือกที่วางตุ๊กตา · ลากเพื่อเลื่อนดู บีบนิ้วหรือกด +/− เพื่อซูม"}</span>
           <div className="xz-pick-actions">
             <button type="button" className="xz-hud-btn is-ghost xz-pick-zoom" onClick={() => treeRef.current?.zoomBy(0.75)} aria-label="ซูมเข้า">
