@@ -608,3 +608,68 @@
     width: 140px;
   }
 }
+
+/* เลี้ยงชาแบบใส่ยอดเอง: ช่องเดียวกับปุ่ม ไม่มีราคาให้เลือก */
+.xtp-free {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  width: 100%;
+}
+.xtp-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(232, 135, 58, 0.45);
+  background: #fffaf3;
+  color: #8a3f10;
+}
+.xtp-input:focus-within {
+  border-color: #e8873a;
+  box-shadow: 0 0 0 3px rgba(232, 135, 58, 0.2);
+}
+.xtp-input b {
+  font-size: 1rem;
+}
+.xtp-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #5a3214;
+  font: inherit;
+  font-size: 16px;
+}
+.xtp-input input::placeholder {
+  color: rgba(90, 50, 20, 0.45);
+  font-size: 0.85rem;
+}
+.xtp-give {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f0974a, #d8722a);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 14px -6px rgba(216, 114, 42, 0.7);
+}
+.xtp-give:disabled {
+  opacity: 0.5;
+  cursor: default;
+  box-shadow: none;
+}
+.xtp-free-note {
+  margin: 0;
+  font-size: 0.74rem;
+  color: rgba(90, 50, 20, 0.65);
+  text-align: center;
+}
