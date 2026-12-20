@@ -4,9 +4,20 @@ import TownClient from "@/components/christmas/TownClient";
 import { getRoom } from "@/lib/christmas/rooms";
 
 export const metadata: Metadata = {
-  title: "หมู่บ้านปั้นหิมะ · DevEveryday",
-  description: "เดินชมตุ๊กตาหิมะที่ทุกคนปั้นเอง ตั้งเรียงรอบต้นคริสต์มาสของจังหวัด แล้วมาปั้นของคุณเอง",
+  title: "หมู่บ้านปั้นหิมะ · ปั้นตุ๊กตาหิมะ 3 มิติ ประกวดชิงรางวัล ฿1,500",
+  description: "ปั้นตุ๊กตาหิมะ 3 มิติด้วยมือคุณเอง กลิ้งก้อน ซ้อนก้อน แต่งหมวกผ้าพันคอ แล้วตั้งในหมู่บ้านของจังหวัด ตัวที่ได้ยอดถูกใจสูงสุดรับรางวัลรวม 1,500 บาท ส่งฟรี",
+  keywords: ["ปั้นตุ๊กตาหิมะ", "ตุ๊กตาหิมะ 3 มิติ", "ประกวดชิงรางวัล", "เกมคริสต์มาส", "คริสต์มาส 2569"],
+  alternates: { canonical: "/Christmas/village" },
   icons: { icon: "/christmas-icon.svg" },
+  openGraph: {
+    title: "ปั้นตุ๊กตาหิมะ 3 มิติ ชิงรางวัลรวม ฿1,500 · ส่งฟรี",
+    description: "กลิ้งก้อน ซ้อนก้อน แต่งตัว แล้วตั้งในหมู่บ้านของจังหวัด ยอดถูกใจสูงสุดรับรางวัล",
+    type: "website",
+    locale: "th_TH",
+    siteName: "DevEveryday",
+    images: [{ url: "/api/og", width: 1200, height: 630 }],
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

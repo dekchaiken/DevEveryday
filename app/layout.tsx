@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans_Thai, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { ReturnTransition } from "@/components/ReturnTransition";
+import { SITE_URL } from "@/lib/site";
 
 const plexThai = IBM_Plex_Sans_Thai({
   subsets: ["thai", "latin"],
@@ -18,12 +19,7 @@ const jetbrains = JetBrains_Mono({
 });
 
 // ที่อยู่หลักของเว็บ ใช้ทำลิงก์เต็มของรูปพรีวิวตอนแชร์
-// ตั้ง NEXT_PUBLIC_SITE_URL เป็นโดเมนจริงได้ ถ้าไม่ตั้งจะใช้โดเมนที่ Vercel ให้มา
-const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") ||
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "") ||
-  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "") ||
-  "http://localhost:3000";
+// (ดู lib/site.ts)
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

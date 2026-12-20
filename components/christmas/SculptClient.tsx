@@ -17,6 +17,7 @@ import { Pager, swipeHandlers } from "./Pager";
 import { usePaged } from "./usePaged";
 import { Icon, type IconName } from "./Icon";
 import { SubmitDialog } from "./SubmitDialog";
+import { loadProfile, saveProfile } from "./profile";
 import { useJourneyArrive, useJourneyGo } from "./useJourney";
 
 // ฉากสามมิติโหลดเฉพาะฝั่งเบราว์เซอร์ หน้าจึงขึ้นเร็วและไม่พังตอนเรนเดอร์ฝั่งเซิร์ฟเวอร์
@@ -195,7 +196,9 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
   const [mine, setMine] = useState<Mine | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveThumb, setSaveThumb] = useState<string | null>(null);
-  const [editingAtOpen, setEditingAtOpen] = useState(false); // จำไว้ตอนเปิด (บันทึกเสร็จ mine จะมีค่าเสมอ)
+  const [editingAtOpen, setEditingAtOpen] = useState(false);
+  const [ig, setIg] = useState("");
+  useEffect(() => setIg(loadProfile()?.social?.ig ?? ""), []); // จำไว้ตอนเปิด (บันทึกเสร็จ mine จะมีค่าเสมอ)
   // ปุ่มกลับและไปดูในหมู่บ้าน: ม่านเมฆเดินทางแบบเดียวกับหน้าอื่น
   const journey = useJourneyGo();
   const arriveVeil = useJourneyArrive("ลานปั้นหิมะ");
@@ -298,6 +301,8 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
           room: roomId,
           clientId: getClientId(),
           name: nm,
+          // IG ใช้ติดต่อผู้ชนะประกวด (ไม่บังคับ) จำไว้ในโปรไฟล์เดียวกับลานคริสต์มาส
+          social: ig.trim() ? { ...(loadProfile()?.social ?? {}), ig: ig.trim() } : (loadProfile()?.social ?? {}),
           work: { strokes: packStrokes(w.strokes), items: w.items },
           thumb: a.snapshot(),
         }),
@@ -316,6 +321,10 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
         localStorage.setItem(NAME_KEY, nm);
       } catch {
         // จำชื่อไม่ได้ก็ไม่เป็นไร
+      }
+      {
+        const prof = loadProfile();
+        if (ig.trim() || prof) saveProfile({ name: prof?.name || nm, social: { ...(prof?.social ?? {}), ...(ig.trim() ? { ig: ig.trim() } : {}) } });
       }
       savedAt.current = Date.now();
       dropDraft(roomId);
@@ -451,6 +460,8 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
             error={saveErr}
             savedId={savedId}
             thumb={saveThumb}
+            ig={ig}
+            setIg={setIg}
             onSubmit={() => void save()}
             onClose={() => setSaveOpen(false)}
             onView={() => savedId && journey.go(`/Christmas/village?room=${roomId}&focus=${savedId}`, "ลานปั้นหิมะ", `หมู่บ้าน${roomName}`)}

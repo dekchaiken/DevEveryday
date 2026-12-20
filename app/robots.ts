@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/site";
 
-// ไม่ให้เครื่องมือค้นหาเข้าหน้าแอดมินและ API
+// ไม่ให้เครื่องมือค้นหาเข้าหน้าแอดมิน API และหน้าทดลองภายใน
 export default function robots(): MetadataRoute.Robots {
-  const base = process.env.NEXT_PUBLIC_SITE_URL || "https://localhost:3000";
   return {
-    rules: { userAgent: "*", allow: "/", disallow: ["/admin", "/api/"] },
-    sitemap: `${base}/sitemap.xml`,
+    rules: { userAgent: "*", allow: "/", disallow: ["/admin", "/api/", "/Christmas/tree-lab", "/Christmas/card-lab", "/Christmas/snowman-lab"] },
+    sitemap: `${SITE_URL}/sitemap.xml`,
+    host: SITE_URL,
   };
 }
