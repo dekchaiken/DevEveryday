@@ -12,6 +12,7 @@ import { ITEMS_MAX, NAME_MAX, PROP_COLORS, PROP_GROUPS, PROPS, type SavedWork } 
 import { getClientId } from "./clientId";
 import type { SculptApi, SculptTool, StudioState } from "./SculptStudio";
 import "./village.css";
+import { Coach, STUDIO_STEPS, useCoach } from "./Coach";
 
 // ฉากสามมิติโหลดเฉพาะฝั่งเบราว์เซอร์ หน้าจึงขึ้นเร็วและไม่พังตอนเรนเดอร์ฝั่งเซิร์ฟเวอร์
 const SculptStudio = dynamic(() => import("./SculptStudio"), {
@@ -83,6 +84,7 @@ type Mine = { id: string; v: number; updatedAt: number; name: string };
 export default function SculptClient({ roomId, roomName }: { roomId: string; roomName: string }) {
   const api = useRef<SculptApi | null>(null);
   const binRef = useRef<HTMLDivElement>(null);
+  const coach = useCoach("xmas:coach:studio");
   const [state, setState] = useState<StudioState>({
     canUndo: false,
     canRedo: false,
@@ -281,6 +283,10 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
           <small>{roomName}</small>
         </div>
         <div className="xv-actions">
+          <button type="button" className="xv-btn xv-help" onClick={coach.show} aria-label="วิธีเล่น">
+            <span aria-hidden>?</span>
+            <span className="xv-lbl">วิธีเล่น</span>
+          </button>
           <button type="button" className="xv-btn" onClick={() => api.current?.undo()} disabled={!state.canUndo} title="ย้อนกลับ (Ctrl+Z)" aria-label="ย้อนกลับ">
             <span aria-hidden>↶</span>
             <span className="xv-lbl">ย้อนกลับ</span>
@@ -581,6 +587,7 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
           </nav>
         </div>
       </section>
+      {coach.open && <Coach title="วิธีปั้น" steps={STUDIO_STEPS} onClose={coach.close} />}
     </main>
   );
 }

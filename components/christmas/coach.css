@@ -1,0 +1,133 @@
+/* การ์ดสอนใช้งาน: ครีมอุ่น ขอบบนมีหิมะทับ ปุ่มแดงคริสต์มาส */
+.xc-coach-back {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: end center;
+  padding: 16px max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  background: rgba(20, 26, 38, 0.32);
+  backdrop-filter: blur(2px);
+  animation: xc-fade 0.25s ease;}
+@media (min-width: 821px) {
+  .xc-coach-back {
+    place-items: center;}
+}
+.xc-coach {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  width: min(100%, 400px);
+  padding: 22px 20px 16px;
+  border-radius: 22px;
+  color: #3a2a1e;
+  font-family: var(--font-thai), system-ui, sans-serif;
+  background: linear-gradient(180deg, #fffdf8, #f7efe2);
+  box-shadow: 0 24px 60px -18px rgba(30, 20, 10, 0.5);
+  animation: xc-rise 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);}
+.xc-coach-cap {
+  position: absolute;
+  inset: -8px 10px auto;
+  height: 20px;
+  pointer-events: none;
+  background:
+    radial-gradient(14px 10px at 6% 70%, #fff 96%, transparent 100%),
+    radial-gradient(22px 13px at 18% 55%, #fff 96%, transparent 100%),
+    radial-gradient(18px 11px at 32% 66%, #fff 96%, transparent 100%),
+    radial-gradient(26px 14px at 48% 52%, #fff 96%, transparent 100%),
+    radial-gradient(18px 11px at 63% 66%, #fff 96%, transparent 100%),
+    radial-gradient(24px 13px at 78% 54%, #fff 96%, transparent 100%),
+    radial-gradient(14px 10px at 93% 70%, #fff 96%, transparent 100%),
+    linear-gradient(#fff, #fff) 0 100% / 100% 8px no-repeat;
+  filter: drop-shadow(0 2px 2px rgba(60, 40, 20, 0.18));}
+.xc-coach header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;}
+.xc-coach-kicker {
+  font-size: 12px;
+  color: #9a7b5f;}
+.xc-coach-skip {
+  border: 0;
+  background: none;
+  color: #9a7b5f;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 4px 6px;}
+.xc-coach-art {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  margin: 2px auto 0;
+  border-radius: 50%;
+  font-size: 44px;
+  background: radial-gradient(circle at 40% 35%, #ffffff, #e8f1fb);
+  box-shadow: inset 0 -4px 10px rgba(120, 150, 190, 0.25), 0 6px 16px rgba(60, 80, 110, 0.15);
+  animation: xc-bob 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4);}
+.xc-coach h3 {
+  margin: 4px 0 0;
+  font-size: 19px;
+  text-align: center;}
+.xc-coach p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  text-align: center;
+  color: #5a4636;}
+.xc-coach-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 2px;}
+.xc-coach-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e3d5c2;
+  transition: width 0.2s;}
+.xc-coach-dots i.is-on {
+  width: 20px;
+  border-radius: 999px;
+  background: #c8323f;}
+.xc-coach footer {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;}
+.xc-coach-btn {
+  flex: 1;
+  min-height: 44px;
+  border: 1px solid #e3d5c2;
+  border-radius: 14px;
+  background: #fff;
+  color: #5a4636;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;}
+.xc-coach-btn:disabled {
+  opacity: 0.45;
+  cursor: default;}
+.xc-coach-btn.is-main {
+  border-color: #c8323f;
+  background: #c8323f;
+  color: #fff;}
+@keyframes xc-fade {
+  from {
+    opacity: 0;}
+}
+@keyframes xc-rise {
+  from {
+    transform: translateY(24px) scale(0.96);
+    opacity: 0;}
+}
+@keyframes xc-bob {
+  from {
+    transform: scale(0.6);}
+}
+@media (prefers-reduced-motion: reduce) {
+  .xc-coach,
+  .xc-coach-back,
+  .xc-coach-art {
+    animation: none;}
+}

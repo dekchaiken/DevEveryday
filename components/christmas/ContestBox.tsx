@@ -94,8 +94,9 @@ export function ContestBox({ c, compact = false, onWinner }: { c: ContestInfo; c
       <span className="xc-snowcap" aria-hidden />
       <div className="xc-top">
         <div>
-          <span className="xc-kicker">{c.phase === "open" ? "ประกวดตุ๊กตาหิมะ · ชิงเงินรางวัลรวม" : "ปิดโหวตแล้ว · รอประกาศผล"}</span>
+          <span className="xc-kicker">{c.phase === "open" ? "ประกวดฟรี · เงินรางวัลรวมสำหรับผู้ชนะ" : "ปิดโหวตแล้ว · รอประกาศผล"}</span>
           <strong className="xc-total">{baht(total)}</strong>
+          {c.phase === "open" && <span className="xc-free">ไม่ต้องจ่ายอะไรเลย · ทีมงานเป็นผู้มอบเงินรางวัลให้ 3 อันดับที่ได้หัวใจมากที่สุด</span>}
         </div>
         {cd && (
           <div className="xc-count" role="timer" aria-label={c.phase === "open" ? "เวลาที่เหลือก่อนปิดโหวต" : "เวลาที่เหลือก่อนประกาศผล"}>
@@ -121,7 +122,7 @@ export function ContestBox({ c, compact = false, onWinner }: { c: ContestInfo; c
             <span className={`xc-medal m${i + 1}`} aria-label={`เหรียญ${medals[i]}`}>
               {i + 1}
             </span>
-            <span>อันดับ {i + 1}</span>
+            <span>อันดับ {i + 1} ได้รับ</span>
             <b>{baht(p)}</b>
           </li>
         ))}

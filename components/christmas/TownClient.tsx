@@ -9,6 +9,7 @@ import type { ViewTarget } from "./SculptViewer";
 import { getClientId } from "./clientId";
 import { ContestBox, useContest } from "./ContestBox";
 import "./village.css";
+import { Coach, VILLAGE_STEPS, useCoach } from "./Coach";
 
 const VillageTown = dynamic(() => import("./VillageTown"), {
   ssr: false,
@@ -41,6 +42,7 @@ export default function TownClient({
   const [err, setErr] = useState("");
   const [tour, setTour] = useState<TourState>({ on: false, paused: false });
   const [view, setView] = useState<ViewTarget | null>(null);
+  const coach = useCoach("xmas:coach:village");
   const [rankOpen, setRankOpen] = useState(rank);
   const contest = useContest();
   const [rankScope, setRankScope] = useState<"room" | "all">("room");
@@ -171,6 +173,10 @@ export default function TownClient({
           </small>
         </div>
         <div className="xv-actions">
+          <button type="button" className="xv-btn xv-help" onClick={coach.show} aria-label="วิธีเล่น">
+            <span aria-hidden>?</span>
+            <span className="xv-lbl">วิธีเล่น</span>
+          </button>
           <button type="button" className="xv-btn xt-rankbtn" onClick={() => setRankOpen(true)} aria-label="อันดับ">
             <span aria-hidden>🏆</span>
             <span className="xv-lbl">อันดับ</span>
@@ -354,6 +360,7 @@ export default function TownClient({
           />
         )}
       </section>
+      {coach.open && <Coach title="วิธีเที่ยวหมู่บ้าน" steps={VILLAGE_STEPS} onClose={coach.close} />}
     </main>
   );
 }

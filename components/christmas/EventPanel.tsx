@@ -11,7 +11,7 @@ import "./event.css";
 export function EventButton({ onOpen }: { onOpen: () => void }) {
   const c = useContest();
   const total = c ? c.prizes[0] + c.prizes[1] + c.prizes[2] : 0;
-  const sub = !c || c.phase === "off" ? "ปั้นเอง แล้วนั่งรถไฟชม" : c.phase === "open" ? `ชิงรางวัล ฿${total.toLocaleString("th-TH")}` : c.phase === "closed" ? "ปิดโหวตแล้ว รอประกาศผล" : "ประกาศผลแล้ว!";
+  const sub = !c || c.phase === "off" ? "ปั้นเอง แล้วนั่งรถไฟชม" : c.phase === "open" ? `เล่นฟรี · ชิงรางวัล ฿${total.toLocaleString("th-TH")}` : c.phase === "closed" ? "ปิดโหวตแล้ว รอประกาศผล" : "ประกาศผลแล้ว!";
   return (
     <button type="button" className="xev-btn" onClick={onOpen} aria-label="Event หมู่บ้านปั้นหิมะ เปิดแผงกิจกรรม">
       <span className="xev-tag">EVENT</span>
@@ -25,7 +25,7 @@ export function EventButton({ onOpen }: { onOpen: () => void }) {
       </span>
       {c?.phase === "open" && (
         <span className="xev-prize" aria-hidden>
-          ฿{total.toLocaleString("th-TH")}
+          <small>ฟรี! ชิง</small>฿{total.toLocaleString("th-TH")}
         </span>
       )}
       <span className="xev-go" aria-hidden>
@@ -72,6 +72,19 @@ export function EventPanel({ roomId, roomName, onClose }: { roomId: string; room
           <p>
             ปั้นตุ๊กตาหิมะของคุณเองแบบอิสระ ตั้งไว้ในหมู่บ้าน{roomName} แล้วนั่งรถไฟชมผลงานของทุกคนรอบต้นคริสต์มาส
           </p>
+          {contest && contest.phase === "open" && (
+            <div className="xev-free">
+              <span>
+                <b>เล่นฟรี</b> ไม่มีค่าใช้จ่ายใด ๆ
+              </span>
+              <span>
+                <b>แจกเงินรางวัลจริง</b> รวม ฿{(contest.prizes[0] + contest.prizes[1] + contest.prizes[2]).toLocaleString("th-TH")}
+              </span>
+            </div>
+          )}
+          <a className="xev-cta" href={`/Christmas/village/studio?room=${roomId}`} onClick={go}>
+            เริ่มปั้นตุ๊กตาของฉัน <span aria-hidden>›</span>
+          </a>
           <span className="xev-count" aria-live="polite">
             {count === null ? "กำลังนับตุ๊กตาในหมู่บ้าน…" : count === 0 ? "หมู่บ้านนี้ยังว่าง เป็นคนแรกเลย!" : `ตอนนี้มีตุ๊กตาในหมู่บ้าน ${count} ตัว`}
           </span>
