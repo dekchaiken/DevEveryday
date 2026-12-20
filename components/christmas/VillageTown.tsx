@@ -779,8 +779,23 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       t.t = 0;
       t.phase = "move";
     };
+    // มองรอบตัวตอนนั่งรถไฟ: ลากเพื่อหันซ้ายขวาได้รอบทิศ (360°) และก้มเงยได้ ปล่อยแล้วค้างมุมนั้นไว้
+    let lookYaw = 0;
+    let lookPitch = 0;
+    let lookDrag: { id: number; x: number; y: number } | null = null;
+    const lookDir = new THREE.Vector3();
+    const lookAxis = new THREE.Vector3();
+    const UP = new THREE.Vector3(0, 1, 0);
+    const applyLook = () => {
+      if (Math.abs(lookYaw) < 1e-4 && Math.abs(lookPitch) < 1e-4) return;
+      lookDir.subVectors(camLook, camPos).applyAxisAngle(UP, lookYaw);
+      lookAxis.crossVectors(lookDir, UP).normalize();
+      lookDir.applyAxisAngle(lookAxis, lookPitch);
+      camLook.copy(camPos).add(lookDir);
+    };
     const startTour = () => {
       if (tour || total === 0 || !train) return;
+      lookYaw = lookPitch = 0;
       trainX = focus * S - S * 1.5;
       train.place(trainX, RAIL_Z);
       train.group.visible = true;
@@ -806,12 +821,27 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       return (visH * (w / h)) / w;
     };
     const onDown = (e: PointerEvent) => {
-      if (tour) return;
+      if (tour) {
+        if (tour.phase === "move" || tour.phase === "dwell") {
+          lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          el.setPointerCapture?.(e.pointerId);
+        }
+        return;
+      }
       drag = { x: e.clientX, lastX: e.clientX, lastT: performance.now(), moved: 0, id: e.pointerId };
       vel = 0;
       el.setPointerCapture?.(e.pointerId);
     };
     const onMove = (e: PointerEvent) => {
+      if (lookDrag && e.pointerId === lookDrag.id) {
+        const k = 3.2 / Math.max(320, el.clientWidth); // ลากเต็มจอ ≈ หันครึ่งรอบ
+        lookYaw += (e.clientX - lookDrag.x) * k;
+        lookYaw = Math.atan2(Math.sin(lookYaw), Math.cos(lookYaw));
+        lookPitch = Math.max(-0.55, Math.min(0.6, lookPitch + (e.clientY - lookDrag.y) * k));
+        lookDrag.x = e.clientX;
+        lookDrag.y = e.clientY;
+        return;
+      }
       if (!drag || e.pointerId !== drag.id) return;
       const dx = e.clientX - drag.lastX;
       const now = performance.now();
@@ -825,6 +855,11 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       drag.lastT = now;
     };
     const onUp = (e: PointerEvent) => {
+      if (lookDrag && e.pointerId === lookDrag.id) {
+        el.releasePointerCapture?.(e.pointerId);
+        lookDrag = null;
+        return;
+      }
       if (!drag || e.pointerId !== drag.id) return;
       el.releasePointerCapture?.(e.pointerId);
       const d = drag;
@@ -982,6 +1017,8 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
             if (t.phase === "board") legTo(t, t.stop);
             else {
               tour = null;
+              lookYaw = lookPitch = 0;
+              lookDrag = null;
               if (train) train.group.visible = false;
             }
           }
@@ -1001,6 +1038,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
             if (t.to < t.from) t.dur = Math.min(t.dur, 6);
           }
           seatPose(trainX, camPos, camLook);
+          applyLook();
           // รถกระเพื่อมเบา ๆ ตอนวิ่ง (ปิดเมื่อผู้ใช้ตั้งลดการเคลื่อนไหว)
           if (t.phase === "move" && !reduced && !t.paused) camPos.y += Math.sin(now / 85) * 0.01;
           camX = target = trainX;

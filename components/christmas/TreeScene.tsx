@@ -82,6 +82,7 @@ export type TreeSceneHandle = {
   setRounds: (n: number) => void;
   focusDecor: (d: Decor | null) => void;
   focusGiant: (spot: number | null) => void; // กล้องบินไปหาบ้านหิมะ Exclusive และกลับมุมเดิมเมื่อส่ง null
+  focusCampfire: (on: boolean) => void; // กล้องบินไปนั่งข้างกองไฟ (false = กลับมุมเดิม)
   project: (x: number, y: number, z: number) => { x: number; y: number; visible: boolean }; // พิกัดจอของจุดในโลก (ใช้วางคำอธิบายข้างโมเดล)
   zoneSlots: (only?: Set<string>) => { id: string; x: number; y: number; visible: boolean; angle: number }[]; // จุดของการ์ดในโซนบนจอ (ใช้วางป้ายชี้) ระบุชุด id เพื่อคำนวณเฉพาะใบที่ต้องการ
   focusZoneCard: (id: string) => void; // กล้องบินไปหาการ์ดใบนั้น
@@ -540,6 +541,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ของขวัญที่ซานตาโปรยระหว่างบิน ตกที่เดิมสำหรับทุกคนในห้อง (คำนวณจากเวลาเซิร์ฟเวอร์)
     // ลานกองไฟ: กดแล้วเปิดห้องแชทของจังหวัด (อยู่ในพื้นที่ของกลุ่มป่าสนที่จองไว้แล้ว)
     const campfire = buildCampfire({ x: CAMPFIRE_SPOT.x, z: CAMPFIRE_SPOT.z, glowTex, small: isSmall });
+    campfire.group.scale.setScalar(0.85); // ลานกองไฟกะทัดรัด อยู่ในวงที่กันไว้ (รัศมี 3)
     scene.add(campfire.group);
     const santaGifts = buildSantaDrop({ glowTex, free: (x, z) => people.navFreeWalk(x, z) });
     scene.add(santaGifts.group);
@@ -1006,14 +1008,20 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const SLOW_MS = 21; // ช้ากว่านี้ถือว่าวาดไม่ทัน (ต่ำกว่าราว 48 fps)
     const FAST_MS = 17.6; // เร็วกว่านี้ถือว่าเครื่องยังเหลือแรง
     const PR_MAX = renderer.getPixelRatio();
-    const PR_MIN = isSmall ? 0.75 : 0.9;
+    // พื้นต่ำสุดสูงขึ้น (เดิม 0.75/0.55 บนมือถือ): iPhone จอละเอียดมาก ต่ำกว่า 1 เห็นเบลอชัด
+    const PR_MIN = Math.min(PR_MAX, isSmall ? 1.05 : 0.9);
     let frameAvg = 16.7;
     let slowFor = 0;
     let fastFor = 0;
     // ถ้าลดความละเอียดจนต่ำสุดแล้วยังวาดไม่ทัน (เช่น มือถือร้อนจนเครื่องลดความเร็วลงเองหลังเล่นไปสักพัก)
     // ให้เข้าขั้นประหยัด: หยุดหิมะและลดความละเอียดลงได้อีก แล้วคืนให้เมื่อเครื่องกลับมาไหวต่อเนื่อง
     // ไม่ปิดเงาเพราะต้องคอมไพล์เชดเดอร์ใหม่ จะกระตุกตอนสลับเอง
-    const PR_ECO = isSmall ? 0.55 : 0.7;
+    const PR_ECO = Math.min(PR_MAX, isSmall ? 0.9 : 0.75);
+    // ลดความละเอียดแล้วต้องเร็วขึ้นจริง: Safari โหมดประหยัดแบตล็อกจอไว้ 30 เฟรม/วินาที
+    // ลดเท่าไรก็ไม่เร็วขึ้น ภาพจึงเบลอลงเรื่อย ๆ หลังเปิดไปสักพัก
+    // ถ้าลดแล้วไม่ดีขึ้นอย่างน้อย 12% ภายใน 3 วินาที คืนความละเอียดเดิม และพักการลดไว้ 60 วินาที
+    let trial: { pr: number; avg: number; t: number } | null = null;
+    let holdUntil = 0;
     let eco = false;
     let ecoSlow = 0;
     let ecoFast = 0;
@@ -1022,10 +1030,25 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       frameAvg += (dtMs - frameAvg) * 0.05;
       const pr = renderer.getPixelRatio();
       const floor = eco ? PR_ECO : PR_MIN;
+      const nowMs = performance.now();
+      if (trial && nowMs - trial.t > 3000) {
+        if (frameAvg > trial.avg * 0.88) {
+          renderer.setPixelRatio(trial.pr);
+          resize();
+          holdUntil = nowMs + 60000;
+        }
+        trial = null;
+      }
+      if (trial || nowMs < holdUntil) {
+        slowFor = 0;
+        ecoSlow = 0;
+        return;
+      }
       if (frameAvg > SLOW_MS) {
         slowFor += dtMs;
         fastFor = 0;
         if (slowFor > 1500 && pr > floor) {
+          trial = { pr, avg: frameAvg, t: nowMs };
           renderer.setPixelRatio(Math.max(floor, pr - 0.15));
           resize();
           slowFor = 0;
@@ -1227,6 +1250,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         return;
       }
       if (campfire.pick(raycaster)) {
+        focusCampfire(true);
         callbacks.current.onCampfire?.();
         return;
       }
@@ -1818,6 +1842,28 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const giantSpecs = new Map<number, GiantSpec>();
     // กล้องบินไปหาบ้านที่แตะ (ค่าเป็นจุดเริ่มและจุดหมายของการเคลื่อนกล้อง)
     // บ้านหิมะ Exclusive: บินเข้าหาเหมือนตุ๊กตาที่ผู้ใช้ตกแต่ง และจำมุมเดิมไว้ให้กลับมาได้
+    // บินไปนั่งข้างกองไฟ มองข้ามเปลวไฟ (ฝั่งที่หันเข้าหาต้นไม้) ปิดแชทแล้วกลับมุมเดิม
+    let campfireView = false;
+    function focusCampfire(on: boolean) {
+      if (!on) {
+        if (campfireView && savedView) {
+          animateCam(savedView.pos, savedView.tgt, reduced ? 1 : 1100, 0, savedView.min);
+          savedView = null;
+        }
+        campfireView = false;
+        campfire.showLabel(true);
+        return;
+      }
+      campfire.showLabel(false);
+      if (!campfireView) rememberView();
+      campfireView = true;
+      const c = campfire.center;
+      const dir = new THREE.Vector3(-c.x, 0, -c.z).normalize();
+      controls.minDistance = 3;
+      // จอแนวตั้ง: หน้าต่างแชทเป็นแผ่นจากล่าง จึงก้มกล้องลงอีกนิดให้กองไฟลอยอยู่เหนือแผ่นแชท
+      const tall = camera.aspect < 0.8;
+      animateCam(new THREE.Vector3(c.x + dir.x * 5.4, 2.5, c.z + dir.z * 5.4), new THREE.Vector3(c.x, tall ? -0.6 : 0.8, c.z), reduced ? 1 : 1100);
+    }
     function focusGiant(spot: number | null) {
       if (spot === null) {
         callbacks.current.onAwayChange?.(false);
@@ -3196,6 +3242,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       focusOrnament: (id: string | null) => focusOrnament(id),
       focusDecor: (d: Decor | null) => focusDecor(d),
       focusGiant: (spot: number | null) => focusGiant(spot),
+      focusCampfire: (on: boolean) => focusCampfire(on),
       project: (x: number, y: number, z: number) => {
         const v = new THREE.Vector3(x, y, z).project(camera);
         const w = renderer.domElement.clientWidth;

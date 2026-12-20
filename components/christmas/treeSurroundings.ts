@@ -3,7 +3,7 @@
 // ตำแหน่งทั้งหมดสุ่มแบบคงที่ ทุกเครื่องจึงเห็นเหมือนกัน และหลบทางเดินกับโซนคำอวยพร
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { CAMPFIRE_SPOT, DECOR_SPOTS } from "@/lib/christmas/layout";
+import { DECOR_SPOTS } from "@/lib/christmas/layout";
 import { glowPoints } from "./glowPoints";
 import { treeGeometry } from "./realScene";
 import { sculptSnowMaterial } from "./sculptSnow";
@@ -269,7 +269,7 @@ export function buildSurroundings(opts: Opts): { group: THREE.Group; update: (t:
   ];
   const pineMtx: THREE.Matrix4[] = [];
   // ป่าสนเป็นกลุ่มตามจุดที่ผังสงวนไว้ที่ขอบลาน
-  for (const g of DECOR_SPOTS.filter((d) => d.kind === "grove" && d !== CAMPFIRE_SPOT)) {
+  for (const g of DECOR_SPOTS.filter((d) => d.kind === "grove")) {
     const n = small ? 4 : 6;
     for (let k = 0; k < n; k++) {
       const a = r() * Math.PI * 2;
@@ -299,7 +299,7 @@ export function buildSurroundings(opts: Opts): { group: THREE.Group; update: (t:
   const moundGeo = G(new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2));
   const moundMtx: THREE.Matrix4[] = [];
   for (let k = 0; k < (small ? 24 : 40); k++) {
-    const groves = DECOR_SPOTS.filter((d) => d.kind === "grove" && d !== CAMPFIRE_SPOT);
+    const groves = DECOR_SPOTS.filter((d) => d.kind === "grove");
     const g = groves[k % groves.length];
     const a = r() * Math.PI * 2;
     const x = g.x + Math.cos(a) * g.r * 0.7;

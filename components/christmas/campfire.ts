@@ -11,6 +11,7 @@ export type Campfire = {
   group: THREE.Group;
   center: THREE.Vector3;
   pick: (ray: THREE.Raycaster) => boolean;
+  showLabel: (on: boolean) => void; // ซ่อนป้ายลอยตอนกล้องมานั่งข้างกองไฟ (ใกล้แล้วป้ายบังจอ)
   update: (t: number, dt: number, reduced: boolean) => void;
   dispose: () => void;
 };
@@ -273,6 +274,9 @@ export function buildCampfire(opts: { x: number; z: number; glowTex: THREE.Textu
     group,
     center,
     pick: (ray) => ray.intersectObject(hit, false).length > 0,
+    showLabel: (on) => {
+      label.visible = on;
+    },
     update: (t, dt, reduced) => {
       for (const m of flames) m.uniforms.uTime.value = reduced ? 0.5 : t;
       const flick = reduced ? 1 : 0.85 + Math.sin(t * 13) * 0.06 + Math.sin(t * 7.3 + 1) * 0.07 + Math.sin(t * 23) * 0.03;
