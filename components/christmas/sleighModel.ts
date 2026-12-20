@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { realBrass, realCanvas, realFur, realPaint, realVelvet, realWood } from "./realMats";
 
 // ---------- วัสดุ (สร้างครั้งเดียวต่อขบวน) ----------
 function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat = 1) {
@@ -38,28 +39,29 @@ function plaid() {
 }
 export type SleighMats = ReturnType<typeof makeMats>;
 export function makeMats() {
+  // วัสดุจริง (realMats.ts): สีเคลือบเงา ทองเหลือง กำมะหยี่ ไม้ลายจริง ขนกวางนุ่ม ขอบขนชุดซานต้า
   return {
-    paint: new THREE.MeshPhysicalMaterial({ color: 0xa3122c, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.12 }),
-    gold: new THREE.MeshStandardMaterial({ color: 0xf2c25a, roughness: 0.22, metalness: 0.9 }),
-    velvet: new THREE.MeshPhysicalMaterial({ color: 0x7c0d22, roughness: 0.85, sheen: 1, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xff8fa3) }),
+    paint: realPaint(0xa3122c),
+    gold: realBrass(),
+    velvet: realVelvet(0x7c0d22),
     plaid: new THREE.MeshStandardMaterial({ map: plaid(), roughness: 0.9, side: THREE.DoubleSide }),
-    wood: new THREE.MeshStandardMaterial({ color: 0x5b3a22, roughness: 0.8 }),
-    sack: new THREE.MeshStandardMaterial({ color: 0x8a5a33, roughness: 0.95 }),
-    giftR: new THREE.MeshStandardMaterial({ color: 0xc41e3a, roughness: 0.45 }),
-    giftG: new THREE.MeshStandardMaterial({ color: 0x1f6b45, roughness: 0.45 }),
+    wood: realWood(0x9a6a44) as THREE.MeshStandardMaterial,
+    sack: realCanvas(0x9a6a40),
+    giftR: realPaint(0xc41e3a),
+    giftG: realPaint(0x1f6b45),
     giftC: new THREE.MeshStandardMaterial({ color: 0xfff4dc, roughness: 0.5 }),
-    coat: new THREE.MeshPhysicalMaterial({ color: 0xc8202f, roughness: 0.62, sheen: 1, sheenRoughness: 0.35, sheenColor: new THREE.Color(0xff9aa5) }),
-    fur: new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.95, sheen: 1, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xdfeeff) }),
+    coat: realVelvet(0xc8202f),
+    fur: realFur(0xffffff, 4),
     skin: new THREE.MeshStandardMaterial({ color: 0xf6cfb3, roughness: 0.6 }),
     blush: new THREE.MeshStandardMaterial({ color: 0xff8f9b, roughness: 0.8 }),
     black: new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.35 }),
-    leather: new THREE.MeshStandardMaterial({ color: 0x8e1b2a, roughness: 0.55 }),
-    deer: new THREE.MeshStandardMaterial({ color: 0x8c5a37, roughness: 0.85 }),
-    deerLight: new THREE.MeshStandardMaterial({ color: 0xe9cfa9, roughness: 0.9 }),
-    deerDark: new THREE.MeshStandardMaterial({ color: 0x3d2616, roughness: 0.8 }),
+    leather: new THREE.MeshPhysicalMaterial({ color: 0x8e1b2a, roughness: 0.5, clearcoat: 0.4, clearcoatRoughness: 0.3 }),
+    deer: realFur(0x8c5a37, 3),
+    deerLight: realFur(0xe9cfa9, 3),
+    deerDark: realFur(0x3d2616, 3),
     antler: new THREE.MeshStandardMaterial({ color: 0xc9a77c, roughness: 0.7 }),
     hoof: new THREE.MeshStandardMaterial({ color: 0x1f1610, roughness: 0.7 }),
-    eye: new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.15 }),
+    eye: new THREE.MeshPhysicalMaterial({ color: 0x0c0c0c, roughness: 0.1, clearcoat: 1 }),
     shine: new THREE.MeshBasicMaterial({ color: 0xffffff }),
     noseRed: new THREE.MeshStandardMaterial({ color: 0xff2e4d, emissive: 0xff2e4d, emissiveIntensity: 1.2, roughness: 0.3 }),
     lamp: new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffb347, emissiveIntensity: 2.2, roughness: 0.3 }),

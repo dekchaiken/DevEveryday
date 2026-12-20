@@ -98,6 +98,12 @@ function buildDecorSpots(): DecorSpot[] {
   return out;
 }
 export const DECOR_SPOTS = buildDecorSpots();
+// ลานกองไฟ (ห้องแชทของจังหวัด): ใช้พื้นที่ของกลุ่มป่าสนที่มุมราว 233° ซึ่งจองไว้อยู่แล้ว
+// จึงไม่ขยับช่องวางของ/ตุ๊กตาที่ผู้ใช้วางไว้เดิม (ต้นสนกลุ่มนี้ไม่ถูกวาด แทนด้วยกองไฟ)
+export const CAMPFIRE_SPOT = DECOR_SPOTS.filter((d) => d.kind === "grove").reduce((best, d) => {
+  const diff = (x: number) => Math.abs(Math.atan2(Math.sin(x - deg(233)), Math.cos(x - deg(233))));
+  return diff(d.a) < diff(best.a) ? d : best;
+});
 function inDecor(x: number, z: number, pad = 0) {
   return DECOR_SPOTS.some((d) => Math.hypot(x - d.x, z - d.z) < d.r + pad);
 }

@@ -3,7 +3,7 @@ type Name =
   | "clock" | "trophy" | "bauble" | "crown" | "music" | "plus" | "minus" | "reset" | "firework" | "sleigh" | "snow" | "tree" | "snowman" | "users" | "gift" | "sparkle" | "heart" | "star" | "check" | "close" | "copy" | "share" | "cross" | "swapPlace"
   // ชุดเส้น (สีตามตัวหนังสือ) สำหรับลานปั้น หมู่บ้าน และหน้าเลือกจังหวัด
   | "snowball" | "addSnow" | "dig" | "smooth" | "drill" | "saw" | "stamp" | "brush" | "decorate" | "orbit"
-  | "hand" | "home" | "village" | "train" | "lock" | "dice" | "hat" | "scarf" | "undo" | "redo" | "back" | "next" | "pencil" | "help" | "starOutline";
+  | "hand" | "home" | "village" | "train" | "lock" | "dice" | "hat" | "scarf" | "undo" | "redo" | "back" | "next" | "pencil" | "help" | "starOutline" | "fire" | "send" | "chat";
 export type IconName = Name;
 
 export function Icon({ name, size = 20, className }: { name: Name; size?: number; className?: string }) {
@@ -159,6 +159,27 @@ export function Icon({ name, size = 20, className }: { name: Name; size?: number
       return (
         <svg {...common}>
           <path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case "fire":
+      return (
+        <svg {...common}>
+          <path d="M12 2.5c.6 3.2-1.6 4.6-3 6.6-1.3 1.8-2.2 3.6-2.2 5.7A5.2 5.2 0 0 0 12 20a5.2 5.2 0 0 0 5.2-5.2c0-2.3-1-4-2.1-5.3-.3 1.4-1 2.3-2 2.6.6-2.9.2-6.2-1.1-9.6Z" fill="#ff8a2a" />
+          <path d="M12 12.5c.3 1.4-.8 2-1.3 2.9a2.3 2.3 0 0 0 1.3 3.6 2.4 2.4 0 0 0 2.4-2.4c0-1.6-1-2.8-2.4-4.1Z" fill="#ffd970" />
+          <path d="M5 21.5h14" stroke="#7a4a2a" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      );
+    case "send":
+      return (
+        <svg {...common}>
+          <path d="M4 12 20 4l-4.5 16-3.5-6.5L4 12Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M12 13.5 20 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      );
+    case "chat":
+      return (
+        <svg {...common}>
+          <path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 16h-8l-4.5 3.5V16H5a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 5 5Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
         </svg>
       );
     case "close":

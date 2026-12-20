@@ -11,6 +11,8 @@ import { buildSkaterModel } from "./skateRink";
 import { ICE_R, RINK_R, iceY } from "./rinkShape";
 import { buildHouse } from "./exclusiveHouse";
 import { buildItemModel } from "./decorItems";
+import { realBrass, realHay, realIron, realPaint, realWood } from "./realMats";
+import { snowSurface } from "./zoneScenery";
 
 type Upd = (t: number, reduced: boolean) => void;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -123,15 +125,16 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
   } | null = null;
   const glowTex = opts.glowTex;
   const M = {
-    wood: new THREE.MeshStandardMaterial({ color: 0x7a4a2a, roughness: 0.85 }),
-    darkWood: new THREE.MeshStandardMaterial({ color: 0x4a2c18, roughness: 0.9 }),
-    red: new THREE.MeshPhysicalMaterial({ color: 0xb3162f, roughness: 0.35, clearcoat: 0.6 }),
-    green: new THREE.MeshPhysicalMaterial({ color: 0x1b6b42, roughness: 0.4, clearcoat: 0.5 }),
-    gold: new THREE.MeshStandardMaterial({ color: 0xf2c25a, roughness: 0.25, metalness: 0.9 }),
+    // วัสดุจริง (realMats.ts): ไม้ลายจริง สีเคลือบเงา ทองเหลืองขัด เหล็กดัด หิมะปุย
+    wood: realWood(0xc08a5c) as THREE.MeshStandardMaterial,
+    darkWood: realWood(0x8a5a3a) as THREE.MeshStandardMaterial,
+    red: realPaint(0xb3162f),
+    green: realPaint(0x1b6b42),
+    gold: realBrass(),
     white: new THREE.MeshStandardMaterial({ color: 0xf7f4ee, roughness: 0.5 }),
-    snow: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
-    black: new THREE.MeshStandardMaterial({ color: 0x1b1c20, roughness: 0.4, metalness: 0.4 }),
-    leaf: new THREE.MeshStandardMaterial({ color: 0x1f6b3f, roughness: 0.8 }),
+    snow: snowSurface() as unknown as THREE.MeshStandardMaterial,
+    black: realIron(),
+    leaf: new THREE.MeshPhysicalMaterial({ color: 0x1f5e3a, roughness: 0.85, sheen: 0.6, sheenColor: new THREE.Color(0x6fa07f), sheenRoughness: 0.6 }),
     warm: new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffb347, emissiveIntensity: 1.6 }),
     bulbR: new THREE.MeshStandardMaterial({ color: 0xff5a6e, emissive: 0xff3b50, emissiveIntensity: 1.6 }),
     bulbG: new THREE.MeshStandardMaterial({ color: 0x9dffbd, emissive: 0x38d97a, emissiveIntensity: 1.6 }),
@@ -140,7 +143,7 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
     ice: new THREE.MeshPhysicalMaterial({ color: 0xcfeeff, roughness: 0.05, clearcoat: 1, metalness: 0.1 }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0xdff3ff, roughness: 0.05, transparent: true, opacity: 0.18, clearcoat: 1, depthWrite: false }),
     skin: new THREE.MeshStandardMaterial({ color: 0xf2c9a8, roughness: 0.6 }),
-    hay: new THREE.MeshStandardMaterial({ color: 0xd8b45a, roughness: 1 }),
+    hay: realHay(),
   };
   const bulbs = [M.bulbR, M.bulbG, M.bulbY, M.bulbB];
   // แสงฟุ้งรอบดวงไฟ แยกเป็นสองขนาด

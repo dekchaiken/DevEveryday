@@ -30,6 +30,7 @@ import { buildRailway } from "./plazaRailway";
 import { buildPlazaCrowd } from "./plazaCrowd";
 import { areaName, buildGiftHunt } from "./giftHunt";
 import { buildSantaDrop } from "./santaDrop";
+import { buildCampfire } from "./campfire";
 import { buildSnowballGame, type SnowHitKind } from "./snowballGame";
 import { createSnowWalker } from "./snowWalker";
 import { buildGiftPile } from "./giftPile";
@@ -38,7 +39,7 @@ import { createSkater, floatStick } from "./skateRink";
 import { buildZoneMarkers, type ZoneKind } from "./zoneMarkers";
 import type { GiftRecord } from "@/lib/christmas/giftSpec";
 import { buildPlazaFeatures } from "./plazaFeatures";
-import { avenueDist, PLAZA_FEATURES } from "@/lib/christmas/layout";
+import { avenueDist, CAMPFIRE_SPOT, PLAZA_FEATURES } from "@/lib/christmas/layout";
 import type { Landmark, SceneKind } from "@/lib/christmas/rooms";
 import { buildDiorama } from "./diorama";
 import { buildSleighFlight, flightProgressAt } from "./sleighFlight";
@@ -124,6 +125,7 @@ type Props = {
   hunt?: { seed: string; found: number[] }; // ล่าของขวัญประจำวัน: รหัสวัน+ห้อง และกล่องที่เก็บแล้ว
   onGiftFound?: (index: number, total: number) => void;
   onSantaGift?: (key: string, left: number) => void; // เก็บของขวัญที่ซานตาโปรย
+  onCampfire?: () => void; // แตะกองไฟ: เปิดห้องแชทของจังหวัด
   onSantaDrop?: (count: number) => void; // ของขวัญเพิ่งร่อนถึงพื้น
   greetName?: string; // ชื่อผู้ใช้ ให้คนในลานทักด้วยชื่อ
   play?: ScenePlay; // กิจกรรมที่แอดมินเปิดไว้
@@ -228,7 +230,7 @@ function mergeStaticMeshes(root: THREE.Group, keep: Set<THREE.Object3D>) {
 const TREE_VARIANT: TreeVariant = "classic";
 
 // ฉากต้นคริสต์มาสด้วย Three.js: ใบไม้แบบจุดระยิบ ไฟประดับ ลูกบอลโลหะ หิมะ และพลุ
-export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, onSantaGift, onSantaDrop, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
+export default function TreeScene({ scenery, ornaments, preview, reducedMotion, onPick, onOrnamentClick, onError, onReady, ground: groundColor, giants, decor, onDecorClick, onGiantClick, markerSlot, onGroundPick, snowing, crowd, zoneCards = [], rounds = 0, onZoneCardClick, onAwayChange, onZoneStop, pickMode = false, giantPickState = null, onGiantPick, hunt, onGiftFound, onSantaGift, onSantaDrop, onCampfire, greetName = "", play = DEFAULT_PLAY, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, gifts, onZoneTap, onPileGift, onSkateStar, onSkateSpin }: Props) {
   const snowingRef = useRef(snowing);
   snowingRef.current = snowing;
   const mountRef = useRef<HTMLDivElement>(null);
@@ -253,8 +255,8 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     setMarker: (slot: number | null) => void;
     setPickMode: (mode: false | "doll" | "giant", taken: number[], giant?: { taken: number[]; held: number[]; spot: number | null } | null) => void;
   } | null>(null);
-  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, onSantaGift, onSantaDrop, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, onZoneTap, onPileGift, onSkateStar, onSkateSpin });
-  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, onSantaGift, onSantaDrop, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, onZoneTap, onPileGift, onSkateStar, onSkateSpin };
+  const callbacks = useRef({ onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, onSantaGift, onSantaDrop, onCampfire, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, onZoneTap, onPileGift, onSkateStar, onSkateSpin });
+  callbacks.current = { onPick, onOrnamentClick, onDecorClick, onGiantClick, onGroundPick, onZoneCardClick, onAwayChange, onZoneStop, onGiantPick, onGiftFound, onSantaGift, onSantaDrop, onCampfire, greetName, onSnowHit, onSnowThrow, onSnowSplat, onSnowTap, onSnowLock, onExplore, onMeteor, onScopeLock, onRide, onSpin, onTour, onZoneTap, onPileGift, onSkateStar, onSkateSpin };
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   // ค่าล่าสุดของข้อมูลห้อง: ฉากสร้างแบบแบ่งช่วง ข้อมูลที่มาระหว่างนั้นจะถูกใส่ให้ครบตอนฉากพร้อม
@@ -348,6 +350,29 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environmentIntensity = 0.42;
+    let envGone = false;
+    // แสงสะท้อนจากท้องฟ้าหิมะจริง (ภาพ HDR จาก Poly Haven) แทนห้องสตูดิโอจำลอง
+    // โลหะ ไม้ ผ้า ขนสัตว์ จะสะท้อนฟ้าและหิมะรอบตัวเหมือนอยู่กลางแจ้งจริง (โหลดเสร็จแล้วสลับแทนของเดิม)
+    void import("three/examples/jsm/loaders/HDRLoader.js").then(({ HDRLoader }) =>
+      new HDRLoader().load(
+        "/village/hdri/snow_field_puresky_1k.hdr",
+        (hdr) => {
+          if (envGone) {
+            hdr.dispose();
+            return;
+          }
+          hdr.mapping = THREE.EquirectangularReflectionMapping;
+          const old = scene.environment;
+          scene.environment = pmrem.fromEquirectangular(hdr).texture;
+          // ฉากเป็นยามค่ำ ใช้แสงท้องฟ้าอ่อน ๆ พอให้เห็นวัสดุจริง ไม่สว่างเป็นกลางวัน
+          scene.environmentIntensity = 0.34;
+          hdr.dispose();
+          old?.dispose();
+        },
+        undefined,
+        () => {},
+      ),
+    );
     // หมอกบาง ๆ ทำให้พื้นหิมะไกลค่อย ๆ กลมกลืนกับท้องฟ้าค่ำ
     scene.fog = new THREE.Fog(0x0c251d, 14, 56);
     // ระยะหมอกพื้นฐาน (โหมดต่าง ๆ ปรับค่านี้) แต่ละเฟรมขยายตามระยะกล้อง: ซูมออกไกลแล้วยังเห็นตุ๊กตาและบ้านหิมะไกล ๆ ชัด
@@ -513,6 +538,9 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // ล่าของขวัญประจำวัน: วางกล่องเมื่อแผนที่เดินได้พร้อม (ตำแหน่งต้องเดินถึงได้จริง)
     const gifts = buildGiftHunt({ glowTex });
     // ของขวัญที่ซานตาโปรยระหว่างบิน ตกที่เดิมสำหรับทุกคนในห้อง (คำนวณจากเวลาเซิร์ฟเวอร์)
+    // ลานกองไฟ: กดแล้วเปิดห้องแชทของจังหวัด (อยู่ในพื้นที่ของกลุ่มป่าสนที่จองไว้แล้ว)
+    const campfire = buildCampfire({ x: CAMPFIRE_SPOT.x, z: CAMPFIRE_SPOT.z, glowTex, small: isSmall });
+    scene.add(campfire.group);
     const santaGifts = buildSantaDrop({ glowTex, free: (x, z) => people.navFreeWalk(x, z) });
     scene.add(santaGifts.group);
     gifts.group.name ||= "gifts";
@@ -1198,6 +1226,10 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         }
         return;
       }
+      if (campfire.pick(raycaster)) {
+        callbacks.current.onCampfire?.();
+        return;
+      }
       const santaIdx = santaGifts.pick(raycaster);
       if (santaIdx !== null) {
         const key = santaGifts.keyOf(santaIdx);
@@ -1664,6 +1696,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       aura.update(frameDt, t, reduced);
       people.update(frameDt, t, reduced);
       gifts.update(t, frameDt);
+      campfire.update(t, frameDt, reduced);
       {
         const r = santaGifts.update(serverNowMs(), frameDt);
         if (r.landedNow.length) callbacks.current.onSantaDrop?.(r.landedNow.length);
@@ -3380,6 +3413,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       people.dispose();
       gifts.dispose();
       santaGifts.dispose();
+      campfire.dispose();
       snowGame.dispose();
       skater.dispose();
       giftPile.dispose();
@@ -3399,6 +3433,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
         else if (mat) release(mat);
       });
       glowTex.dispose();
+      envGone = true;
       pmrem.dispose();
       renderer.dispose();
       renderer.domElement.remove();

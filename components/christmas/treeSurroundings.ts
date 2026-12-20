@@ -3,10 +3,11 @@
 // ตำแหน่งทั้งหมดสุ่มแบบคงที่ ทุกเครื่องจึงเห็นเหมือนกัน และหลบทางเดินกับโซนคำอวยพร
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { DECOR_SPOTS } from "@/lib/christmas/layout";
+import { CAMPFIRE_SPOT, DECOR_SPOTS } from "@/lib/christmas/layout";
 import { glowPoints } from "./glowPoints";
 import { treeGeometry } from "./realScene";
 import { sculptSnowMaterial } from "./sculptSnow";
+import { realBrass, realIron, realWood } from "./realMats";
 
 type Opts = {
   glowTex: THREE.Texture;
@@ -134,9 +135,9 @@ export function buildSurroundings(opts: Opts): { group: THREE.Group; update: (t:
     // พวงหรีดเล็กที่เสา
     goldParts.push(new THREE.TorusGeometry(0.14, 0.03, 6, 16).translate(p.x, LAMP_H * 0.45, p.y).toNonIndexed());
   }
-  const ironMesh = new THREE.Mesh(G(mergeGeometries(ironParts)!), M(new THREE.MeshStandardMaterial({ color: 0x1d2420, roughness: 0.45, metalness: 0.65 })));
+  const ironMesh = new THREE.Mesh(G(mergeGeometries(ironParts)!), realIron());
   ironMesh.castShadow = true;
-  const goldMesh = new THREE.Mesh(G(mergeGeometries(goldParts)!), M(new THREE.MeshStandardMaterial({ color: 0xd4a94a, roughness: 0.3, metalness: 0.85 })));
+  const goldMesh = new THREE.Mesh(G(mergeGeometries(goldParts)!), realBrass());
   ironParts.forEach((g) => g.dispose());
   goldParts.forEach((g) => g.dispose());
   group.add(ironMesh, goldMesh);
@@ -212,14 +213,17 @@ export function buildSurroundings(opts: Opts): { group: THREE.Group; update: (t:
     group.add(m);
     list.forEach((g) => g.dispose());
   };
-  addMerged(benchWood, M(new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.8 })));
-  addMerged(benchIron, M(new THREE.MeshStandardMaterial({ color: 0x1d2420, roughness: 0.45, metalness: 0.6 })));
-  addMerged(benchSnow, M(new THREE.MeshStandardMaterial({ color: 0xf6faff, roughness: 0.55 })));
+  // ม้านั่งไม้ลายจริง ขาเหล็กดัด หิมะปุยบนที่นั่ง (วัสดุใช้ร่วม ไม่ต้องคืนตอนปิดฉาก)
+  addMerged(benchWood, realWood(0xc89a6a));
+  addMerged(benchIron, realIron());
+  const benchSnowMat = sculptSnowMaterial();
+  benchSnowMat.vertexColors = false;
+  addMerged(benchSnow, M(benchSnowMat));
 
   // ---------- ลูกบอลประดับยักษ์วางบนหิมะเป็นกลุ่ม ----------
   const baubleCols = [0xc8102e, 0xd4a94a, 0x1f7a4d, 0x2f6fd6, 0xf2f2f2];
   const baubleMats = baubleCols.map((c) => M(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.12, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.06 })));
-  const capMat = M(new THREE.MeshStandardMaterial({ color: 0xd4a94a, roughness: 0.3, metalness: 0.85 }));
+  const capMat = realBrass();
   const ballGeo = G(new THREE.SphereGeometry(1, 32, 22));
   const capGeo = G(new THREE.CylinderGeometry(0.22, 0.28, 0.2, 14));
   const loopGeo = G(new THREE.TorusGeometry(0.14, 0.035, 8, 16));
@@ -265,7 +269,7 @@ export function buildSurroundings(opts: Opts): { group: THREE.Group; update: (t:
   ];
   const pineMtx: THREE.Matrix4[] = [];
   // ป่าสนเป็นกลุ่มตามจุดที่ผังสงวนไว้ที่ขอบลาน
-  for (const g of DECOR_SPOTS.filter((d) => d.kind === "grove")) {
+  for (const g of DECOR_SPOTS.filter((d) => d.kind === "grove" && d !== CAMPFIRE_SPOT)) {
     const n = small ? 4 : 6;
     for (let k = 0; k < n; k++) {
       const a = r() * Math.PI * 2;
@@ -295,7 +299,7 @@ export function buildSurroundings(opts: Opts): { group: THREE.Group; update: (t:
   const moundGeo = G(new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2));
   const moundMtx: THREE.Matrix4[] = [];
   for (let k = 0; k < (small ? 24 : 40); k++) {
-    const groves = DECOR_SPOTS.filter((d) => d.kind === "grove");
+    const groves = DECOR_SPOTS.filter((d) => d.kind === "grove" && d !== CAMPFIRE_SPOT);
     const g = groves[k % groves.length];
     const a = r() * Math.PI * 2;
     const x = g.x + Math.cos(a) * g.r * 0.7;
