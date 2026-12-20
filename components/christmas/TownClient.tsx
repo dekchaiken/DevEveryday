@@ -7,7 +7,9 @@ import Link from "next/link";
 import type { TourState, TownApi, TownEntry } from "./VillageTown";
 import type { ViewTarget } from "./SculptViewer";
 import { getClientId } from "./clientId";
-import { ContestBox, useContest } from "./ContestBox";
+import { ContestBox, ContestStrip, useContest } from "./ContestBox";
+import { Pager, swipeHandlers } from "./Pager";
+import { usePaged } from "./usePaged";
 import "./village.css";
 import { Coach, VILLAGE_STEPS, useCoach } from "./Coach";
 
@@ -45,8 +47,12 @@ export default function TownClient({
   const coach = useCoach("xmas:coach:village");
   const [rankOpen, setRankOpen] = useState(rank);
   const contest = useContest();
+  // ประกาศผลแล้ว: เปิดแผงอันดับมาเห็นผู้ชนะก่อน กดสลับไปดูรายการทั้งหมดได้
+  const [winnersOpen, setWinnersOpen] = useState(true);
   const [rankScope, setRankScope] = useState<"room" | "all">("room");
   const [rankRows, setRankRows] = useState<RankRow[] | null>(null);
+  // อันดับแบ่งหน้าให้พอดีกล่อง (ไม่ต้องเลื่อน) แถวละ 60px
+  const rankPage = usePaged(rankRows ?? [], { minW: 200, rowH: 60, gap: 0, fixedCols: 1, resetKey: rankScope });
 
   // ช่วงแรกที่ดึงมา: รอบตัวที่ระบุ (มาจากอันดับ) หรือรอบตัวของเรา ไม่งั้นหัวถนน
   useEffect(() => {
@@ -307,40 +313,46 @@ export default function TownClient({
                   ทั้งประเทศ
                 </button>
               </nav>
-              <ol className="xr-list">
-                {/* กล่องรางวัลอยู่บนสุดของรายการ เลื่อนผ่านไปได้ จอมือถือจะได้เห็นอันดับเต็ม ๆ */}
-                {contest && contest.phase !== "off" && (
-                  <li className="xr-contest">
-                    <ContestBox
-                      c={contest}
-                      compact
-                      onWinner={(w) => setView({ room: w.room, roomName: w.roomName, id: w.id, v: w.v, name: w.name, likes: w.likes, ig: w.ig, rank: w.rank })}
-                    />
-                  </li>
-                )}
-                {rankRows === null && <li className="xr-note">กำลังจัดอันดับ…</li>}
-                {rankRows?.length === 0 && <li className="xr-note">ยังไม่มีตุ๊กตาในอันดับ เป็นคนแรกเลย!</li>}
-                {rankRows?.map((x) => (
-                  <li key={`${x.room}|${x.id}`}>
-                    <button
-                      type="button"
-                      className="xr-row"
-                      onClick={() => setView({ room: x.room, roomName: x.roomName, id: x.id, v: x.v, name: x.name, likes: likeOf(x), ig: x.ig, rank: x.rank })}
-                    >
-                      <span className={`xr-no r${Math.min(x.rank, 4)}`}>{x.rank}</span>
-                      <img src={`/api/christmas/village/thumb?room=${x.room}&id=${x.id}&v=${x.v}`} alt="" width={52} height={52} loading="lazy" />
-                      <span className="xr-name">
-                        <b>{x.name}</b>
-                        <small>
-                          {x.roomName}
-                          {x.ig ? ` · @${x.ig}` : ""}
-                        </small>
-                      </span>
-                      <span className="xr-likes">♥ {likeOf(x).toLocaleString("th-TH")}</span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
+              {contest && contest.phase !== "off" && <ContestStrip c={contest} showing={winnersOpen} onToggle={() => setWinnersOpen((v) => !v)} />}
+              {winnersOpen && contest?.phase === "announced" ? (
+                <div className="xr-winners">
+                  <ContestBox
+                    c={contest}
+                    compact
+                    onWinner={(w) => setView({ room: w.room, roomName: w.roomName, id: w.id, v: w.v, name: w.name, likes: w.likes, ig: w.ig, rank: w.rank })}
+                  />
+                </div>
+              ) : (
+                <div className="xr-listwrap" ref={rankPage.ref} {...swipeHandlers(rankPage.prev, rankPage.next)}>
+                  <ol className="xr-list">
+                    {rankRows === null && <li className="xr-note">กำลังจัดอันดับ…</li>}
+                    {rankRows?.length === 0 && <li className="xr-note">ยังไม่มีตุ๊กตาในอันดับ เป็นคนแรกเลย!</li>}
+                    {rankPage.slice.map((x) => (
+                      <li key={`${x.room}|${x.id}`}>
+                        <button
+                          type="button"
+                          className="xr-row"
+                          onClick={() => setView({ room: x.room, roomName: x.roomName, id: x.id, v: x.v, name: x.name, likes: likeOf(x), ig: x.ig, rank: x.rank })}
+                        >
+                          <span className={`xr-no r${Math.min(x.rank, 4)}`}>{x.rank}</span>
+                          <img src={`/api/christmas/village/thumb?room=${x.room}&id=${x.id}&v=${x.v}`} alt="" width={48} height={48} loading="lazy" />
+                          <span className="xr-name">
+                            <b>{x.name}</b>
+                            <small>
+                              {x.roomName}
+                              {x.ig ? ` · @${x.ig}` : ""}
+                            </small>
+                          </span>
+                          <span className="xr-likes">♥ {likeOf(x).toLocaleString("th-TH")}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+              <div className="xr-pagerow">
+                <Pager page={rankPage.page} pages={rankPage.pages} prev={rankPage.prev} next={rankPage.next} label="หน้าอันดับ" />
+              </div>
               <p className="xr-foot">
                 {contest && contest.phase !== "open" && contest.phase !== "off" ? "ปิดโหวตแล้ว อันดับนี้คือผลสุดท้าย · " : "ตัดสินจากยอดถูกใจทั้งประเทศ · "}
                 กดที่ตุ๊กตาเพื่อหมุนดูใกล้ ๆ · หนึ่งเครื่องถูกใจได้ตัวละครั้ง

@@ -6,12 +6,18 @@ import { treesOf } from "@/lib/christmas/types";
 import { RoomSkyline } from "./RoomSkyline";
 import { consumeJourney, markInternalNav, markJourney, type Journey } from "./skipIntro";
 import { JourneyVeil } from "./JourneyVeil";
+import { useContest } from "./ContestBox";
+import { Pager, swipeHandlers } from "./Pager";
+import { usePaged } from "./usePaged";
+import { thaiDate } from "@/lib/christmas/contest";
 import "./christmas.css";
 import "./picker.css";
 
 type RoomInfo = RoomTheme & { online: number; capacity: number; hung: number };
 type Champion = { room: string; at: number };
 type SortKey = "name" | "near" | "online";
+type Dest = "tree" | "village" | "studio";
+type MobileTab = "rooms" | "event" | "race";
 
 // หน้าเลือกห้อง: ท้องฟ้ากลางคืน หิมะตก และสายไฟประดับ
 // แต่ละห้องมีฉากและจำนวนคนออนไลน์ของตัวเอง ห้องที่เต็มกดเข้าไม่ได้ และระบบแนะนำห้องที่ว่างที่สุด
@@ -24,9 +30,30 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
   const [error, setError] = useState(false);
   const [q, setQ] = useState("");
   const [region, setRegion] = useState<string>("all");
+  // จะเข้าไปที่ไหนเมื่อกดจังหวัด: ต้นคริสต์มาส หมู่บ้านปั้นหิมะ หรือลานปั้นตุ๊กตา
+  const [dest, setDest] = useState<Dest>("tree");
+  const [tab, setTab] = useState<MobileTab>("rooms");
+  const contest = useContest();
+  // มือถือใช้การ์ดจังหวัดเตี้ยลง จอเตี้ยแสดงอันดับแข่งน้อยลง (ให้อยู่ในจอเดียวพอดี)
+  const [narrow, setNarrow] = useState(false);
+  const [short, setShort] = useState(false);
+  useEffect(() => {
+    const a = window.matchMedia("(max-width: 860px)"), b = window.matchMedia("(max-height: 780px)");
+    const on = () => {
+      setNarrow(a.matches);
+      setShort(b.matches);
+    };
+    on();
+    a.addEventListener("change", on);
+    b.addEventListener("change", on);
+    return () => {
+      a.removeEventListener("change", on);
+      b.removeEventListener("change", on);
+    };
+  }, []);
   // การเดินทาง: มาถึงหน้าแผนที่ (เมฆแหวก) และออกเดินทางไปห้องที่เลือก (เมฆปิด)
   const [arrived, setArrived] = useState<Journey | null>(null);
-  const [going, setGoing] = useState<{ id: string; name: string } | null>(null);
+  const [going, setGoing] = useState<{ id: string; name: string; href: string } | null>(null);
   const [fromRoom, setFromRoom] = useState<string | undefined>(undefined);
 
   useEffect(() => {
@@ -35,12 +62,13 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
     setFromRoom(j?.from);
   }, []);
 
+  const destHref = (id: string) => (dest === "tree" ? `/Christmas?room=${id}` : dest === "village" ? `/Christmas/village?room=${id}` : `/Christmas/village/studio?room=${id}`);
   const go = (e: React.MouseEvent, r: RoomTheme, full: boolean) => {
     e.preventDefault();
     if (full || going) return;
     markInternalNav();
     markJourney({ from: fromRoom, to: r.name });
-    setGoing({ id: r.id, name: r.name });
+    setGoing({ id: r.id, name: r.name, href: destHref(r.id) });
   };
 
   useEffect(() => {
@@ -95,14 +123,50 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
   const leaders = ranked.filter((r) => !champAt.has(r.id)).slice(0, 5);
   const days = daysToXmas();
   const query = q.trim();
-  const all = ROOMS.filter((r) => (region === "all" || r.region === region) && (!query || r.name.includes(query) || r.id.includes(query.toLowerCase()))).sort((a, b) =>
+  const all = ROOMS.filter(
+    (r) => (query ? true : region === "all" || (region === "popular" ? !!r.popular : r.region === region)) && (!query || r.name.includes(query) || r.id.includes(query.toLowerCase())),
+  ).sort((a, b) =>
     sort === "near" ? (rankOf.get(a.id) ?? 0) - (rankOf.get(b.id) ?? 0) : sort === "online" ? online(b.id) - online(a.id) || a.name.localeCompare(b.name, "th") : a.name.localeCompare(b.name, "th"),
   );
+  // ตารางจังหวัดแบ่งหน้าให้พอดีจอ (ไม่ต้องเลื่อน) ปัดซ้ายขวาหรือกดลูกศรเปลี่ยนหน้า
+  const roomPage = usePaged(all, { minW: narrow ? 140 : 150, rowH: narrow ? 104 : 122, gap: narrow ? 8 : 10, resetKey: `${region}|${query}|${sort}` });
+
+  const tile = (r: RoomTheme) => {
+    const n = online(r.id);
+    const full = dest === "tree" && n >= ROOM_CAPACITY;
+    const h = hung(r.id);
+    return (
+      <a
+        key={r.id}
+        href={full ? undefined : destHref(r.id)}
+        onClick={(e) => go(e, r, full)}
+        aria-disabled={full}
+        className={`xpk-tile ${full ? "is-full" : ""}`}
+        style={{ "--sky-top": r.skyTop, "--sky-bottom": r.skyBottom, "--room-accent": r.accent } as React.CSSProperties}
+      >
+        <span className="xpk-tile-art" aria-hidden>
+          <RoomSkyline kind={r.skyline} />
+          {r.popular ? <em className="xpk-hot">ยอดนิยม</em> : null}
+          {champAt.has(r.id) && <em className="xpk-crown">ครบแล้ว</em>}
+        </span>
+        <span className="xpk-tile-body">
+          <b>{r.name}</b>
+          <small>
+            <span className={`xp-dot ${n > 0 ? "is-live" : ""}`} aria-hidden />
+            {full ? "เต็มแล้ว" : counts ? `${n} คน` : "…"} · #{rankOf.get(r.id)}
+          </small>
+          <span className="xp-bar is-thin" aria-hidden>
+            <i style={{ width: `${Math.min(100, (h / goal) * 100)}%` }} />
+          </span>
+        </span>
+      </a>
+    );
+  };
 
   return (
-    <main className="xpick">
+    <main className="xpick xpk">
       {arrived && !going && <JourneyVeil mode="arrive" to="แผนที่คริสต์มาส" onDone={() => setArrived(null)} />}
-      {going && <JourneyVeil mode="leave" from={fromRoom ?? "แผนที่คริสต์มาส"} to={going.name} onDone={() => window.location.assign(`/Christmas?room=${going.id}`)} />}
+      {going && <JourneyVeil mode="leave" from={fromRoom ?? "แผนที่คริสต์มาส"} to={going.name} onDone={() => window.location.assign(going.href)} />}
 
       {/* ฉากหลัง: ดาว แสงเหนือ และหิมะตกสามชั้น */}
       <div className="xpick-bg" aria-hidden>
@@ -116,238 +180,174 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
       </div>
       <Garland />
 
-      <div className="xpick-inner">
-        <header className="xp-hero">
+      <div className="xpk-shell">
+        <header className="xpk-head">
           <span className="xp-chip">
             <SnowflakeIcon />
             ต้นคริสต์มาสร่วมกัน{days !== null ? ` · ${days > 0 ? `อีก ${days} วันถึงคริสต์มาส` : "สุขสันต์วันคริสต์มาส"}` : ""}
           </span>
-          <h1>เลือกจังหวัดที่อยากไปแขวนคำอวยพร</h1>
-          <p className="xp-lead">
-            ทุกจังหวัดมีต้นคริสต์มาสของตัวเอง เลือกบ้านเกิดหรือเมืองที่คุณรัก แขวนลูกบอล ส่งการ์ด แล้วชวนเพื่อนมาช่วยกันดันต้นให้ครบ {goal.toLocaleString("th-TH")} ลูกก่อนจังหวัดอื่น
-          </p>
-          <div className="xp-baubles" aria-hidden>
-            <span />
-            <span />
-            <span />
-            <span />
-            <span />
-          </div>
+          <h1>เลือกจังหวัดที่อยากไปเที่ยวคริสต์มาส</h1>
+          <p className="xpk-lead">แขวนคำอวยพรบนต้นคริสต์มาสของจังหวัด หรือปั้นตุ๊กตาหิมะประกวดในหมู่บ้าน เล่นฟรีทั้งหมด</p>
         </header>
 
-        {/* กระดานแข่ง: จังหวัดไหนแขวนครบก่อน */}
-        <section className="xp-panel xp-race" aria-label="การแข่งขันแขวนให้ครบทั่วประเทศ">
-          <div className="xp-race-head">
-            <div>
-              <span className="xp-kicker">การแข่งขันทั่วประเทศ</span>
-              <h2>จังหวัดไหนแขวนครบ {goal.toLocaleString("th-TH")} ก่อน</h2>
-              <p>ทุกลูกที่คุณแขวนช่วยดันจังหวัดของคุณขึ้นอันดับ จังหวัดที่ครบก่อนได้ขึ้นแท่นแชมป์</p>
-            </div>
-            <div className="xp-stats">
-              <span>
-                <b>{counts ? totalHung.toLocaleString("th-TH") : "—"}</b>
-                <small>ลูกบอลทั่วประเทศ</small>
-              </span>
-              <span>
-                <b>{counts ? totalOnline.toLocaleString("th-TH") : "—"}</b>
-                <small>คนออนไลน์ตอนนี้</small>
-              </span>
-            </div>
-          </div>
+        {/* มือถือ: สลับเนื้อหาด้วยแท็บ (คอมเห็นพร้อมกันสองคอลัมน์) */}
+        <nav className="xpk-tabs" role="tablist" aria-label="เนื้อหา">
+          {(
+            [
+              ["rooms", "เลือกจังหวัด"],
+              ["event", "กิจกรรม ⛄"],
+              ["race", "แข่งแขวน"],
+            ] as [MobileTab, string][]
+          ).map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>
+              {label}
+            </button>
+          ))}
+        </nav>
 
-          <div className="xp-race-body">
-            <div className="xp-podium" aria-label="แชมป์ที่แขวนครบแล้ว">
-              {podium.length ? (
-                podium.map(({ c, r }, i) => (
-                  <a key={c.room} href={`/Christmas?room=${r!.id}`} onClick={(e) => go(e, r!, online(r!.id) >= ROOM_CAPACITY)} className={`xp-champ is-${i + 1}`}>
-                    <span className="xp-medal" aria-hidden>
-                      {i + 1}
-                    </span>
-                    <b>{r!.name}</b>
-                    <small>
-                      ครบ {goal} ลูกเมื่อ {new Date(c.at).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-                    </small>
-                  </a>
-                ))
-              ) : (
-                <div className="xp-champ-empty">
-                  <span className="xp-trophy" aria-hidden>
-                    <TrophyIcon />
+        <div className="xpk-body" data-tab={tab}>
+          <aside className="xpk-side">
+            {/* กิจกรรม: หมู่บ้านปั้นหิมะ */}
+            <section className="xpk-event" aria-label="กิจกรรมหมู่บ้านปั้นหิมะ">
+              <span className="xpk-event-snow" aria-hidden />
+              <span className="xpk-event-tag">EVENT · ใหม่</span>
+              <div className="xpk-event-top">
+                <span className="xpk-event-art" aria-hidden>
+                  ⛄
+                </span>
+                <div>
+                  <h2>หมู่บ้านปั้นหิมะ</h2>
+                  <p>ปั้นตุ๊กตาหิมะของคุณเอง แต่งตัวให้น่ารัก ตั้งในหมู่บ้านจังหวัดที่ชอบ แล้วนั่งรถไฟชมผลงานทุกคน</p>
+                </div>
+              </div>
+              <div className="xpk-event-badges">
+                <span>
+                  <b>เล่นฟรี</b> ไม่มีค่าใช้จ่าย
+                </span>
+                {contest && contest.phase === "open" && (
+                  <span>
+                    <b>แจกเงินรางวัลจริง</b> ฿{(contest.prizes[0] + contest.prizes[1] + contest.prizes[2]).toLocaleString("th-TH")}
                   </span>
-                  <b>ยังไม่มีแชมป์</b>
-                  <small>จังหวัดแรกที่แขวนครบ {goal} ลูกจะขึ้นแท่นที่นี่ จังหวัดของคุณอาจเป็นที่หนึ่ง</small>
-                </div>
+                )}
+              </div>
+              {contest && contest.phase !== "off" && (
+                <p className="xpk-event-when">
+                  {contest.phase === "open"
+                    ? `3 ตัวที่ได้หัวใจมากสุดทั้งประเทศรับ ฿${contest.prizes[0]} / ฿${contest.prizes[1]} / ฿${contest.prizes[2]} · ปิดโหวต ${thaiDate(contest.endsAt)}`
+                    : contest.phase === "closed"
+                      ? `ปิดโหวตแล้ว · ประกาศผล ${thaiDate(contest.announceAt)}`
+                      : "ประกาศผลแล้ว! ขอบคุณทุกคนที่มาร่วมสนุก"}
+                </p>
               )}
-            </div>
-
-            <ol className="xp-top" aria-label="5 อันดับที่ใกล้ครบที่สุด">
-              {leaders.map((r) => {
-                const h = hung(r.id);
-                const pct = Math.min(100, (h / goal) * 100);
-                return (
-                  <li key={r.id}>
-                    <a href={`/Christmas?room=${r.id}`} onClick={(e) => go(e, r, online(r.id) >= ROOM_CAPACITY)} style={{ "--room-accent": r.accent } as React.CSSProperties}>
-                      <span className="xp-rank">{rankOf.get(r.id)}</span>
-                      <span className="xp-top-main">
-                        <span className="xp-top-name">
-                          <b>{r.name}</b>
-                          <small>{counts ? (h > 0 ? `อีก ${(goal - h).toLocaleString("th-TH")} ลูก` : "ยังไม่มีใครแขวน") : "กำลังโหลด…"}</small>
-                        </span>
-                        <span className="xp-bar" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={h}>
-                          <i style={{ width: `${Math.max(pct, h > 0 ? 1.5 : 0)}%` }} />
-                        </span>
-                      </span>
-                      <span className="xp-top-num">
-                        <b>{h.toLocaleString("th-TH")}</b>
-                  {treesDone(r.id) > 0 && <i className="xp-trees">{treesDone(r.id)} ต้น</i>}
-                        {treesDone(r.id) > 0 && <i className="xp-trees">{treesDone(r.id)} ต้น</i>}
-                        <small>/{goal}</small>
-                      </span>
-                    </a>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-        </section>
-
-        {fullRoom && <p className="xp-note">ห้องนั้นเต็มแล้ว ลองเลือกห้องอื่นได้เลย</p>}
-        {error && <p className="xp-note">โหลดจำนวนคนออนไลน์ไม่สำเร็จ ยังเข้าห้องได้ตามปกติ</p>}
-
-        <h2 className="xp-h">
-          ยอดนิยม <em>จังหวัดที่คนไปกันเยอะ</em>
-        </h2>
-        <div className="xp-pop">
-          {popular.map((r, i) => {
-            const n = online(r.id);
-            const full = n >= ROOM_CAPACITY;
-            const h = hung(r.id);
-            return (
-              <a
-                key={r.id}
-                href={full ? undefined : `/Christmas?room=${r.id}`}
-                onClick={(e) => go(e, r, full)}
-                aria-disabled={full}
-                className={`xp-card ${full ? "is-full" : ""}`}
-                style={{ "--sky-top": r.skyTop, "--sky-bottom": r.skyBottom, "--room-accent": r.accent, animationDelay: `${i * 55}ms` } as React.CSSProperties}
+              <button
+                type="button"
+                className="xpk-event-cta"
+                onClick={() => {
+                  setDest("studio");
+                  setTab("rooms");
+                }}
               >
-                <div className="xp-art" aria-hidden>
-                  <span className="xp-moon" />
-                  <RoomSkyline kind={r.skyline} />
-                  <span className="xp-snowcap" />
-                  <span className="xp-ribbon">#{r.popular}</span>
-                </div>
-                <div className="xp-body">
-                  <div className="xp-name">
-                    <b>{r.name}</b>
-                    <span>{r.region}</span>
-                  </div>
-                  <p className="xp-blurb">{r.blurb}</p>
-                  <div className="xp-meter">
-                    <div className="xp-meter-top">
-                      <span>
-                        {treesDone(r.id) > 0 ? `ต้นที่ ${treesDone(r.id) + 1}` : "ต้นนี้"} <b>{h.toLocaleString("th-TH")}</b>/{goal}
-                        {treesDone(r.id) > 0 && <i className="xp-trees">เต็มแล้ว {treesDone(r.id)} ต้น</i>}
-                      </span>
-                      <span>อันดับ {rankOf.get(r.id)}</span>
-                    </div>
-                    <span className="xp-bar is-thin" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={h}>
-                      <i style={{ width: `${Math.min(100, (h / goal) * 100)}%` }} />
-                    </span>
-                  </div>
-                  <div className="xp-foot">
-                    <small>
-                      <span className={`xp-dot ${n > 0 ? "is-live" : ""}`} aria-hidden />
-                      {counts ? `${n}/${ROOM_CAPACITY} คนในห้อง` : "กำลังโหลด…"}
-                    </small>
-                    {full ? (
-                      <em className="xp-tag is-full">เต็มแล้ว</em>
-                    ) : r.id === quietest ? (
-                      <em className="xp-tag is-hot">ว่างที่สุด</em>
-                    ) : (
-                      <span className="xp-enter">
-                        เข้าห้อง <ArrowIcon />
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </a>
-            );
-          })}
-        </div>
-
-        <h2 className="xp-h">
-          ทุกจังหวัด <em>{ROOMS.length} จังหวัด</em>
-        </h2>
-        <div className="xp-tools">
-          <label className="xp-search">
-            <SearchIcon />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาจังหวัด เช่น น่าน" aria-label="ค้นหาจังหวัด" />
-          </label>
-          <div className="xp-chips" role="radiogroup" aria-label="ภูมิภาค">
-            {["all", ...ROOM_REGIONS].map((g) => (
-              <button key={g} type="button" role="radio" aria-checked={region === g} className={region === g ? "is-on" : ""} onClick={() => setRegion(g)}>
-                {g === "all" ? "ทั้งหมด" : g}
+                เลือกจังหวัดแล้วไปปั้นเลย <span aria-hidden>›</span>
               </button>
-            ))}
-          </div>
-          <div className="xp-tools-row">
-            <span className="xp-sortlabel">เรียงตาม</span>
-            <div className="xp-chips" role="radiogroup" aria-label="เรียงตาม">
+            </section>
+
+            {/* แข่งแขวนคำอวยพรทั่วประเทศ แบบย่อ */}
+            <section className="xpk-race" aria-label="การแข่งขันแขวนให้ครบทั่วประเทศ">
+              <div className="xpk-race-head">
+                <div>
+                  <span className="xp-kicker">การแข่งขันทั่วประเทศ</span>
+                  <h2>จังหวัดไหนแขวนครบ {goal.toLocaleString("th-TH")} ก่อน</h2>
+                </div>
+                <div className="xpk-stats">
+                  <span>
+                    <b>{counts ? totalHung.toLocaleString("th-TH") : "—"}</b>
+                    <small>ลูกบอล</small>
+                  </span>
+                  <span>
+                    <b>{counts ? totalOnline.toLocaleString("th-TH") : "—"}</b>
+                    <small>ออนไลน์</small>
+                  </span>
+                </div>
+              </div>
+              <ol className="xpk-top">
+                {[...podium.map(({ r }) => r!), ...leaders].slice(0, short && !narrow ? 2 : 5).map((r) => {
+                  const h = hung(r.id);
+                  return (
+                    <li key={r.id}>
+                      <a href={destHref(r.id)} onClick={(e) => go(e, r, dest === "tree" && online(r.id) >= ROOM_CAPACITY)}>
+                        <span className="xp-rank">{rankOf.get(r.id)}</span>
+                        <b>{r.name}</b>
+                        <span className="xp-bar is-thin" aria-hidden>
+                          <i style={{ width: `${Math.max(Math.min(100, (h / goal) * 100), h > 0 ? 1.5 : 0)}%` }} />
+                        </span>
+                        <small>
+                          {champAt.has(r.id) ? "ครบแล้ว" : `${h.toLocaleString("th-TH")}/${goal}`}
+                        </small>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          </aside>
+
+          <section className="xpk-main" aria-label="เลือกจังหวัด">
+            <div className="xpk-dest" role="radiogroup" aria-label="จะไปที่ไหน">
               {(
                 [
-                  ["near", "ใกล้ครบ"],
-                  ["online", "คนเยอะ"],
-                  ["name", "ก–ฮ"],
-                ] as [SortKey, string][]
-              ).map(([k, label]) => (
-                <button key={k} type="button" role="radio" aria-checked={sort === k} className={sort === k ? "is-on" : ""} onClick={() => setSort(k)}>
-                  {label}
+                  ["tree", "🎄 ต้นคริสต์มาส", "🎄 ต้นไม้", "แขวนคำอวยพร ส่งการ์ด"],
+                  ["village", "⛄ หมู่บ้านปั้นหิมะ", "⛄ หมู่บ้าน", "เดินชม กดหัวใจ นั่งรถไฟ"],
+                  ["studio", "✋ ปั้นตุ๊กตาของฉัน", "✋ ปั้นตุ๊กตา", "ร่วมประกวด เล่นฟรี"],
+                ] as [Dest, string, string, string][]
+              ).map(([k, label, short, sub]) => (
+                <button key={k} type="button" role="radio" aria-checked={dest === k} className={dest === k ? "is-on" : ""} onClick={() => setDest(k)} aria-label={label}>
+                  <b>
+                    <span className="xpk-long">{label}</span>
+                    <span className="xpk-short">{short}</span>
+                  </b>
+                  <small>{sub}</small>
                 </button>
               ))}
             </div>
-          </div>
-        </div>
-
-        <div className="xp-grid">
-          {all.map((r) => {
-            const n = online(r.id);
-            const full = n >= ROOM_CAPACITY;
-            const h = hung(r.id);
-            return (
-              <a
-                key={r.id}
-                href={full ? undefined : `/Christmas?room=${r.id}`}
-                onClick={(e) => go(e, r, full)}
-                aria-disabled={full}
-                className={`xp-row ${full ? "is-full" : ""}`}
-                style={{ "--sky-top": r.skyTop, "--sky-bottom": r.skyBottom, "--room-accent": r.accent } as React.CSSProperties}
-              >
-                <span className="xp-row-art" aria-hidden>
-                  <RoomSkyline kind={r.skyline} />
-                </span>
-                <span className="xp-row-main">
-                  <span className="xp-row-name">
-                    <em className="xp-hash">#{rankOf.get(r.id)}</em>
-                    <b>{r.name}</b>
-                    {champAt.has(r.id) && <em className="xp-crown">ครบแล้ว</em>}
-                  </span>
-                  <span className="xp-row-sub">
-                    {r.region} · {SCENE_LABEL[r.skyline]}
-                  </span>
-                  <span className="xp-bar is-thin" aria-hidden>
-                    <i style={{ width: `${Math.min(100, (h / goal) * 100)}%` }} />
-                  </span>
-                </span>
-                <span className="xp-row-side">
-                  <b>{h.toLocaleString("th-TH")}</b>
-                  {treesDone(r.id) > 0 && <i className="xp-trees">{treesDone(r.id)} ต้น</i>}
-                  <span className={n > 0 ? "is-live" : ""}>{full ? "เต็ม" : `${n} คน`}</span>
-                </span>
-              </a>
-            );
-          })}
-          {all.length === 0 && <p className="xp-empty">ไม่พบจังหวัดที่ค้นหา</p>}
+            <div className="xpk-tools">
+              <label className="xp-search">
+                <SearchIcon />
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาจังหวัด เช่น น่าน" aria-label="ค้นหาจังหวัด" />
+              </label>
+              <div className="xp-chips xpk-regions" role="radiogroup" aria-label="ภูมิภาค">
+                {["popular", "all", ...ROOM_REGIONS].map((g) => (
+                  <button key={g} type="button" role="radio" aria-checked={region === g} className={region === g ? "is-on" : ""} onClick={() => setRegion(g)}>
+                    {g === "all" ? "ทั้งหมด" : g === "popular" ? "ยอดนิยม" : g}
+                  </button>
+                ))}
+              </div>
+              <select className="xpk-region-select" value={region} onChange={(e) => setRegion(e.target.value)} aria-label="ภูมิภาค">
+                <option value="popular">ยอดนิยม</option>
+                <option value="all">ทุกภาค</option>
+                {ROOM_REGIONS.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+              <select className="xpk-sort" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="เรียงตาม">
+                <option value="near">ใกล้ครบ</option>
+                <option value="online">คนเยอะ</option>
+                <option value="name">ก–ฮ</option>
+              </select>
+            </div>
+            {fullRoom && <p className="xp-note">ห้องนั้นเต็มแล้ว ลองเลือกห้องอื่นได้เลย</p>}
+            {error && <p className="xp-note">โหลดจำนวนคนออนไลน์ไม่สำเร็จ ยังเข้าห้องได้ตามปกติ</p>}
+            <div className="xpk-grid" ref={roomPage.ref} {...swipeHandlers(roomPage.prev, roomPage.next)}>
+              <div className="xpk-grid-in" style={{ gridTemplateColumns: `repeat(${roomPage.cols}, minmax(0, 1fr))` }}>
+                {roomPage.slice.map(tile)}
+              </div>
+              {all.length === 0 && <p className="xp-empty">ไม่พบจังหวัดที่ค้นหา</p>}
+            </div>
+            <div className="xpk-pager">
+              <Pager page={roomPage.page} pages={roomPage.pages} prev={roomPage.prev} next={roomPage.next} label="หน้าจังหวัด" />
+            </div>
+          </section>
         </div>
       </div>
     </main>

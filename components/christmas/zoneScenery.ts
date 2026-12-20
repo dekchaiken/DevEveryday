@@ -2,6 +2,7 @@
 // ทุกชิ้นสร้างจากรูปทรงจริงด้วยโค้ด (ไม่มีสติ๊กเกอร์แบน ๆ และไม่หันตามกล้อง) และมีเงาตกกระทบบนหิมะ
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { sculptSnowMaterial } from "./sculptSnow";
 // สีของบ้านหิมะในฉากคงที่ (ผนัง และไฟประดับ) ไม่ขึ้นกับการเลือกของ Exclusive
 const GIANT_BODY_HEX: Record<string, number> = { cream: 0xf6e3c0, mint: 0xd1fae5, sky: 0xdbeafe, blush: 0xfce7f3, pearl: 0xfff6e6, ice: 0xd6f3ff };
 const GIANT_LIGHT_HEX: Record<string, number[]> = { red: [0xff3b5c], gold: [0xffd76a], blue: [0x7dd3fc], multi: [0xff3b5c, 0xffd76a, 0x7dd3fc, 0x86efac] };
@@ -54,7 +55,12 @@ export function candyStripes(): THREE.Texture {
 }
 
 export const std = (color: number, roughness = 0.7, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-export const snowSurface = () => new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.3, sheen: 0.6, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xdfeeff) });
+// หิมะในฉากหลักใช้เนื้อหิมะปุยเดียวกับหมู่บ้านปั้นหิมะ (ก้อนนูนนุ่ม ร่องฟ้าอ่อน ประกาย) ไม่ใช่ผิวมันวาวแบบพลาสติก
+export const snowSurface = () => {
+  const m = sculptSnowMaterial();
+  m.vertexColors = false;
+  return m;
+};
 
 // ให้ทุกชิ้นทิ้งเงาและรับเงาได้ (ใช้กับทุกชิ้นของฉากนี้)
 export function shade<T extends THREE.Object3D>(o: T): T {

@@ -144,3 +144,30 @@ export function ContestBox({ c, compact = false, onWinner }: { c: ContestInfo; c
     </section>
   );
 }
+
+// แถบสรุปการประกวดแบบบาง (ใช้บนแผงอันดับ ให้รายการอันดับมีที่พอโดยไม่ต้องเลื่อน)
+export function ContestStrip({ c, showing, onToggle }: { c: ContestInfo; showing: boolean; onToggle: () => void }) {
+  const total = c.prizes[0] + c.prizes[1] + c.prizes[2];
+  if (c.phase === "off") return null;
+  return (
+    <div className={`xc-strip is-${c.phase}`}>
+      <span className="xc-strip-snow" aria-hidden />
+      {c.phase === "announced" ? (
+        <>
+          <b>ประกาศผลแล้ว · ขอบคุณที่มาร่วมสนุกกันนะ</b>
+          <button type="button" onClick={onToggle}>
+            {showing ? "ดูอันดับทั้งหมด" : "ดูผู้ชนะ"}
+          </button>
+        </>
+      ) : (
+        <>
+          <b>
+            {c.phase === "open" ? "ประกวดฟรี · รางวัลรวม " : "ปิดโหวตแล้ว · รางวัลรวม "}
+            <em>{baht(total)}</em>
+          </b>
+          <small>{c.phase === "open" ? `ปิดโหวต ${thaiDate(c.endsAt)}` : `ประกาศผล ${thaiDate(c.announceAt)}`}</small>
+        </>
+      )}
+    </div>
+  );
+}

@@ -434,7 +434,8 @@ export function buildTreeModel(opts: { variant: TreeVariant; small: boolean; glo
   // ---------- กิ่งสน: การ์ดสามแผ่นไขว้กันต่อกิ่ง วาดทั้งต้นด้วย instancing ----------
   const needleTex = keepT(sprigTexture(theme, 5, "needles"));
   const branchGeo = keepG(mergeGeometries([cardGeometry(0.62, 0, 0.16), cardGeometry(0.5, 0.95, 0.12), cardGeometry(0.5, -0.95, 0.12)])!);
-  const needleMat = keepM(new THREE.MeshStandardMaterial({ map: needleTex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.86, metalness: 0 }));
+  // alphaToCoverage: ขอบใบสนนุ่มด้วยการลบรอยหยักของการ์ดจอ (alphaTest อย่างเดียวขอบแตกเป็นพิกเซล)
+  const needleMat = keepM(new THREE.MeshStandardMaterial({ map: needleTex, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.86, metalness: 0 }));
   type Branch = { m: THREE.Matrix4; tone: number };
   const branches: Branch[] = [];
   const tiers = mini ? 18 : small ? 28 : 34;
@@ -489,7 +490,7 @@ export function buildTreeModel(opts: { variant: TreeVariant; small: boolean; glo
   if (theme.snow > 0) {
     const snowTex = keepT(sprigTexture(theme, 5, "snow"));
     const snowGeo = keepG(cardGeometry(0.62, 0, 0.16));
-    const snowMat = keepM(new THREE.MeshStandardMaterial({ map: snowTex, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.75, color: 0xffffff }));
+    const snowMat = keepM(new THREE.MeshStandardMaterial({ map: snowTex, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75, color: 0xffffff }));
     const lift = new THREE.Matrix4().makeTranslation(0, 0.012, 0);
     const outer = branches.filter((b) => b.tone > 0.8);
     const snowMesh = new THREE.InstancedMesh(snowGeo, snowMat, outer.length);

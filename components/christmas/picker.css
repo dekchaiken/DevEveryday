@@ -899,3 +899,448 @@ html {
   font-size: 10.5px;
   font-weight: 700;
   white-space: nowrap;}
+
+/* ================= หน้าเลือกจังหวัดแบบจอเดียว (ไม่ต้องเลื่อน) ================= */
+.xpick.xpk {
+  font-family: var(--font-thai), system-ui, sans-serif;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;}
+.xpk-shell {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: calc(52px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));}
+.xpk-head {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;}
+.xpk-head h1 {
+  margin: 0;
+  font-size: clamp(24px, 3.2vw, 40px);
+  line-height: 1.15;
+  text-wrap: balance;
+  background: linear-gradient(180deg, var(--foil-hi), var(--foil-soft) 60%, var(--foil));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;}
+.xpk-lead {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--ink-2);
+  font-size: 14px;}
+.xpk-tabs {
+  display: none;}
+.xpk-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: 16px;}
+.xpk-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;}
+.xpk-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 14px;
+  border: 1px solid rgba(232, 209, 154, 0.2);
+  border-radius: 22px;
+  background: rgba(8, 26, 20, 0.55);
+  backdrop-filter: blur(6px);}
+
+/* ---------- การ์ดกิจกรรม ---------- */
+.xpk-event {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 20px 18px 16px;
+  border-radius: 22px;
+  color: #fff7ea;
+  background:
+    radial-gradient(120% 80% at 90% 0%, rgba(255, 210, 140, 0.2), transparent 60%),
+    linear-gradient(160deg, #c8283f, #8e1028 70%, #6a0c1e);
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.15);}
+.xpk-event-snow {
+  position: absolute;
+  inset: -8px 8px auto;
+  height: 20px;
+  pointer-events: none;
+  background:
+    radial-gradient(14px 10px at 5% 70%, #fff 96%, transparent 100%),
+    radial-gradient(22px 13px at 18% 55%, #fff 96%, transparent 100%),
+    radial-gradient(16px 11px at 32% 66%, #fff 96%, transparent 100%),
+    radial-gradient(26px 14px at 48% 52%, #fff 96%, transparent 100%),
+    radial-gradient(16px 11px at 64% 66%, #fff 96%, transparent 100%),
+    radial-gradient(22px 13px at 80% 55%, #fff 96%, transparent 100%),
+    radial-gradient(14px 10px at 95% 70%, #fff 96%, transparent 100%),
+    linear-gradient(#fff, #fff) 0 100% / 100% 8px no-repeat;
+  filter: drop-shadow(0 2px 2px rgba(40, 0, 10, 0.25));}
+.xpk-event-tag {
+  justify-self: start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #4a2a00;
+  background: linear-gradient(180deg, #ffe7a3, #e9b949);}
+.xpk-event-top {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  align-items: center;}
+.xpk-event-art {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 18px;
+  font-size: 38px;
+  background: radial-gradient(circle at 40% 35%, #ffffff, #e3eefa);
+  box-shadow: inset 0 -4px 10px rgba(120, 150, 190, 0.3);
+  animation: xpk-bob 2.6s ease-in-out infinite;}
+@keyframes xpk-bob {
+  50% {
+    transform: translateY(-3px) rotate(-3deg);}
+}
+.xpk-event h2 {
+  margin: 0;
+  font-size: 22px;}
+.xpk-event p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 240, 220, 0.9);}
+.xpk-event-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;}
+.xpk-event-badges span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.25);}
+.xpk-event-badges b {
+  color: #ffe08a;}
+.xpk-event .xpk-event-when {
+  font-size: 12px;
+  color: rgba(255, 240, 220, 0.78);}
+.xpk-event-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  border: 0;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  color: #4a2a00;
+  background: linear-gradient(180deg, #ffe7a3, #e9b949);
+  box-shadow: 0 8px 18px -8px rgba(60, 30, 0, 0.6);
+  cursor: pointer;}
+.xpk-event-cta span {
+  font-size: 22px;
+  line-height: 1;}
+
+/* ---------- แข่งแขวนแบบย่อ ---------- */
+.xpk-race {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid rgba(232, 209, 154, 0.2);
+  border-radius: 22px;
+  background: rgba(8, 26, 20, 0.55);
+  overflow: hidden;}
+.xpk-race-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;}
+.xpk-race h2 {
+  margin: 2px 0 0;
+  font-size: 16px;
+  color: var(--ink);}
+.xpk-stats {
+  display: flex;
+  gap: 6px;}
+.xpk-stats span {
+  display: grid;
+  justify-items: center;
+  min-width: 58px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 209, 154, 0.2);}
+.xpk-stats b {
+  color: var(--foil-soft);
+  font-size: 16px;}
+.xpk-stats small {
+  color: var(--ink-3);
+  font-size: 10.5px;}
+.xpk-top {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-height: 0;
+  overflow: hidden;}
+.xpk-top a {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  color: var(--ink);
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.04);}
+.xpk-top small {
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;}
+
+/* ---------- เลือกปลายทาง + ตัวกรอง ---------- */
+.xpk-dest {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;}
+.xpk-dest button {
+  display: grid;
+  gap: 2px;
+  padding: 9px 10px;
+  border: 1px solid rgba(232, 209, 154, 0.22);
+  border-radius: 14px;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;}
+.xpk-dest button b {
+  font-size: 14px;}
+.xpk-dest button small {
+  font-size: 11.5px;
+  color: var(--ink-3);}
+.xpk-dest button.is-on {
+  border-color: var(--foil-soft);
+  background: linear-gradient(180deg, rgba(232, 209, 154, 0.22), rgba(232, 209, 154, 0.08));
+  box-shadow: inset 0 0 0 1px rgba(232, 209, 154, 0.35);}
+.xpk-tools {
+  display: grid;
+  grid-template-columns: minmax(160px, 240px) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;}
+.xpk-tools .xp-search {
+  margin: 0;}
+.xpk-regions {
+  flex-wrap: nowrap;
+  overflow: hidden;}
+.xpk-sort {
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid rgba(232, 209, 154, 0.25);
+  border-radius: 12px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.05);}
+.xpk-sort option {
+  color: #1a1a1a;}
+
+/* ---------- ตารางจังหวัดแบ่งหน้า ---------- */
+.xpk-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: pan-y;}
+.xpk-grid-in {
+  display: grid;
+  gap: 10px;
+  animation: xpk-page 0.22s ease;}
+@keyframes xpk-page {
+  from {
+    opacity: 0;
+    transform: translateX(8px);}
+}
+.xpk-tile {
+  display: grid;
+  grid-template-rows: 54px auto;
+  height: 112px;
+  overflow: hidden;
+  border: 1px solid rgba(232, 209, 154, 0.18);
+  border-radius: 16px;
+  color: var(--ink);
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.05);
+  transition: transform 0.15s ease, border-color 0.15s ease;}
+.xpk-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--room-accent, var(--foil-soft));}
+.xpk-tile.is-full {
+  opacity: 0.5;}
+.xpk-tile-art {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--sky-top), var(--sky-bottom));}
+.xpk-tile-art .xmas-skyline {
+  display: block;
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 78%;
+  color: rgba(4, 16, 12, 0.85);}
+.xpk-hot,
+.xpk-crown {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  color: #4a2a00;
+  background: linear-gradient(180deg, #ffe7a3, #e9b949);}
+.xpk-crown {
+  left: 6px;
+  right: auto;}
+.xpk-tile-body {
+  display: grid;
+  gap: 3px;
+  padding: 7px 10px 8px;}
+.xpk-tile-body b {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;}
+.xpk-tile-body small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--ink-2);}
+.xpk-pager {
+  display: flex;
+  justify-content: center;
+  color: var(--ink-2);}
+.xpk-pager:empty {
+  display: none;}
+.xpk .xpg button {
+  border-color: rgba(232, 209, 154, 0.3);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);}
+
+/* ---------- มือถือ: แท็บสลับ ---------- */
+@media (max-width: 860px) {
+  .xpk-shell {
+    gap: 8px;
+    padding-top: calc(44px + env(safe-area-inset-top, 0px));}
+  .xpk-head .xp-chip {
+    display: none;}
+  .xpk-head h1 {
+    font-size: 22px;}
+  .xpk-lead {
+    font-size: 12.5px;}
+  .xpk-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.06);}
+  .xpk-tabs button {
+    min-height: 38px;
+    border: 0;
+    border-radius: 10px;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    background: transparent;}
+  .xpk-tabs button.is-on {
+    color: #3a2a1c;
+    background: var(--foil-soft);}
+  .xpk-body {
+    grid-template-columns: minmax(0, 1fr);}
+  .xpk-body[data-tab="rooms"] .xpk-side {
+    display: none;}
+  .xpk-body:not([data-tab="rooms"]) .xpk-main {
+    display: none;}
+  .xpk-body[data-tab="event"] .xpk-race,
+  .xpk-body[data-tab="race"] .xpk-event {
+    display: none;}
+  .xpk-main {
+    padding: 10px;
+    gap: 8px;}
+  .xpk-dest button {
+    padding: 7px 8px;}
+  .xpk-dest button b {
+    font-size: 12.5px;}
+  .xpk-dest button small {
+    display: none;}
+  .xpk-tools {
+    grid-template-columns: minmax(0, 1fr) auto;}
+  /* มือถือ: ภูมิภาคเป็นรายการเลือก (ปุ่มเรียงหลายแถวกินที่จนเห็นจังหวัดน้อย) */
+  .xpk-regions {
+    display: none;}
+  .xpk-region-select {
+    display: block;}
+  .xpk-event {
+    align-content: start;}
+}
+@media (prefers-reduced-motion: reduce) {
+  .xpk-event-art,
+  .xpk-grid-in {
+    animation: none;}
+}
+
+.xpk-region-select {
+  display: none;
+  height: 38px;
+  padding: 0 8px;
+  border: 1px solid rgba(232, 209, 154, 0.25);
+  border-radius: 12px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.05);}
+.xpk-region-select option {
+  color: #1a1a1a;}
+@media (max-width: 860px) {
+  .xpk-tools {
+    grid-template-columns: minmax(0, 1fr) auto auto;}
+  .xpk-dest b .xpk-long {
+    display: none;}
+}
+@media (min-width: 861px) {
+  .xpk-dest b .xpk-short {
+    display: none;}
+}
+
+@media (max-width: 860px) {
+  .xpk-tile {
+    grid-template-rows: 42px auto;
+    height: 96px;}
+  .xpk-tile-body {
+    padding: 6px 9px 7px;}
+  .xpk-tile-body b {
+    font-size: 14px;}
+  .xpk-grid-in {
+    gap: 8px;}
+}
