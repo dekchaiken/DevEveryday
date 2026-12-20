@@ -30,7 +30,7 @@ export const PROPS: PropSpec[] = [
   { k: "smile", label: "ปากยิ้ม", group: "หน้า", align: "out", r: 0.1 },
   { k: "cheeks", label: "แก้มแดง", group: "หน้า", align: "out", r: 0.14 },
   { k: "scarf", label: "ผ้าพันคอ", group: "ตัว", align: "axis", r: 0.24, tint: true },
-  { k: "buttons", label: "กระดุมถ่าน", group: "ตัว", align: "out", r: 0.1 },
+  { k: "buttons", label: "กระดุมปอมปอม", group: "ตัว", align: "out", r: 0.1 },
   { k: "arms", label: "แขนกิ่งไม้", group: "ตัว", align: "axis", r: 0.4 },
   { k: "wreath", label: "พวงหรีด", group: "ประดับ", align: "out", r: 0.14 },
   { k: "candycane", label: "ไม้เท้าลูกกวาด", group: "ประดับ", align: "upright", r: 0.12 },
