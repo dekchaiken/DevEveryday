@@ -17,7 +17,7 @@ import { PROPS, type Item, type SavedWork } from "@/lib/christmas/villageWork";
 import { buildProp, disposeProp } from "./villageProps";
 import { placeProp } from "./sculptItems";
 import { snowSurface } from "./zoneScenery";
-import { createRealKit, worldUV, type HouseLook } from "./realScene";
+import { createRealKit, mountainGeometry, worldUV, type HouseLook } from "./realScene";
 import { createSnowfall } from "./snowfall";
 import { sculptSnowMaterial, snowFluffy, snowUV } from "./sculptSnow";
 import { buildXmasTrain } from "./xmasTrain";
@@ -145,22 +145,13 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
 
     // ภูเขาหิมะไกล ๆ เลื่อนตามกล้องช้ากว่าฉาก (พารัลแลกซ์) ให้รู้สึกลึก
     const mountains = new THREE.Group();
-    const mGeo = keep(new THREE.ConeGeometry(1, 1, 7, 4));
-    {
-      const p = mGeo.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < p.count; i++) {
-        const y = p.getY(i);
-        if (y > -0.49 && y < 0.49) p.setXYZ(i, p.getX(i) * (1 + Math.sin(i * 7.3) * 0.12), y, p.getZ(i) * (1 + Math.cos(i * 3.1) * 0.12));
-      }
-      mGeo.computeVertexNormals();
-    }
-    const mMat = keep(new THREE.MeshStandardMaterial({ color: 0xe9eef5, roughness: 0.95, flatShading: true }));
-    for (let k = -6; k <= 6; k++) {
+    const mGeos = [11, 23, 37].map((sd) => keep(mountainGeometry(sd)));
+    const mMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    for (let k = -4; k <= 4; k++) {
       const r = rng(k + 100);
-      const m = new THREE.Mesh(mGeo, mMat);
-      const h = 28 + r() * 30;
-      m.scale.set(30 + r() * 25, h, 22);
-      m.position.set(k * 38 + r() * 12, h / 2 - 4, -150 - r() * 40);
+      const m = new THREE.Mesh(mGeos[(k + 9) % 3], mMat);
+      m.scale.set(130 + r() * 50, 38 + r() * 26, 60);
+      m.position.set(k * 105 + r() * 30, -3, -165 - r() * 35);
       mountains.add(m);
     }
     scene.add(mountains);
@@ -377,29 +368,44 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
     const SW = 1.2, SH = 0.36;
     const boardGeo = keep(new THREE.BoxGeometry(SW, SH, 0.06));
     const woodSide = keep(new THREE.MeshStandardMaterial({ color: 0x6a4124, roughness: 0.85 }));
+    // หิมะบนป้าย: กองเดียวต่อเนื่องเนียน ๆ หนาตรงกลาง ปลายสองข้างมน ล้นขอบหน้าหลังเล็กน้อย
+    // ผิวบนเป็นลอนนุ่ม ๆ (ไม่ใช่ก้อนกลมเรียงกัน) และย้อยลงที่มุมเหมือนหิมะไหลลงจากขอบ
     const snowCapGeo = (() => {
-      const parts: THREE.BufferGeometry[] = [];
-      const n = 17; // ก้อนถี่ ๆ ซ้อนกันให้ดูเป็นหิมะผืนเดียวที่ทับอยู่ ไม่ใช่ก้อนกรวดเรียงกัน
-      for (let i = 0; i < n; i++) {
-        const t = i / (n - 1);
-        const r = 0.075 + Math.sin(i * 2.7) * 0.02 + Math.sin(t * Math.PI) * 0.02;
-        const g = new THREE.SphereGeometry(r, 14, 10).toNonIndexed();
-        g.scale(1.55, 0.62, 0.95);
-        g.translate(-SW / 2 + 0.02 + t * (SW - 0.04), SH / 2 + r * 0.32, 0.005);
-        g.deleteAttribute("uv");
-        parts.push(g);
+      const U = 96, V = 18;
+      const pos: number[] = [], idx: number[] = [];
+      const half = SW / 2 + 0.035, depth = 0.06 / 2 + 0.04;
+      for (let i = 0; i <= U; i++) {
+        const u = i / U;
+        const x = -half + u * half * 2;
+        // ปลายมน: ความหนาและความลึกลดลงแบบโค้งที่สองข้าง
+        const end = Math.sin(Math.PI * Math.min(1, Math.min(u, 1 - u) * 6) * 0.5);
+        const wave = 1 + 0.18 * Math.sin(u * 17.3 + 1.2) * Math.sin(u * 5.1) + 0.1 * Math.sin(u * 31.7);
+        const h = (0.1 + 0.045 * Math.sin(u * Math.PI)) * wave * end;
+        // หยดหิมะย้อยลงด้านหน้าป้ายเป็นช่วง ๆ
+        const drip = 0.045 * Math.pow(Math.max(0, Math.sin(u * 21.0 + 0.7)), 10) * end;
+        // ย้อยลงที่มุมสองข้าง
+        const sag = 0.05 * Math.max(0, 1 - Math.min(u, 1 - u) * 9);
+        for (let j = 0; j <= V; j++) {
+          const a = (j / V) * Math.PI; // 0 = หน้า → π/2 = ยอด → π = หลัง
+          // หน้าตัดป่องกลม (ยกกำลังให้บ่าโค้งเต็ม) ขอบล่างพับลงคลุมขอบป้าย
+          const sa = Math.sin(a);
+          const z = Math.cos(a) * depth * (0.6 + 0.4 * end);
+          const front = Math.max(0, Math.cos(a)); // ด้านหน้าเท่านั้นที่ย้อย
+          const y = sa * h - (1 - sa) * 0.022 - sag * (1 - sa) - drip * Math.pow(front, 3);
+          pos.push(x, SH / 2 + y, z);
+        }
       }
-      // ก้อนหิมะห้อยลงที่มุมสองข้าง เหมือนหิมะไหลลงจากขอบ
-      for (const s2 of [-1, 1]) {
-        const g = new THREE.SphereGeometry(0.06, 12, 8).toNonIndexed();
-        g.scale(0.8, 1.1, 0.8);
-        g.translate(s2 * (SW / 2 - 0.02), SH / 2 - 0.04, 0.01);
-        g.deleteAttribute("uv");
-        parts.push(g);
-      }
-      const merged = mergeGeometriesSafe(parts);
-      parts.forEach((g) => g.dispose());
-      return keep(merged);
+      for (let i = 0; i < U; i++)
+        for (let j = 0; j < V; j++) {
+          const a = i * (V + 1) + j, b = a + V + 1;
+          idx.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      snowUV(g);
+      return keep(g);
     })();
     const icicleGeo = (() => {
       const parts: THREE.BufferGeometry[] = [];
@@ -416,6 +422,9 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       parts.forEach((g) => g.dispose());
       return keep(merged);
     })();
+    // หิมะบนป้ายใช้เนื้อหิมะปุยเดียวกับตัวตุ๊กตา (ไม่มีสีทาจุดยอด)
+    const signSnow = keep(sculptSnowMaterial());
+    signSnow.vertexColors = false;
     const iceMat = keep(new THREE.MeshPhysicalMaterial({ color: 0xe2f3ff, roughness: 0.08, clearcoat: 1, transparent: true, opacity: 0.85 }));
     const logGeo = keep(new THREE.CylinderGeometry(0.045, 0.05, 0.62, 10));
     const logCapGeo = keep(new THREE.SphereGeometry(0.06, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2));
@@ -544,7 +553,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       board.position.y = 0.5;
       board.castShadow = true;
       board.receiveShadow = true;
-      const cap = new THREE.Mesh(snowCapGeo, kit.mats.snow);
+      const cap = new THREE.Mesh(snowCapGeo, signSnow);
       cap.position.y = 0.5;
       cap.castShadow = true;
       const ice = new THREE.Mesh(icicleGeo, iceMat);
@@ -554,7 +563,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
         const log = new THREE.Mesh(logGeo, barkMat);
         log.position.set(x, 0.31, -0.05);
         log.castShadow = true;
-        const top = new THREE.Mesh(logCapGeo, kit.mats.snow);
+        const top = new THREE.Mesh(logCapGeo, signSnow);
         top.position.set(x, 0.62, -0.05);
         top.scale.set(1, 0.6, 1);
         g.add(log, top);
@@ -605,7 +614,11 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       g.computeBoundingSphere();
       return g;
     };
+    // ตุ๊กตาที่เพิ่งโหลดเสร็จ ค่อย ๆ ผุดขึ้นจากกองหิมะ (ยืดขึ้นเกินนิดแล้วหดกลับ) ไม่โผล่พรวด
+    const rising: { o: THREE.Object3D; t: number }[] = [];
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const setMesh = (s: Slot, m: Mesh, lod: 1 | 2) => {
+      const first = s.lod === 0;
       if (s.mesh) {
         s.group.remove(s.mesh);
         s.mesh.geometry.dispose();
@@ -619,6 +632,10 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       s.mesh = mesh;
       s.lod = lod;
       s.placeholder.visible = false;
+      if (first && !reducedMotion) {
+        mesh.scale.set(0.8, 0.02, 0.8);
+        rising.push({ o: mesh, t: 0 });
+      }
     };
     const setProps = (s: Slot, on: boolean) => {
       if (on && !s.props && s.items.length) {
@@ -1018,6 +1035,18 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       mark("tiles", tG);
       sun.position.set(camX, 0, 0).add(SUN_OFF);
       sun.target.position.set(camX, 0, -2);
+      for (let k = rising.length - 1; k >= 0; k--) {
+        const r = rising[k];
+        r.t += dt / 0.7;
+        const t = Math.min(1, r.t);
+        // ยืดขึ้นแบบเด้ง (เกินนิดแล้วหดกลับ) กว้างหดตามนิด ๆ เหมือนหิมะถูกอัด
+        const up = 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+        r.o.scale.set(0.8 + 0.2 * t, Math.max(0.02, up), 0.8 + 0.2 * t);
+        if (t >= 1) {
+          r.o.scale.set(1, 1, 1);
+          rising.splice(k, 1);
+        }
+      }
       snow.update(time, snowAt.set(camera.position.x, 0, camera.position.z - 6), renderer.domElement.height, camera.fov);
       for (const t of tiles.values()) if (t.fire) t.fire.scale.setScalar(1.4 + Math.sin(time * 9 + t.group.id) * 0.12 + Math.sin(time * 23) * 0.06);
 

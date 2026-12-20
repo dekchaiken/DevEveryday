@@ -2,7 +2,7 @@
 // แสงไม่อยู่ในนี้ ลานปั้นตั้งเอง (ต้องการเงาบนรูปทรงชัดกว่าหน้าเดินชม)
 import * as THREE from "three";
 import type { Updater } from "./zoneScenery";
-import { worldUV, type RealKit } from "./realScene";
+import { mountainGeometry, worldUV, type RealKit } from "./realScene";
 
 export type Backdrop = {
   group: THREE.Group;
@@ -69,14 +69,15 @@ export function buildBackdrop(kit: RealKit, opts: { small: boolean; clearing?: n
   group.add(ground);
 
   // ภูเขาหิมะไกล ๆ รอบทิศ
-  const mGeo = keep(new THREE.ConeGeometry(1, 1, 7, 4));
-  const mMat = keep(new THREE.MeshStandardMaterial({ color: 0xe9eef5, roughness: 0.95, flatShading: true }));
-  for (let k = 0; k < 11; k++) {
-    const a = (k / 11) * Math.PI * 2 + rnd() * 0.3;
-    const h = 22 + rnd() * 26;
-    const m = new THREE.Mesh(mGeo, mMat);
-    m.scale.set(28 + rnd() * 20, h, 24);
-    m.position.set(Math.cos(a) * (R - 10), h / 2 - 4, Math.sin(a) * (R - 10));
+  const mGeos = [11, 23, 37].map((sd) => keep(mountainGeometry(sd)));
+  const mMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * Math.PI * 2 + rnd() * 0.3;
+    const m = new THREE.Mesh(mGeos[k % 3], mMat);
+    m.scale.set(90 + rnd() * 40, 30 + rnd() * 22, 40);
+    m.position.set(Math.cos(a) * (R - 12), -3, Math.sin(a) * (R - 12));
+    // หันด้านกว้างเข้าหากลางลาน
+    m.rotation.y = -a + Math.PI / 2;
     group.add(m);
   }
 

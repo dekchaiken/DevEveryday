@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { sculptSnowMaterial } from "./sculptSnow";
 
 const BASE = "/village";
 
@@ -113,41 +114,144 @@ function branchCardTexture(): THREE.CanvasTexture {
   return t;
 }
 
-// ต้นสนหนึ่งแบบ: ลำต้น + แกนในสีเข้ม (ปิดช่องโหว่) + แผ่นกิ่งเป็นชั้น ๆ เอียงลงเหมือนกิ่งแบกหิมะ
-// รวมเป็นรูปทรงเดียวสองกลุ่มวัสดุ (ลำต้น/กิ่ง) วาดได้ทีละหลายสิบต้นด้วย InstancedMesh
-function treeGeometry(height: number, seed: number): THREE.BufferGeometry {
-  let s = seed;
-  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const trunk = new THREE.CylinderGeometry(0.06 * height * 0.12, 0.11 * height * 0.12 + 0.05, height * 0.32, 7).translate(0, height * 0.16, 0);
-  const cards: THREE.BufferGeometry[] = [];
-  const tiers = Math.round(7 + height * 0.6);
-  for (let t = 0; t < tiers; t++) {
-    const f = t / (tiers - 1); // 0 = ล่าง 1 = ยอด
-    const y = height * (0.18 + f * 0.8);
-    const reach = height * 0.36 * (1 - f) ** 0.95 + 0.25;
-    const n = Math.max(4, Math.round(9 * (1 - f * 0.5)));
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2 + t * 0.7 + rnd() * 0.4;
-      const len = reach * (0.85 + rnd() * 0.3);
-      const card = new THREE.PlaneGeometry(len * 0.95, len);
-      // แผ่นวางให้โคนอยู่ที่ลำต้น ปลายชี้ออกด้านนอก (แกน y ของแผ่น = ทิศออกจากลำต้น)
-      card.translate(0, len / 2, 0);
-      card.rotateX(-Math.PI / 2 + 0.38 + rnd() * 0.18); // กิ่งห้อยลงนิด ๆ เหมือนแบกหิมะ
-      card.rotateY(-a + Math.PI / 2);
-      card.translate(0, y, 0);
-      cards.push(card);
+// ---------- ต้นสน ----------
+// ต้นสนสามมิติจริง: ชั้นกิ่งเป็นกระโปรงบานห้อยลง ปลายกิ่งเป็นแฉก ๆ รอบวง ด้านล่างปิดทึบ (มองจากล่างไม่โหว่)
+// แต่ละชั้นมีหิมะทับเป็นแผ่นหนานุ่มเว้าตามกิ่ง ขอบหิมะไม่เรียบ ไม่ใช่จุดขาวบนแผ่นภาพ
+// สามกลุ่มวัสดุ: ลำต้น / ใบสน / หิมะบนกิ่ง วาดทีละหลายสิบต้นด้วย InstancedMesh
+function skirt(y0: number, y1: number, R: number, n: number, phase: number, droop: number, snow: boolean, rnd: () => number): THREE.BufferGeometry {
+  const seg = 48, rings = 8;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  // ความไม่สม่ำเสมอของขอบแบบเรียบ (คลื่นยาว) ไม่ใช่สุ่มทีละจุดจนขอบหยัก
+  const p2 = rnd() * 6.28, p3 = rnd() * 6.28;
+  const jitter = Array.from({ length: seg + 1 }, (_, j) => {
+    const a = (j / seg) * Math.PI * 2;
+    return 0.5 + 0.5 * Math.sin(a * 3 + p2) * Math.sin(a * 2 + p3);
+  });
+  const rows = snow ? rings + 1 : rings * 2 + 2;
+  for (let i = 0; i < rows; i++) {
+    // ผิวบน t: 0 → 1 (ยอด → ปลายกิ่ง) แล้วผิวล่างย้อนกลับเข้าหาลำต้น (เฉพาะใบสน)
+    const under = i > rings;
+    const t = under ? 1 - (i - rings - 1) / rings : i / rings;
+    for (let j = 0; j <= seg; j++) {
+      const a = (j / seg) * Math.PI * 2;
+      // แฉกกิ่งมนนุ่ม (ยกกำลังให้ยอดแฉกกว้าง ร่องแคบ)
+      const wave = Math.pow(0.5 + 0.5 * Math.cos(n * a + phase), 0.6);
+      let r: number, y: number;
+      if (snow) {
+        // หิมะคลุมราวสามในสี่ของชั้น ขอบเป็นลอนตามแฉกกิ่ง หนาตรงกลางบางที่ขอบ
+        const edge = 0.8 + 0.1 * wave + 0.06 * jitter[j];
+        r = R * edge * t;
+        // หนาฟูตรงกลางกิ่ง บางลงที่ขอบ มีลอนเล็ก ๆ ตามยาว
+        const fluff = 0.09 * R * Math.pow(1 - t, 0.7) * (0.8 + 0.2 * Math.sin(a * 7 + phase * 2));
+        y = y1 - (y1 - y0) * Math.pow(t * edge, 0.9) - droop * Math.pow(t * edge, 2.5) * (1 - wave) + fluff + 0.025 * R;
+      } else {
+        const reach = 0.88 + 0.12 * wave + 0.05 * jitter[j];
+        r = R * reach * t;
+        y = y1 - (y1 - y0) * Math.pow(t, 0.9) - droop * Math.pow(t, 2.5) * (1 - wave);
+        if (under) y = y + (1 - t) * (y1 - y0) * 0.55 - 0.02;
+      }
+      pos.push(Math.cos(a) * r, y, Math.sin(a) * r);
+      uv.push((j / seg) * 3, t * 1.5);
     }
   }
-  // แกนในสีเข้มทรงกรวย มองทะลุช่องระหว่างกิ่งจะเห็นความมืดในพุ่ม ไม่เห็นท้องฟ้า
-  const core = new THREE.ConeGeometry(height * 0.2, height * 0.86, 10, 1, true).translate(0, height * 0.55, 0);
-  // สามกลุ่มวัสดุ: ลำต้น / แผ่นกิ่ง / แกนในสีเข้ม
-  const leaves = mergeGeometries(cards.map((c) => c.toNonIndexed()), false)!;
-  const merged = mergeGeometries([trunk.toNonIndexed(), leaves, core.toNonIndexed()], true)!;
-  leaves.dispose();
-  cards.forEach((c) => c.dispose());
-  core.dispose();
-  trunk.dispose();
+  for (let i = 0; i < rows - 1; i++)
+    for (let j = 0; j < seg; j++) {
+      const a = i * (seg + 1) + j, b = a + seg + 1;
+      idx.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const out = g.toNonIndexed();
+  g.dispose();
+  return out;
+}
+function treeGeometry(height: number, seed: number): THREE.BufferGeometry {
+  // พุ่มกิ่งกลมมน (ทรงรีแบนห้อยลง) เรียงรอบลำต้นเป็นชั้น ๆ แต่ละพุ่มมีกองหิมะนุ่มทับด้านบน
+  // แกนกรวยสีเข้มข้างในปิดช่องว่างระหว่างพุ่ม ทรงรวมจึงฟูนุ่มไม่เหลี่ยม
+  let s = seed;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const trunkR = 0.05 + height * 0.018;
+  const trunk = new THREE.CylinderGeometry(trunkR * 0.6, trunkR, height * 0.3, 8).translate(0, height * 0.15, 0);
+  // พุ่มใบ 11×7 กับกองหิมะ 9×6 พอให้โค้งเนียนตา (ป่าทั้งลานมีหลายสิบต้น ละเอียดกว่านี้มือถือจะหนัก)
+  const lobe = new THREE.SphereGeometry(1, 11, 7);
+  const lobeSnow = new THREE.SphereGeometry(1, 9, 6);
+  const leaves: THREE.BufferGeometry[] = [new THREE.ConeGeometry(height * 0.2, height * 0.8, 10).translate(0, height * 0.56, 0)];
+  const snow: THREE.BufferGeometry[] = [];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  const tiers = Math.round(4 + height * 0.28);
+  for (let t = 0; t < tiers; t++) {
+    const f = t / (tiers - 1);
+    const R = height * 0.34 * Math.pow(1 - f * 0.9, 0.95) + 0.18;
+    const y = height * (0.22 + f * 0.7);
+    const n = Math.max(5, Math.round(9 - f * 4));
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + t * 0.6 + rnd() * 0.3;
+      const len = R * (0.55 + rnd() * 0.12);
+      const thick = R * 0.17 + 0.05;
+      const wide = R * 0.36;
+      const tilt = 0.32 + rnd() * 0.12; // ห้อยปลายลง
+      e.set(0, -a, -tilt, "YXZ");
+      q.setFromEuler(e);
+      // ศูนย์กลางพุ่มอยู่ครึ่งทางจากลำต้นถึงปลาย
+      const cx = Math.cos(a) * len * 0.92, cz = Math.sin(a) * len * 0.92;
+      const cy = y - Math.sin(tilt) * len * 0.5;
+      m.compose(new THREE.Vector3(cx, cy, cz), q, new THREE.Vector3(len, thick, wide));
+      leaves.push(lobe.clone().applyMatrix4(m));
+      // หิมะบนพุ่ม: ทรงรีบางกว่า วางเยื้องขึ้น ครอบด้านบนราวสองในสาม
+      m.compose(new THREE.Vector3(cx * 0.97, cy + thick * 0.55, cz * 0.97), q, new THREE.Vector3(len * 0.88, thick * 0.55, wide * 0.86));
+      snow.push(lobeSnow.clone().applyMatrix4(m));
+    }
+  }
+  // ยอด
+  leaves.push(new THREE.ConeGeometry(0.2, height * 0.14, 8).translate(0, height * 0.96, 0));
+  snow.push(new THREE.SphereGeometry(0.13, 10, 7).scale(1, 0.7, 1).translate(0, height * 0.985, 0));
+  const strip = (g: THREE.BufferGeometry) => {
+    const ni = g.index ? g.toNonIndexed() : g;
+    for (const k of Object.keys(ni.attributes)) if (!["position", "normal", "uv"].includes(k)) ni.deleteAttribute(k);
+    return ni;
+  };
+  const L = mergeGeometries(leaves.map(strip), false)!;
+  const S = mergeGeometries(snow.map(strip), false)!;
+  const merged = mergeGeometries([strip(trunk), L, S], true)!;
+  [...leaves, ...snow, L, S, trunk, lobe, lobeSnow].forEach((g) => g.dispose());
   return merged;
+}
+
+// ---------- ภูเขา ----------
+// ภูเขาหิมะไกล: ทรงยอดหลายลูกต่อกันแบบสุ่ม (ไม่ใช่กรวยเหลี่ยม) ยอดและที่ลาดน้อยเป็นหิมะ หน้าผาชันเป็นหินสีเทาอมฟ้า
+// สีจางเข้าหาฟ้าเหมือนมีหมอกระยะไกล
+export function mountainGeometry(seed: number): THREE.BufferGeometry {
+  let s = seed;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const W = 64, D = 18;
+  const g = new THREE.PlaneGeometry(1, 1, W, D).rotateX(-Math.PI / 2);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  const peaks = Array.from({ length: 3 + Math.floor(rnd() * 3) }, () => ({ x: rnd() - 0.5, h: 0.55 + rnd() * 0.45, w: 0.12 + rnd() * 0.16 }));
+  const hAt = (x: number, z: number) => {
+    let h = 0;
+    for (const k of peaks) h = Math.max(h, k.h * Math.exp(-((x - k.x) ** 2) / (2 * k.w * k.w)));
+    // สันเขาย่อย ๆ ให้ผิวไม่เรียบ
+    h += 0.05 * Math.sin(x * 37 + seed) * Math.sin(x * 13) * h;
+    return h * (1 - Math.abs(z) * 1.6);
+  };
+  const col = new Float32Array(p.count * 3);
+  const rock = new THREE.Color(0x8794a8), snowC = new THREE.Color(0xf4f7fb), haze = new THREE.Color(0xdbe5f0);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i);
+    const h = Math.max(0, hAt(x, z));
+    p.setY(i, h);
+    const slope = Math.abs(hAt(x + 0.01, z) - hAt(x - 0.01, z)) / 0.02;
+    const c = slope > 2.4 - h * 1.2 && h < 0.85 ? rock.clone().lerp(snowC, 0.25) : snowC.clone();
+    c.lerp(haze, 0.35);
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  g.deleteAttribute("uv");
+  g.computeVertexNormals();
+  return g;
 }
 
 export type TreeKind = { geo: THREE.BufferGeometry; height: number };
@@ -207,15 +311,22 @@ export function createRealKit(renderer: THREE.WebGLRenderer, opts: { small: bool
     return keep(t);
   })();
 
-  const cardTex = keep(branchCardTexture());
   const mats = {
     // หิมะสดเป็นสีขาว ใช้แค่ลายนูนกับความหยาบจากพื้นผิวจริง (ภาพสีของพื้นผิวมีลายเทา ใส่แล้วดูเหมือนทรายสกปรก)
     snow: keep(new THREE.MeshStandardMaterial({ color: 0xf7faff, normalMap: snowT.normalMap, normalScale: new THREE.Vector2(0.85, 0.85), roughnessMap: snowT.arm, roughness: 1, aoMap: snowT.arm, metalness: 0 })),
     road: keep(pbrMat(roadT, { color: 0xe6ebf1 })),
     roof: keep(pbrMat(roofT, { color: 0x8d939c })),
     trunk: keep(new THREE.MeshStandardMaterial({ color: 0x4a3526, roughness: 0.95 })),
-    leaves: keep(new THREE.MeshStandardMaterial({ map: cardTex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.88, color: 0xe8efe8 })),
-    core: keep(new THREE.MeshStandardMaterial({ color: 0x0f2418, roughness: 1, side: THREE.DoubleSide })),
+    // ใบสนเขียวเข้มอมฟ้าแบบสนหิมะ (ไม่มีภาพพื้นผิว: ทรงกิ่งทำให้เห็นมิติแล้ว)
+    leaves: keep(new THREE.MeshPhysicalMaterial({ color: 0x24503a, roughness: 0.9, sheen: 0.6, sheenColor: new THREE.Color(0x5f8f72), sheenRoughness: 0.6 }) as unknown as THREE.MeshStandardMaterial),
+    // core = หิมะที่ทับบนกิ่ง (ชื่อเดิมไว้ให้ส่วนอื่นใช้ต่อได้)
+    core: (() => {
+      // หิมะบนกิ่งใช้เนื้อหิมะปุยเดียวกับตัวตุ๊กตา (ก้อนนูนนุ่ม ร่องฟ้าอ่อน ประกาย)
+      const m = keep(sculptSnowMaterial());
+      m.vertexColors = false;
+      m.side = THREE.DoubleSide;
+      return m as unknown as THREE.MeshStandardMaterial;
+    })(),
     frame: keep(new THREE.MeshStandardMaterial({ color: 0xf1ece2, roughness: 0.7 })),
     glass: keep(new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffb24a, emissiveIntensity: 1.25, roughness: 0.35 })),
     stone: keep(new THREE.MeshStandardMaterial({ color: 0x6f6a66, roughness: 0.95 })),
