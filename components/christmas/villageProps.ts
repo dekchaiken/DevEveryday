@@ -13,6 +13,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { PROPS } from "@/lib/christmas/villageWork";
+import { plushMat, plushify } from "./plush";
 
 // รายชื่อและวิธีแปะของแต่ละชิ้นอยู่ใน lib/christmas/villageWork.ts (เซิร์ฟเวอร์ใช้ตรวจงานด้วย)
 export { PROPS, PROP_GROUPS, propSpec, type PropSpec, type PropAlign } from "@/lib/christmas/villageWork";
@@ -108,6 +109,8 @@ export const fabric = (kind: FabricKind, color: number, repeat = 3) =>
       sheenRoughness: kind === "velvet" ? 0.35 : kind === "satin" ? 0.25 : 0.6,
       clearcoat: kind === "satin" ? 0.25 : 0,
       clearcoatRoughness: 0.4,
+      // ไหมพรมคงลายถักไว้ (นุ่มเข้าชุดอยู่แล้ว) ผ้าขนแกะให้แปลงเป็นผ้าขนฟู
+      userData: kind === "knit" ? { keep: true } : kind === "fleece" ? { fleece: true } : {},
     });
   });
 
@@ -116,13 +119,12 @@ export const fabric = (kind: FabricKind, color: number, repeat = 3) =>
 const coalMat = () =>
   M("coal", () => new THREE.MeshStandardMaterial({ color: 0x1d1c20, roughness: 0.85, roughnessMap: texFile("dark_rock_02", "arm", 2), normalMap: texFile("dark_rock_02", "nor", 2), normalScale: new THREE.Vector2(1.4, 1.4) }));
 // เปลือกไม้จริง (กิ่งไม้ ด้ามไม้กวาด) ลายตามยาวกิ่ง
-const barkMat = (tint = 0xffffff) =>
-  M(`bark|${tint}`, () => new THREE.MeshStandardMaterial({ color: tint, map: texFile("bark_brown_02", "diff", 1, 4), normalMap: texFile("bark_brown_02", "nor", 1, 4), roughnessMap: texFile("bark_brown_02", "arm", 1, 4), roughness: 1 }));
+// (สไตล์ผ้านุ่ม: กิ่งไม้เป็นผ้าสักหลาดสีน้ำตาล ใส่สีตรง ๆ ไม่รอภาพพื้นผิว)
+const barkMat = (tint = 0x6e4a30) => plushMat(tint === 0xffffff ? 0x6e4a30 : tint);
 // ไม้ขัดเงา (ไปป์ ด้ามร่ม) ลายเสี้ยนไม้ใต้แล็กเกอร์
-const polishedWood = (color: number) =>
-  M(`pw|${color}`, () => new THREE.MeshPhysicalMaterial({ color, map: texFile("bark_brown_02", "diff", 0.3, 1), roughness: 0.45, clearcoat: 0.8, clearcoatRoughness: 0.15 }));
+const polishedWood = (color: number) => plushMat(color);
 // โลหะทองเหลืองขัด มีรอยขนแมวเล็กน้อย
-const brass = () => M("brass2", () => new THREE.MeshStandardMaterial({ color: 0xe2b04f, metalness: 1, roughness: 0.26, roughnessMap: texFile("dark_rock_02", "arm", 3), normalMap: texFile("crepe_satin", "nor", 2), normalScale: new THREE.Vector2(0.08, 0.08) }));
+const brass = () => plushMat(0xe3b04b);
 // แก้วใส (เลนส์ ลูกแก้ว) กับแก้วเคลือบเงิน (ลูกบอลคริสต์มาส)
 const glass = (color = 0xffffff, opacity = 0.25) =>
   // ไม่ใช้ transmission: วัสดุนั้นทำให้ต้องวาดทั้งฉากเพิ่มอีกรอบทุกเฟรม (หมู่บ้านหลายร้อยตัวจะช้าลงครึ่งหนึ่ง)
@@ -203,6 +205,12 @@ const coalLump = (r: number, seed: number) =>
     g.computeVertexNormals();
     return g;
   });
+// ปอมปอมผ้าขนฟู (ใช้แทนถ่าน: ตา กระดุม ปาก) กลมนุ่มเข้ากับหิมะ
+const pompom = (r: number, color = 0x2b2a30) => {
+  const o = mesh(SPHERE(r, 20, 16), plushMat(color, "fleece"));
+  o.scale.z = 0.8;
+  return o;
+};
 // ท่อเรียวตามเส้นโค้ง (กิ่งไม้ เขากวาง หนวด ไม้เท้าลูกกวาด) รัศมีเปลี่ยนจาก r0 ไป r1
 function taperTube(pts: THREE.Vector3[], r0: number, r1: number, seg = 16, radial = 8, cap = true): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(pts);
@@ -408,10 +416,11 @@ export function preloadPropModels(): Promise<unknown> {
   if (typeof document !== "undefined") for (const k of PROPS) disposeProp(buildProp(k.k));
   return Promise.all([...Object.values(MODEL_PROPS).map((m) => loadModel(m.file)), ...texWait]);
 }
-const MODEL_PROPS: Record<string, { file: string; scale: number; tint?: boolean }> = {
-  knitHat: { file: "fishermans_hat", scale: 1.5, tint: true },
-  gloves: { file: "garden_gloves_01", scale: 1.1 },
-  boots: { file: "rubber_boots", scale: 1.0 },
+// plush = สีผ้าที่ใช้ทั้งชิ้น (โมเดลจริงบางชิ้นสีหม่นตามของจริง เลยกำหนดสีน่ารักเข้าชุดให้)
+const MODEL_PROPS: Record<string, { file: string; scale: number; tint?: boolean; plush?: number }> = {
+  knitHat: { file: "fishermans_hat", scale: 1.5, tint: true, plush: 0xe3b04b },
+  gloves: { file: "garden_gloves_01", scale: 1.1, plush: 0x8fb8e0 },
+  boots: { file: "rubber_boots", scale: 0.62, plush: 0xc8323f },
   duck: { file: "rubber_duck_toy", scale: 0.9 },
   apple: { file: "food_apple_01", scale: 1.3 },
   basket: { file: "wicker_basket_01", scale: 0.95 },
@@ -438,6 +447,14 @@ function modelProp(k: string): THREE.Group {
         });
       });
     }
+    if (spec.plush !== undefined && tint === null) {
+      const pm = plushMat(spec.plush);
+      c.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) m.material = pm;
+      });
+    }
+    plushify(c);
     // โมเดลมาถึงทีหลัง ต้องรับรหัสชิ้นจากกลุ่ม (ลานปั้นใช้ item หมู่บ้านใช้ slot) ไม่งั้นแตะเลือกไม่ได้
     c.traverse((o) => {
       o.userData.item = g.userData.item;
@@ -459,7 +476,7 @@ const BUILDERS: Record<string, () => THREE.Group> = {
   hatTop: () => {
     // หมวกทรงสูงผ้าสักหลาด: ทรงกระบอกบานนิด ๆ ปีกงอนขึ้น คาดริบบิ้นซาตินแดง ประดับใบฮอลลี่
     const g = new THREE.Group();
-    const felt = fabric("felt", 0x1c1b22, 3);
+    const felt = plushMat(0x24232b);
     g.add(mesh(lathe("topBrim", [[0, 0.004], [0.17, 0.006], [0.25, 0.012], [0.292, 0.03], [0.305, 0.046], [0.298, 0.05], [0.285, 0.036], [0.24, 0.022], [0.17, 0.02], [0, 0.02]], 48), felt));
     g.add(mesh(lathe("topCrown", [[0.168, 0.015], [0.172, 0.12], [0.18, 0.3], [0.182, 0.33], [0.172, 0.343], [0.08, 0.346], [0, 0.346]], 40), felt));
     g.add(mesh(G("topBand", () => new THREE.CylinderGeometry(0.1735, 0.171, 0.05, 40, 1, true)), fabric("satin", 0xb01428, 3), 0, 0.048, 0));
@@ -507,8 +524,13 @@ const BUILDERS: Record<string, () => THREE.Group> = {
   eyes: () => {
     // ตาถ่านหินสองก้อน แต่ละก้อนเหลี่ยมไม่เหมือนกัน
     const g = new THREE.Group();
-    g.add(mesh(coalLump(0.036, 1), coalMat(), -0.075, 0, 0.012));
-    g.add(mesh(coalLump(0.036, 2), coalMat(), 0.075, 0, 0.012));
+    for (const s of [-1, 1]) {
+      const e = pompom(0.034);
+      e.position.set(s * 0.075, 0, 0.012);
+      g.add(e);
+      // จุดแสงสะท้อนในตา ให้ดูมีชีวิต น่ารัก
+      g.add(mesh(SPHERE(0.008, 10, 8), M("eyeGlint", () => new THREE.MeshBasicMaterial({ color: 0xffffff })), s * 0.075 - 0.011, 0.012, 0.04));
+    }
     return g;
   },
   nose: () => {
@@ -539,7 +561,9 @@ const BUILDERS: Record<string, () => THREE.Group> = {
     const g = new THREE.Group();
     for (let i = 0; i < 6; i++) {
       const a = (i / 5 - 0.5) * 1.55;
-      g.add(mesh(coalLump(0.019 + (i % 2) * 0.003, 10 + i), coalMat(), Math.sin(a) * 0.088, -Math.cos(a) * 0.032, 0.01));
+      const d = pompom(0.019 + (i % 2) * 0.002);
+      d.position.set(Math.sin(a) * 0.088, -Math.cos(a) * 0.032, 0.01);
+      g.add(d);
     }
     return g;
   },
@@ -576,7 +600,11 @@ const BUILDERS: Record<string, () => THREE.Group> = {
   },
   buttons: () => {
     const g = new THREE.Group();
-    for (let i = 0; i < 3; i++) g.add(mesh(coalLump(0.034, 20 + i), coalMat(), (i - 1) * 0.004, 0.1 - i * 0.1, 0.012));
+    for (let i = 0; i < 3; i++) {
+      const b = pompom(0.034);
+      b.position.set(0, 0.1 - i * 0.1, 0.012);
+      g.add(b);
+    }
     return g;
   },
   arms: () => {
@@ -605,34 +633,19 @@ const BUILDERS: Record<string, () => THREE.Group> = {
 
   // ----- ประดับ -----
   wreath: () => {
-    // พวงหรีดใบสนจริง: ใบสนเส้นเล็กหลายร้อยเส้นพันรอบวง ลูกสน เบอร์รีแดง โบว์ซาตินด้านล่าง
+    // พวงหรีดผ้าสักหลาดยัดนุ่น: วงเขียวป่องนุ่ม ใบฮอลลี่ผ้า ลูกเบอร์รีปอมปอม โบว์ผ้าด้านล่าง
     const g = new THREE.Group();
     const R = 0.13;
-    g.add(mesh(TORUS(R, 0.026, 10, 32), M("pineCore", () => new THREE.MeshStandardMaterial({ color: 0x163a22, roughness: 0.9 }))));
-    g.add(
-      mesh(
-        needleCloud("wreath", 900, (i, rand) => {
-          const a = rand() * Math.PI * 2, u = rand() * Math.PI * 2;
-          const v = new THREE.Vector3(Math.cos(u) * Math.cos(a), Math.cos(u) * Math.sin(a), Math.sin(u));
-          if (v.z < -0.3) v.z = -v.z * 0.5;
-          const p = new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * R, 0).addScaledVector(v, 0.018);
-          return [p, v.add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(0.9))];
-        }, 0.04),
-        pine(),
-      ),
-    );
-    const cone = M("pinecone", () => new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.8, normalMap: texFile("bark_brown_02", "nor", 2), normalScale: new THREE.Vector2(1.5, 1.5) }));
-    for (const [a, sd] of [[0.6, 31], [2.4, 32]] as const) {
-      const pc = mesh(coalLump(0.024, sd), cone, Math.cos(a) * R, Math.sin(a) * R, 0.03);
-      pc.scale.set(0.8, 1.25, 0.9);
-      pc.rotation.z = a;
-      g.add(pc);
+    g.add(mesh(TORUS(R, 0.042, 18, 40), plushMat(0x2f7a4a)));
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + 0.3;
+      const h = hollySprig(1.25);
+      h.position.set(Math.cos(a) * R, Math.sin(a) * R, 0.032);
+      h.rotation.z = a + Math.PI / 2;
+      g.add(h);
     }
-    const berry = M("berry", () => new THREE.MeshPhysicalMaterial({ color: 0xb3101f, roughness: 0.2, clearcoat: 1 }));
-    for (const a of [1.3, 3.4, 4.3, 5.6])
-      for (let k = 0; k < 3; k++) g.add(mesh(SPHERE(0.011, 10, 8), berry, Math.cos(a + k * 0.09) * (R + (k - 1) * 0.008), Math.sin(a + k * 0.09) * R, 0.035));
-    const bow = satinBow(0xb01428, 1.5);
-    bow.position.set(0, -R - 0.005, 0.04);
+    const bow = satinBow(0xc8323f, 1.7);
+    bow.position.set(0, -R - 0.01, 0.045);
     g.add(bow);
     return g;
   },
@@ -713,8 +726,9 @@ const BUILDERS: Record<string, () => THREE.Group> = {
         else shape.lineTo(Math.cos(a) * r, -Math.sin(a) * r);
       }
       shape.closePath();
-      const e = new THREE.ExtrudeGeometry(shape, { depth: 0.008, bevelEnabled: true, bevelThickness: 0.016, bevelSize: 0.012, bevelSegments: 1 });
-      e.translate(0, 0, -0.004);
+      // ดาวหมอนนุ่ม: ขอบมนป่องเหมือนยัดใยฝ้าย
+      const e = new THREE.ExtrudeGeometry(shape, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.022, bevelSize: 0.014, bevelSegments: 6, curveSegments: 4 });
+      e.translate(0, 0, -0.003);
       e.computeVertexNormals();
       return e;
     });
@@ -740,7 +754,7 @@ const BUILDERS: Record<string, () => THREE.Group> = {
     const g = new THREE.Group();
     const color = tc(0x2b5fae);
     const paper = M(`giftPaper|${color}`, () => new THREE.MeshPhysicalMaterial({ color, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.2, normalMap: texFile("crepe_satin", "nor", 2), normalScale: new THREE.Vector2(0.15, 0.15) }));
-    g.add(mesh(G("giftBox", () => new RoundedBoxGeometry(0.17, 0.15, 0.17, 3, 0.008)), paper, 0, 0.075, 0));
+    g.add(mesh(G("giftBox", () => new RoundedBoxGeometry(0.17, 0.15, 0.17, 4, 0.024)), paper, 0, 0.075, 0));
     const rib = fabric("satin", 0xdcae3e, 2);
     g.add(mesh(BOX(0.174, 0.153, 0.032), rib, 0, 0.075, 0));
     g.add(mesh(BOX(0.032, 0.153, 0.174), rib, 0, 0.075, 0));
@@ -759,28 +773,26 @@ const BUILDERS: Record<string, () => THREE.Group> = {
     return g;
   },
   snowflake: () => {
-    // เกล็ดหิมะผลึกน้ำแข็ง: หกแฉก แต่ละแฉกมีกิ่งย่อยสองคู่ ใสเหลือบรุ้ง
+    // เกล็ดหิมะผ้านุ่ม: หกแฉกปลายมน กิ่งย่อยมน สีขาวอมฟ้า
     const g = new THREE.Group();
-    const geo = G("flake6", () => {
+    const geo = G("flakePlush", () => {
       const parts: THREE.BufferGeometry[] = [];
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * Math.PI * 2;
-        const arm = new THREE.BoxGeometry(0.012, 0.105, 0.008).translate(0, 0.0525, 0);
-        const branches: THREE.BufferGeometry[] = [arm];
-        for (const [h, l] of [[0.045, 0.034], [0.075, 0.024]] as const)
-          for (const s of [-1, 1]) branches.push(new THREE.BoxGeometry(0.007, l, 0.006).translate(0, l / 2, 0).rotateZ(s * 1.0).translate(0, h, 0));
-        const m = mergeGeometries(branches.map((b) => b.toNonIndexed()))!;
-        m.rotateZ(a);
-        parts.push(m);
-        branches.forEach((b) => b.dispose());
+        const list = [new THREE.CapsuleGeometry(0.011, 0.085, 4, 10).translate(0, 0.053, 0)];
+        for (const s of [-1, 1]) list.push(new THREE.CapsuleGeometry(0.008, 0.026, 4, 8).translate(0, 0.017, 0).rotateZ(s * 0.9).translate(0, 0.062, 0));
+        for (const x of list) {
+          x.rotateZ(a);
+          parts.push(x);
+        }
       }
-      parts.push(new THREE.CylinderGeometry(0.018, 0.018, 0.009, 6).rotateX(Math.PI / 2).toNonIndexed());
+      parts.push(new THREE.SphereGeometry(0.024, 16, 12));
       const m = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!;
+      m.scale(1, 1, 0.55);
       m.computeVertexNormals();
       return m;
     });
-    const ice = M("ice2", () => new THREE.MeshPhysicalMaterial({ color: 0xe4f4ff, roughness: 0.06, transparent: true, opacity: 0.82, iridescence: 0.6, clearcoat: 1, emissive: 0x9fd2ff, emissiveIntensity: 0.18 }));
-    g.add(mesh(geo, ice, 0, 0.11, 0));
+    g.add(mesh(geo, plushMat(0xdcebf7, "fleece"), 0, 0.11, 0));
     return g;
   },
 };
@@ -865,7 +877,7 @@ const EXTRA_BUILDERS: Record<string, () => THREE.Group> = {
         parts.forEach((x) => x.dispose());
         return m;
       });
-      g.add(mesh(geo, barkMat(0xd9b48a)));
+      g.add(mesh(geo, barkMat(0xa8794f)));
     }
     g.add(mesh(TORUS(0.18, 0.014, 8, 28, Math.PI), fabric("velvet", 0x6b1424, 2), 0, 0.0, 0));
     return g;
@@ -907,12 +919,12 @@ const EXTRA_BUILDERS: Record<string, () => THREE.Group> = {
     // แว่นกรอบกลมทองเหลือง เลนส์แก้วใส
     const g = new THREE.Group();
     for (const s of [-1, 1]) {
-      g.add(mesh(TORUS(0.045, 0.0055, 8, 32), brass(), s * 0.065, 0, 0.014));
+      g.add(mesh(TORUS(0.045, 0.009, 12, 32), brass(), s * 0.065, 0, 0.014));
       const lens = mesh(G("lensDisc", () => new THREE.CircleGeometry(0.044, 32)), glass(0xeef6ff, 0.18), s * 0.065, 0, 0.014);
       lens.castShadow = false;
       g.add(lens);
     }
-    const bridge = mesh(TORUS(0.02, 0.004, 6, 16, Math.PI), brass(), 0, 0.002, 0.014);
+    const bridge = mesh(TORUS(0.02, 0.007, 8, 16, Math.PI), brass(), 0, 0.002, 0.014);
     g.add(bridge);
     return g;
   },
@@ -925,7 +937,7 @@ const EXTRA_BUILDERS: Record<string, () => THREE.Group> = {
       const l = mesh(G("shadeLens", () => new THREE.CylinderGeometry(0.05, 0.05, 0.008, 28).rotateX(Math.PI / 2)), lens, s * 0.066, 0, 0.016);
       l.scale.set(1.15, 0.9, 1);
       g.add(l);
-      const r = mesh(TORUS(0.05, 0.006, 8, 28), frame, s * 0.066, 0, 0.016);
+      const r = mesh(TORUS(0.05, 0.011, 12, 28), frame, s * 0.066, 0, 0.016);
       r.scale.set(1.15, 0.9, 1);
       g.add(r);
     }
@@ -1079,33 +1091,29 @@ const EXTRA_BUILDERS: Record<string, () => THREE.Group> = {
     return g;
   },
   miniTree: () => {
-    // ต้นสนจิ๋ว: ใบสนเส้นเล็กพันชั้นเป็นทรงกรวย ลำต้นเปลือกไม้ ดาวทองบนยอด ไฟดวงเล็กกระพริบ
+    // ต้นคริสต์มาสผ้านุ่ม: ชั้นกรวยป่องสามชั้น ลูกบอลปอมปอมหลากสี ดาวหมอนบนยอด ลำต้นผ้าน้ำตาล
     const g = new THREE.Group();
-    g.add(mesh(G("treeCore", () => new THREE.ConeGeometry(0.1, 0.27, 14).translate(0, 0.185, 0)), M("treeCoreM", () => new THREE.MeshStandardMaterial({ color: 0x12301c, roughness: 0.9 }))));
-    g.add(
-      mesh(
-        needleCloud("miniTree", 1800, (i, rand) => {
-          const h = rand();
-          const y = 0.06 + h * 0.27;
-          const r = 0.11 * (1 - h) + 0.004;
-          const a = rand() * Math.PI * 2;
-          const p = new THREE.Vector3(Math.cos(a) * r * 0.75, y, Math.sin(a) * r * 0.75);
-          const d = new THREE.Vector3(Math.cos(a), -0.35 + rand() * 0.5, Math.sin(a)).add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(0.6));
-          return [p, d];
-        }, 0.038),
-        pine(),
-      ),
-    );
-    g.add(mesh(G("treeTrunk", () => new THREE.CylinderGeometry(0.016, 0.02, 0.07, 8).translate(0, 0.035, 0)), barkMat()));
-    const st = mesh(G("treeStar", () => new THREE.OctahedronGeometry(0.026)), M("treeStarM", () => new THREE.MeshStandardMaterial({ color: 0xf4c34e, metalness: 1, roughness: 0.2, emissive: 0xffb02e, emissiveIntensity: 1 })), 0, 0.345, 0);
-    st.scale.set(1, 1.3, 0.5);
-    g.add(st);
-    for (let i = 0; i < 14; i++) {
-      const a = i * 2.4;
-      const h = 0.08 + (i / 14) * 0.22;
-      const r = 0.105 * (1 - (h - 0.06) / 0.27) + 0.01;
-      g.add(mesh(SPHERE(0.008, 8, 6), glow([0xff4d5e, 0xffd04a, 0x58d1ff, 0xffffff][i % 4], 2), Math.sin(a) * r, h, Math.cos(a) * r));
+    const green = plushMat(0x2f7a4a);
+    for (let k = 0; k < 3; k++) {
+      const r = 0.12 - k * 0.03, h = 0.13 - k * 0.015;
+      const tier = mesh(lathe(`tier|${k}`, [[0, 0], [r * 0.92, 0.002], [r, 0.014], [r * 0.95, 0.026], [r * 0.55, h * 0.6], [0.006, h], [0, h]], 28), green, 0, 0.06 + k * 0.085, 0);
+      g.add(tier);
     }
+    g.add(mesh(G("treeTrunk2", () => new THREE.CylinderGeometry(0.02, 0.024, 0.07, 14).translate(0, 0.035, 0)), plushMat(0x8a5a3a)));
+    const cols = [0xc8323f, 0xe3b04b, 0x8fb8e0, 0xf6efe2, 0xf2a7b5];
+    for (let i = 0; i < 12; i++) {
+      const a = i * 2.4;
+      const t = i / 12;
+      const y = 0.08 + t * 0.22;
+      const r = 0.115 * (1 - t * 0.85) + 0.004;
+      const b = pompom(0.011, cols[i % cols.length]);
+      b.position.set(Math.sin(a) * r, y, Math.cos(a) * r);
+      g.add(b);
+    }
+    // ใช้รูปทรงเดียวกับดาวหมอน (รูปทรงอยู่ในแคชร่วม ไม่ต้องคืน)
+    const st = mesh((BUILDERS.star().children[0] as THREE.Mesh).geometry, plushMat(0xe3b04b), 0, 0.36, 0);
+    st.scale.setScalar(0.42);
+    g.add(st);
     return g;
   },
   candle: () => {
@@ -1212,7 +1220,7 @@ const EXTRA_BUILDERS: Record<string, () => THREE.Group> = {
     // ป้ายไม้แผ่นจริง เขียนตัวหนังสือสีครีม ปักบนเสากิ่งไม้ มีหิมะทับบนขอบ
     const g = new THREE.Group();
     g.add(mesh(G("signPost", () => taperTube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.004, 0.15, 0), new THREE.Vector3(0, 0.32, 0)], 0.013, 0.011, 8, 8)), barkMat()));
-    const wood = M("signWood", () => new THREE.MeshStandardMaterial({ map: texFile("weathered_plank_siding", "diff", 0.5), normalMap: texFile("weathered_plank_siding", "nor", 0.5), roughness: 0.85 }));
+    const wood = plushMat(0x8a5a3a);
     g.add(mesh(G("signB2", () => new RoundedBoxGeometry(0.27, 0.14, 0.018, 2, 0.004)), wood, 0, 0.3, 0.012));
     const text = mesh(G("signText", () => new THREE.PlaneGeometry(0.25, 0.125)), signTexture(), 0, 0.3, 0.0225);
     text.castShadow = false;
@@ -1228,15 +1236,7 @@ const EXTRA_BUILDERS: Record<string, () => THREE.Group> = {
     g.add(mesh(lathe("globeBase", [[0, 0], [0.072, 0], [0.074, 0.006], [0.066, 0.036], [0.058, 0.042], [0, 0.042]], 36), polishedWood(0x5a2f18)));
     g.add(mesh(CYL(0.06, 0.06, 0.006, 32), brass(), 0, 0.04, 0));
     g.add(mesh(G("globeMound", () => new THREE.SphereGeometry(0.056, 24, 8, 0, Math.PI * 2, 0, Math.PI * 0.3)), M("globeSnow", () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 })), 0, 0.028, 0));
-    const tree = mesh(
-      needleCloud("globeTree", 420, (i, rand) => {
-        const h = rand();
-        const a = rand() * Math.PI * 2;
-        const r = 0.025 * (1 - h);
-        return [new THREE.Vector3(Math.cos(a) * r * 0.6, 0.05 + h * 0.06, Math.sin(a) * r * 0.6), new THREE.Vector3(Math.cos(a), -0.3, Math.sin(a))];
-      }, 0.014),
-      pine(),
-    );
+    const tree = mesh(CONE(0.026, 0.07, 16), plushMat(0x2f7a4a), 0, 0.075, 0);
     g.add(tree);
     const ball = mesh(SPHERE(0.066, 32, 24), glass(0xf4faff, 0.22), 0, 0.1, 0);
     ball.castShadow = false;
@@ -1286,6 +1286,8 @@ export function buildProp(k: string, color?: number): THREE.Group {
   TINT = color ?? null;
   const g = make ? make() : new THREE.Group();
   TINT = null;
+  // ทุกชิ้นเป็นผ้านุ่มสไตล์เดียวกัน (ดู plush.ts)
+  plushify(g);
   g.name = `prop:${k}`;
   return g;
 }
