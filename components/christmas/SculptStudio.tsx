@@ -85,7 +85,14 @@ const SEED: Stroke[] = [
 // ของตกแต่งวาดไว้สำหรับก้อนรัศมีราวนี้ (ขนาดหัวตุ๊กตาตั้งต้น)
 const REF_R = 0.24;
 
-type Entry = { t: "s"; list: Stroke[] } | { t: "i"; before: Item[]; after: Item[] };
+// r = แทนที่รายการแปรงทั้งหมด (หยิบก้อนที่วางแล้วไปวางที่ใหม่ ต้องเอาแปรงเดิมออกจากกลางรายการ)
+type Entry = { t: "s"; list: Stroke[] } | { t: "i"; before: Item[]; after: Item[] } | { t: "r"; after: Stroke[] };
+
+// ก้อนหิมะ = แปรงเติมทรงกลมแรงเต็ม (ปั้นก้อน หรือก้อนของตุ๊กตาพื้นฐาน) หยิบย้ายได้
+const isBall = (st: Stroke) => st.k === "add" && st.s >= 1 && st.r >= 0.035;
+// รอยเกลี่ยคอระหว่างก้อน (ใส่ให้เองตอนวางก้อนติดกัน) ใช้ความแรงเฉพาะนี้แยกจากการเกลี่ยของผู้ใช้
+const NECK_S = 0.97;
+const isNeck = (st: Stroke) => st.k === "smooth" && Math.abs(st.s - NECK_S) < 1e-6;
 
 export default function SculptStudio({ onState, onHint, onReady, binRef }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -216,7 +223,17 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     let selected = -1;
     let overBin = false;
 
-    const countStrokes = () => base.length + hist.slice(0, hp).reduce((n, e) => n + (e.t === "s" ? e.list.length : 0), 0);
+    // รายการแปรงทั้งหมดที่ใช้อยู่ตอนนี้ (ฐาน + ประวัติจนถึงจุดปัจจุบัน)
+    const liveStrokes = (): Stroke[] => {
+      let out = base.slice();
+      for (let i = 0; i < hp; i++) {
+        const e = hist[i];
+        if (e.t === "s") out.push(...e.list);
+        else if (e.t === "r") out = e.after.slice();
+      }
+      return out;
+    };
+    const countStrokes = () => liveStrokes().length;
     const emit = () => {
       strokeCount = countStrokes();
       const si = items[selected];
@@ -231,11 +248,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     };
     const replayField = () => {
       field = newField();
-      for (const st of base) applyStroke(field, st);
-      for (let i = 0; i < hp; i++) {
-        const e = hist[i];
-        if (e.t === "s") for (const st of e.list) applyStroke(field, st);
-      }
+      for (const st of liveStrokes()) applyStroke(field, st);
       remeshAll();
     };
 
@@ -532,6 +545,11 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       ts: "ground" as "ground" | "snow",
       moving: 0,
       rolled: 0,
+      // หยิบก้อนที่วางแล้ว: ก้อนลอยตามมือ ไม่กลิ้ง ไม่โต (pick = แปรงที่จะย้าย, keep = รายการที่เหลือ)
+      carry: false,
+      pick: null as { idx: number; downX: number; downY: number; at: number } | null,
+      keep: null as Stroke[] | null,
+      moved: [] as Stroke[], // รายละเอียดบนก้อน (ตา ปาก สี ลาย) ที่ย้ายตามก้อน เก็บเป็นตำแหน่งเทียบจุดกลางก้อน
     };
     // รอยกลิ้งบนหิมะ: แผ่นวงกลมสีหิมะอัดแน่น (ฟ้าอ่อน) วางตามทาง จางหายหลังปล่อย
     const TRAIL_N = 360;
@@ -558,7 +576,74 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     const rollAxis = new THREE.Vector3();
     const rollDir = new THREE.Vector3();
     // จุดศูนย์กลางก้อนจากจุดแตะ: จมลงในผิวเดิมนิดหนึ่งให้เชื่อมกันเนียน
-    const ballCenter = () => ball.c.copy(ball.p).addScaledVector(ball.n, ball.r * 0.8);
+    // วางซ้อนบนก้อนอื่น: ตั้งตรงขึ้นด้านบนเป็นหลัก (ไม่เอียงตามผิวมากนัก) และจมลงนิดหนึ่งเหมือนน้ำหนักกดลงไป
+    const stackN = new THREE.Vector3();
+    const settleN = () => (ball.surface === "snow" && ball.carry ? stackN.copy(ball.n).addScaledVector(up, 1.6).normalize() : ball.n);
+    const ballCenter = () => ball.c.copy(ball.p).addScaledVector(settleN(), ball.r * (ball.surface === "snow" ? 0.84 : 0.8));
+    // ก้อนที่จุดนี้อยู่บนผิว (เลือกก้อนที่ผิวใกล้จุดแตะที่สุด ก้อนที่วางทีหลังชนะ)
+    const ballAt = (list: Stroke[], p: THREE.Vector3): number => {
+      let best = -1, bestD = Infinity;
+      for (let i = 0; i < list.length; i++) {
+        const st = list[i];
+        if (!isBall(st)) continue;
+        const d = Math.hypot(p.x - st.x, p.y - st.y, p.z - st.z);
+        if (d > st.r * 1.25) continue;
+        const gap = Math.abs(d - st.r);
+        if (gap <= bestD + 1e-4) {
+          bestD = gap;
+          best = i;
+        }
+      }
+      return best;
+    };
+    // คอระหว่างก้อน: เกลี่ยรอบรอยต่อทุกก้อนที่แตะกัน ให้กลืนเป็นก้อนเดียวกันนุ่ม ๆ ไม่ใช่ลูกบอลสองลูกวางชนกัน
+    const necksFor = (list: Stroke[], c: Stroke): Stroke[] => {
+      const out: Stroke[] = [];
+      for (const o of list) {
+        if (o === c || !isBall(o)) continue;
+        const dx = c.x - o.x, dy = c.y - o.y, dz = c.z - o.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d < 1e-4 || d > (c.r + o.r) * 1.02 || d < Math.abs(c.r - o.r) * 0.9) continue;
+        // วงรอยต่อของสองทรงกลม: ระยะจากจุดกลาง o ตามแนวเส้นต่อจุดกลาง
+        const t = (d * d + o.r * o.r - c.r * c.r) / (2 * d);
+        const ring = Math.sqrt(Math.max(0, o.r * o.r - t * t));
+        const ux = dx / d, uy = dy / d, uz = dz / d;
+        const nr = Math.max(0.05, Math.min(c.r, o.r) * 0.62);
+        const cx = o.x + ux * t, cy = o.y + uy * t, cz = o.z + uz * t;
+        out.push({ k: "smooth", x: cx, y: cy, z: cz, r: Math.max(nr, ring * 0.9), s: NECK_S });
+        out.push({ k: "smooth", x: cx, y: cy, z: cz, r: nr * 0.8, s: NECK_S });
+      }
+      return out;
+    };
+    // หยิบก้อนออกจากเนื้อหิมะ: เอาแปรงของก้อน คอที่ติดก้อน และรายละเอียดบนผิวก้อนออก เหลือเป็นก้อนลอยในมือ
+    const liftBall = (idx: number) => {
+      const list = liveStrokes();
+      const bst = list[idx];
+      if (!bst) return false;
+      const keep: Stroke[] = [];
+      const moved: Stroke[] = [];
+      for (let i = 0; i < list.length; i++) {
+        const st = list[i];
+        if (i === idx) continue;
+        const d = Math.hypot(st.x - bst.x, st.y - bst.y, st.z - bst.z);
+        if (isNeck(st) && d < bst.r * 1.15) continue;
+        // รายละเอียดที่ทำหลังวางก้อนและอยู่บนผิวก้อนนี้ (ไม่ใช่ก้อนอื่น) ย้ายตามไปด้วย
+        if (i > idx && !isBall(st) && !isNeck(st) && st.k !== "cut" && d < bst.r * 1.08) {
+          moved.push({ ...st, x: st.x - bst.x, y: st.y - bst.y, z: st.z - bst.z });
+          continue;
+        }
+        keep.push(st);
+      }
+      ball.keep = keep;
+      ball.moved = moved;
+      ball.carry = true;
+      ball.r = ball.vr = bst.r;
+      // เนื้อหิมะเหลือเฉพาะส่วนที่ไม่ได้หยิบ (ก้อนในมือแสดงเป็นลูกแยก)
+      field = newField();
+      for (const st of keep) applyStroke(field, st);
+      remeshAll();
+      return true;
+    };
     // ขนาดใหญ่สุดที่ยังอยู่ในลานปั้น (ตารางกว้าง 2.24 เมตร สูงราว 2.1 เมตร)
     const ballLimit = () => {
       const c = ballCenter();
@@ -604,6 +689,18 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       if (pointers.size > 1) {
         // นิ้วที่สองลงมา = กำลังจะหมุน/ซูม เก็บที่ปั้นไปแล้วไว้ แล้วปล่อยให้กล้องจัดการ
         if (drag?.t === "sculpt") finishStroke();
+        if (drag?.t === "ball") {
+          // ยกเลิกก้อนที่ถืออยู่: ก้อนที่หยิบขึ้นมากลับไปอยู่ที่เดิม
+          ball.on = false;
+          ballMesh.visible = false;
+          if (ball.carry) {
+            ball.carry = false;
+            ball.keep = null;
+            ball.moved = [];
+            replayField();
+          }
+          ball.pick = null;
+        }
         drag = null;
         overlay.style.display = "none";
         ring.visible = false;
@@ -674,6 +771,14 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       if (!on) return;
       if (tool === "ball") {
         if (!room()) return;
+        ball.carry = false;
+        ball.keep = null;
+        ball.moved = [];
+        ball.pick = null;
+        if (on === "snow") {
+          const bi = ballAt(liveStrokes(), hitP);
+          if (bi >= 0) ball.pick = { idx: bi, downX: e.clientX, downY: e.clientY, at: performance.now() };
+        }
         ball.on = true;
         ball.r = BALL_START;
         ball.vr = BALL_START;
@@ -691,7 +796,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         lastTrail.set(1e9, 0, 0);
         drag = { t: "ball" };
         renderer.domElement.setPointerCapture?.(e.pointerId);
-        cbs.current.onHint(on === "ground" ? "ลากไปบนพื้นหิมะเพื่อกลิ้งให้ก้อนโต · ลากขึ้นไปบนก้อนเดิมแล้วปล่อยเพื่อซ้อน" : "กดค้างไว้ให้ก้อนเล็กโตขึ้น · ปล่อยเพื่อติดกับก้อนเดิม");
+        cbs.current.onHint(on === "ground" ? "ลากไปบนพื้นหิมะเพื่อกลิ้งให้ก้อนโต · ลากขึ้นไปบนก้อนเดิมแล้วปล่อยเพื่อซ้อน" : ball.pick ? "ลากเพื่อหยิบก้อนนี้ไปวางที่อื่น · กดค้างไว้เฉย ๆ = โปะก้อนเล็กเพิ่ม" : "กดค้างไว้ให้ก้อนเล็กโตขึ้น · ปล่อยเพื่อติดกับก้อนเดิม");
         return;
       }
       drag = { t: "sculpt", on };
@@ -753,6 +858,14 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       }
       renderer.domElement.style.cursor = handOn ? "none" : "";
       if (drag?.t === "ball") {
+        // กดบนก้อนเดิมแล้วลากออก (ก่อนก้อนเล็กที่โปะจะโต) = หยิบก้อนนั้นขึ้นมาถือ
+        if (ball.pick && !ball.carry) {
+          const far = Math.hypot(e.clientX - ball.pick.downX, e.clientY - ball.pick.downY) > 10;
+          if (far && performance.now() - ball.pick.at < 900 && liftBall(ball.pick.idx)) {
+            ballMesh.quaternion.identity();
+            cbs.current.onHint("ถือก้อนอยู่ · ปล่อยบนพื้นเพื่อวาง หรือปล่อยบนก้อนอื่นเพื่อซ้อน");
+          } else if (far) ball.pick = null;
+        }
         if (on) {
           if (on === "ground") {
             // ก้อนต้องอยู่ในลานปั้นทั้งลูก
@@ -789,6 +902,18 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     // เคลื่อนก้อนไปหาจุดที่มือชี้ทีละส่วน (alpha 0–1) บนพื้น = กลิ้งจริง: โตตามหิมะที่เก็บ หมุนตามระยะ ทิ้งรอย
     // ขึ้นไปบนก้อนเดิม = ยกขึ้นวาง (ไม่กลิ้ง ไม่โต)
     const stepRoll = (alpha: number) => {
+      if (ball.carry) {
+        // ถือก้อนอยู่: ลอยตามมือนุ่ม ๆ ไม่กลิ้งไม่โต (สลับพื้น/ก้อน = ย้ายทันที)
+        if (ball.ts !== ball.surface) {
+          ball.p.copy(ball.tp);
+          ball.n.copy(ball.tn);
+          ball.surface = ball.ts;
+        } else {
+          ball.p.lerp(ball.tp, alpha);
+          ball.n.lerp(ball.tn, alpha).normalize();
+        }
+        return;
+      }
       if (ball.ts === "ground" && ball.surface === "ground") {
         rollDir.set(ball.tp.x - ball.p.x, 0, ball.tp.z - ball.p.z).multiplyScalar(alpha);
         const dist = rollDir.length();
@@ -838,9 +963,23 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         ball.on = false;
         ballMesh.visible = false;
         ballCenter();
+        if (ball.carry && ball.surface === "ground") ball.c.y = ball.r * 0.8; // วางบนพื้น: ฐานจมพื้นเท่าก้อนกลิ้ง
         const st: Stroke = { k: "add", x: ball.c.x, y: ball.c.y, z: ball.c.z, r: ball.r, s: 1 };
-        doStroke(st);
-        push({ t: "s", list: [st] });
+        if (ball.carry && ball.keep) {
+          // ย้ายก้อน: รายการใหม่ = ที่เหลือ + ก้อนที่จุดใหม่ + คอรอยต่อ + รายละเอียดที่ติดมากับก้อน
+          const keep = ball.keep;
+          const after = [...keep, st, ...necksFor(keep, st), ...ball.moved.map((m) => ({ ...m, x: m.x + st.x, y: m.y + st.y, z: m.z + st.z }))];
+          ball.carry = false;
+          ball.keep = null;
+          ball.moved = [];
+          push({ t: "r", after });
+          replayField();
+        } else {
+          const list = [st, ...necksFor(liveStrokes(), st)];
+          for (const x of list) doStroke(x);
+          push({ t: "s", list });
+        }
+        ball.pick = null;
         puffs.emit(ball.p, ball.n, 10);
         trailFade = 0.001;
         cbs.current.onHint("วางแล้ว · กลิ้งก้อนใหม่บนพื้น แล้วลากขึ้นไปวางบนก้อนนี้เพื่อซ้อน");
@@ -1062,7 +1201,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         if (hp === 0) return;
         hp--;
         const e = hist[hp];
-        if (e.t === "s") replayField();
+        if (e.t === "s" || e.t === "r") replayField();
         else {
           items = e.before.map((x) => ({ ...x }));
           if (selected >= items.length) selected = -1;
@@ -1075,6 +1214,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         const e = hist[hp];
         hp++;
         if (e.t === "s") for (const st of e.list) doStroke(st);
+        else if (e.t === "r") replayField();
         else {
           items = e.after.map((x) => ({ ...x }));
           if (selected >= items.length) selected = -1;
@@ -1094,12 +1234,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         emit();
       },
       work: () => {
-        const strokes = base.slice();
-        for (let i = 0; i < hp; i++) {
-          const e = hist[i];
-          if (e.t === "s") strokes.push(...e.list);
-        }
-        return { strokes, items: items.map((x) => ({ ...x })) };
+        return { strokes: liveStrokes(), items: items.map((x) => ({ ...x })) };
       },
       load: (w) => {
         const strokes = unpackStrokes(w.strokes);
@@ -1118,7 +1253,8 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       snapshot: (size = 200) => {
         // ซ่อนตัวช่วยบนจอ จัดกล้องหน้าตรงเฉียงนิด ๆ ให้เห็นทั้งตัว แล้ววาดลงผ้าใบหลักหนึ่งเฟรม
         // อ่านภาพจากผ้าใบทันทีในงานเดียวกัน (Safari ล้างผ้าใบ WebGL ข้ามเฟรม) แล้ววาดมุมเดิมกลับ
-        const helpers = [ring, selRing, ...(ghost ? [ghost] : [])];
+        // ถุงมือ ก้อนที่กำลังถือ รอยกลิ้ง และไอหิมะก็ไม่ควรติดไปในรูปประกวด
+        const helpers: THREE.Object3D[] = [ring, selRing, glove.group, ballMesh, trail, puffs.points, ...(ghost ? [ghost] : [])];
         const was = helpers.map((h) => h.visible);
         helpers.forEach((h) => (h.visible = false));
         const box = new THREE.Box3().setFromObject(sculpt).union(new THREE.Box3().setFromObject(itemGroup));
@@ -1206,14 +1342,16 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       if (ball.on) {
         // บนก้อนเดิม (ยกมาวางหรือกดตรงนั้น): กดค้างให้โตช้า ๆ แบบโปะหิมะ · บนพื้น: โตจากการกลิ้งเท่านั้น
         stepRoll(1 - Math.exp(-dt * FOLLOW));
-        if (ball.surface === "snow") ball.r = Math.min(ballLimit(), ball.r + BALL_RATE * dt * (1 - ball.r / (BALL_MAX * 1.4)));
+        if (ball.surface === "snow" && !ball.carry) ball.r = Math.min(ballLimit(), ball.r + BALL_RATE * dt * (1 - ball.r / (BALL_MAX * 1.4)));
         else ball.r = Math.min(ballLimit(), ball.r);
         ball.vr += (ball.r - ball.vr) * (1 - Math.exp(-dt * GROW_VIS));
         ball.moving = Math.max(0, ball.moving - dt);
         // จุดศูนย์กลางที่แสดง: ใช้รัศมีที่แสดง (ไม่ใช่ขนาดจริงที่อาจนำหน้าอยู่นิดหนึ่ง)
-        ball.c.copy(ball.p).addScaledVector(ball.n, ball.vr * 0.8);
+        ball.c.copy(ball.p).addScaledVector(settleN(), ball.vr * (ball.surface === "snow" ? 0.84 : 0.8));
+        // ถืออยู่: ยกลอยเหนือจุดวางนิดหนึ่ง ปล่อยแล้วค่อยลงไปนั่งพอดี
+        if (ball.carry) ball.c.y += 0.05 + Math.sin(now / 260) * 0.008;
         // ตอนกลิ้งก้อนยุบลงนิด ๆ ตามน้ำหนัก กดค้างบนก้อนเดิมจะสั่นเบา ๆ เหมือนตบให้แน่น
-        const wob = reduced ? 1 : ball.surface === "ground" ? (ball.moving > 0 ? 1.025 : 1) : 1 + Math.sin(now / 55) * 0.012;
+        const wob = reduced || ball.carry ? 1 : ball.surface === "ground" ? (ball.moving > 0 ? 1.025 : 1) : 1 + Math.sin(now / 55) * 0.012;
         ballMesh.position.copy(ball.c);
         ballMesh.scale.set(ball.vr * wob, ball.vr * (2 - wob), ball.vr * wob);
         handP.copy(ball.c).addScaledVector(ball.n, ball.vr * 0.2);
