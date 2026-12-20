@@ -1,5 +1,10 @@
 // ไอคอนแบบ flat ของธีมคริสต์มาส วาดด้วย SVG ล้วน ไม่ใช้ emoji
-type Name = "clock" | "trophy" | "bauble" | "crown" | "music" | "plus" | "minus" | "reset" | "firework" | "sleigh" | "snow" | "tree" | "snowman" | "users" | "gift" | "sparkle" | "heart" | "star" | "check" | "close" | "copy" | "share" | "cross" | "swapPlace";
+type Name =
+  | "clock" | "trophy" | "bauble" | "crown" | "music" | "plus" | "minus" | "reset" | "firework" | "sleigh" | "snow" | "tree" | "snowman" | "users" | "gift" | "sparkle" | "heart" | "star" | "check" | "close" | "copy" | "share" | "cross" | "swapPlace"
+  // ชุดเส้น (สีตามตัวหนังสือ) สำหรับลานปั้น หมู่บ้าน และหน้าเลือกจังหวัด
+  | "snowball" | "addSnow" | "dig" | "smooth" | "drill" | "saw" | "stamp" | "brush" | "decorate" | "orbit"
+  | "hand" | "home" | "village" | "train" | "lock" | "dice" | "hat" | "scarf" | "undo" | "redo" | "back" | "next" | "pencil" | "help" | "starOutline";
+export type IconName = Name;
 
 export function Icon({ name, size = 20, className }: { name: Name; size?: number; className?: string }) {
   const common = { width: size, height: size, viewBox: "0 0 24 24", "aria-hidden": true, className: `xicon ${className ?? ""}` };
@@ -186,6 +191,200 @@ export function Icon({ name, size = 20, className }: { name: Name; size?: number
           <path d="M9.5 12.8C8 11.3 7.2 10 7.2 8.6a3.3 3.3 0 0 1 6.6 0c0 1.4-.8 2.7-2.3 4.2l-1 1z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
           <circle cx="10.5" cy="8.5" r="1.25" fill="currentColor" />
           <path d="M4 17.5h11l-2.2-2.2M20 20.5H9l2.2 2.2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    // ---------- ชุดเส้น ----------
+    case "snowball":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="11" cy="13" r="6.5" />
+          <path d="M7.6 11.2a3.6 3.6 0 0 1 2.6-2.4" opacity="0.7" />
+          <path d="M2.5 20.5h6M15 20.5h6.5M18.5 6.2l2-2M19.8 9.4h2.4M16 3.5V1.8" />
+        </svg>
+      );
+    case "addSnow":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3.5 19.5c1.2-4.6 4.4-7.5 8.5-7.5s7.3 2.9 8.5 7.5z" />
+          <path d="M12 3v6M9 6h6" />
+        </svg>
+      );
+    case "dig":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3.5 13.5h17c-.6 4-4.1 6.5-8.5 6.5s-7.9-2.5-8.5-6.5z" />
+          <path d="M12 3v6M9 6h6" transform="rotate(45 12 6)" />
+        </svg>
+      );
+    case "smooth":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 16c2.2-2.4 4.2-2.4 6 0s3.8 2.4 6 0 3.8-2.4 6 0" />
+          <path d="M3 10.5c2.2-1.4 4.2-1.4 6 0s3.8 1.4 6 0 3.8-1.4 6 0" opacity="0.55" />
+          <path d="M3 20h18" />
+        </svg>
+      );
+    case "drill":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3.5 20.5h17" />
+          <path d="M12 3v11" />
+          <path d="M9 7.5l3-1.5 3 1.5M9 11l3-1.5 3 1.5" />
+          <path d="M9.5 20.5c0-1.6 1.1-2.8 2.5-2.8s2.5 1.2 2.5 2.8" />
+        </svg>
+      );
+    case "saw":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 14 15.5 2.5l4 4L8 18z" />
+          <path d="M6 16l1.5 1.5M9 13l1.5 1.5M12 10l1.5 1.5" opacity="0.7" />
+          <path d="M3 21.5h18" strokeDasharray="2 2.5" />
+        </svg>
+      );
+    case "stamp":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 20.2s-6.8-3.9-6.8-8.6A3.8 3.8 0 0 1 12 9.5a3.8 3.8 0 0 1 6.8 2.1c0 4.7-6.8 8.6-6.8 8.6z" />
+          <path d="M12 2.5v4M10 4.5h4" />
+        </svg>
+      );
+    case "brush":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M19.5 3.5 10.5 12.5" />
+          <path d="M10.5 12.5c-2.5-.3-4.6 1.4-4.8 3.9-.1 1.4-.7 2.6-2.2 3.4 3.7.8 7.3-.2 8.6-3 .7-1.5-.1-3.4-1.6-4.3z" />
+        </svg>
+      );
+    case "decorate":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 11.5h14M7.5 11.5V5.5a1.5 1.5 0 0 1 1.5-1.5h6a1.5 1.5 0 0 1 1.5 1.5v6" />
+          <path d="M3.5 11.5h17" />
+          <circle cx="12" cy="17" r="3.8" />
+        </svg>
+      );
+    case "orbit":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <ellipse cx="12" cy="12" rx="9" ry="4.2" />
+          <path d="M18.5 8.2l2.4.9-.8 2.4" />
+          <circle cx="12" cy="12" r="2.4" />
+        </svg>
+      );
+    case "hand":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v7M14 10.5V5.5a1.5 1.5 0 0 1 3 0V13" />
+          <path d="M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1.2a6 6 0 0 1-4.8-2.4L4 15.2a1.5 1.5 0 0 1 2.3-1.9L8 15" />
+        </svg>
+      );
+    case "home":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3.5 11 12 4l8.5 7" />
+          <path d="M5.8 9.4V20h12.4V9.4" />
+          <path d="M10 20v-5h4v5" />
+        </svg>
+      );
+    case "village":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2.5 12 7.5 8l5 4M4 11v8.5h7V11" />
+          <path d="M11.5 9.5 16.5 5.5l5 4M13 8.5v11h7v-11" />
+          <path d="M6.5 19.5v-3h2v3M15.5 19.5v-3.5h2v3.5" />
+        </svg>
+      );
+    case "train":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="5" y="3" width="14" height="13" rx="3" />
+          <path d="M5 10h14M9 6.5h6" />
+          <circle cx="8.5" cy="13" r="0.9" fill="currentColor" />
+          <circle cx="15.5" cy="13" r="0.9" fill="currentColor" />
+          <path d="M8 16l-2.5 4.5M16 16l2.5 4.5M7 19h10" />
+        </svg>
+      );
+    case "lock":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="5" y="10.5" width="14" height="10" rx="2.5" />
+          <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+          <path d="M12 14.5v2.5" />
+        </svg>
+      );
+    case "dice":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+          <rect x="4" y="4" width="16" height="16" rx="3.5" />
+          <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="15.5" cy="8.5" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="8.5" cy="15.5" r="1.2" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "hat":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M7.5 15V5.5A1.5 1.5 0 0 1 9 4h6a1.5 1.5 0 0 1 1.5 1.5V15" />
+          <path d="M3 15.5c0 1.7 4 3 9 3s9-1.3 9-3-4-2.5-9-2.5-9 .8-9 2.5z" />
+          <path d="M7.5 11.5h9" />
+        </svg>
+      );
+    case "scarf":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 7.5c2.5 2 13.5 2 16 0" />
+          <path d="M4 7.5c0 2.6 3.6 4.5 8 4.5s8-1.9 8-4.5" />
+          <path d="M13.5 12l1.5 8.5 3-.8-1.8-8.3" />
+          <path d="M15 20.5v1.5M16.5 20.1v1.5M18 19.7v1.5" opacity="0.7" />
+        </svg>
+      );
+    case "undo":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M9 7 4.5 11.5 9 16" />
+          <path d="M4.5 11.5H14a5.5 5.5 0 0 1 0 11h-2" transform="translate(0 -3)" />
+        </svg>
+      );
+    case "redo":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M15 7l4.5 4.5L15 16" />
+          <path d="M19.5 11.5H10a5.5 5.5 0 0 0 0 11h2" transform="translate(0 -3)" />
+        </svg>
+      );
+    case "back":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M19 12H5M11 6l-6 6 6 6" />
+        </svg>
+      );
+    case "next":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        </svg>
+      );
+    case "pencil":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 3L8 18.5z" />
+          <path d="M14 6.5l3 3" />
+        </svg>
+      );
+    case "help":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9.4 9.4a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.2-2.6 4" />
+          <circle cx="12" cy="17.3" r="0.6" fill="currentColor" />
+        </svg>
+      );
+    case "starOutline":
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+          <path d="M12 3.2l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.5l6-.7z" />
         </svg>
       );
   }

@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { thaiDate } from "@/lib/christmas/contest";
 import "./contest.css";
+import { Icon } from "./Icon";
 
 export type ContestInfo = {
   phase: "off" | "open" | "closed" | "announced";
@@ -75,7 +76,7 @@ export function ContestBox({ c, compact = false, onWinner }: { c: ContestInfo; c
                   <span className="xc-wname">
                     <b>{w.name}</b>
                     <small>
-                      {w.roomName} · ♥ {w.likes.toLocaleString("th-TH")}
+                      {w.roomName} · <Icon name="heart" size={11} /> {w.likes.toLocaleString("th-TH")}
                     </small>
                   </span>
                   <span className="xc-wprize">{baht(c.prizes[i])}</span>

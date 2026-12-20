@@ -409,10 +409,10 @@ export function CardStudio({
           <Icon name="plus" size={14} />
         </button>
         <button type="button" onClick={() => setTransform(t, host, { r: clamp(item.r - 15, -180, 180) })} aria-label="หมุนซ้าย">
-          ↺
+          <Icon name="undo" size={14} />
         </button>
         <button type="button" onClick={() => setTransform(t, host, { r: clamp(item.r + 15, -180, 180) })} aria-label="หมุนขวา">
-          ↻
+          <Icon name="redo" size={14} />
         </button>
         <button type="button" onClick={() => dupTarget(t, host)} aria-label="ทำสำเนา">
           สำเนา
@@ -478,7 +478,7 @@ export function CardStudio({
         <nav className="xcs-steps" aria-label="ขั้นตอน">
           {STEPS.map((s, i) => (
             <button key={s.key} type="button" className={`${i === step ? "is-on" : ""} ${stepDone[i] && i !== step ? "is-done" : ""} ${tried && ((i === 2 && !textOk) || (i === 4 && !nameOk)) ? "is-need" : ""}`} aria-current={i === step ? "step" : undefined} onClick={() => goStep(i)}>
-              <i>{stepDone[i] && i !== step ? "✓" : i + 1}</i>
+              <i>{stepDone[i] && i !== step ? <Icon name="check" size={12} /> : i + 1}</i>
               <span>
                 {s.label}
                 {(i === 2 || i === 4) && <em aria-label="จำเป็น">*</em>}
@@ -759,10 +759,13 @@ export function CardStudio({
                 </label>
                 <ul className="xcs-check">
                   <li className="is-ok">
-                    <i>✓</i> แบบการ์ด: {THEME_LABEL[spec.theme]}
+                    <i>
+                      <Icon name="check" size={12} />
+                    </i>{" "}
+                    แบบการ์ด: {THEME_LABEL[spec.theme]}
                   </li>
                   <li className={textOk ? "is-ok" : "is-bad"}>
-                    <i>{textOk ? "✓" : "!"}</i>
+                    <i>{textOk ? <Icon name="check" size={12} /> : "!"}</i>
                     {textOk ? `ข้อความ ${filled.length} กล่อง` : "ยังไม่มีข้อความอวยพร"}
                     {!textOk && (
                       <button type="button" onClick={() => goStep(2)}>
@@ -771,10 +774,13 @@ export function CardStudio({
                     )}
                   </li>
                   <li className="is-ok">
-                    <i>✓</i> ของตกแต่ง {spec.props.length + spec.envProps.length} ชิ้น
+                    <i>
+                      <Icon name="check" size={12} />
+                    </i>{" "}
+                    ของตกแต่ง {spec.props.length + spec.envProps.length} ชิ้น
                   </li>
                   <li className={nameOk ? "is-ok" : "is-bad"}>
-                    <i>{nameOk ? "✓" : "!"}</i>
+                    <i>{nameOk ? <Icon name="check" size={12} /> : "!"}</i>
                     {nameOk ? `ผู้ส่ง: ${spec.name}` : "ยังไม่ได้ใส่ชื่อผู้ส่ง"}
                   </li>
                 </ul>

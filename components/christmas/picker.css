@@ -1344,3 +1344,16 @@ html {
   .xpk-grid-in {
     gap: 8px;}
 }
+
+/* ไอคอน SVG อยู่บรรทัดเดียวกับตัวหนังสือ */
+.xpk-tabs button,
+.xpk-dest b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;}
+.xpk-dest b {
+  justify-content: flex-start;}
+.xpk-dest b .xicon,
+.xpk-tabs button .xicon {
+  flex: none;}

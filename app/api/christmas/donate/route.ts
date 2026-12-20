@@ -188,7 +188,7 @@ export async function POST(req: Request) {
     config.payMode === "manual" ? "รอโอนและยืนยัน" : config.payMode === "paynoi" ? "รอโอนผ่าน paynoi (ยืนยันอัตโนมัติ)" : config.payMode === "stripe" ? "รอชำระผ่าน Stripe (พร้อมเพย์หรือบัตร)" : "รอชำระผ่าน Omise";
   after(async () => {
     await writeLog({ type: "order", room: room.id, actor: maskIp(ip), text: `${label} ฿${amount} · ${name} · ${config.payMode} · รอชำระ` });
-    await notifyAdmin(`🛒 มีคำสั่งใหม่ ${label} ฿${amount} · ${name} · ห้อง ${room.name} · ${how}`);
+    await notifyAdmin(`มีคำสั่งใหม่ ${label} ฿${amount} · ${name} · ห้อง ${room.name} · ${how}`);
   });
   return NextResponse.json({ order: toPreview(base) });
 }

@@ -1564,7 +1564,7 @@ function VillageModeration({ dash, toast }: { dash: Dash; toast: (t: Toast["tone
                 <div style={{ display: "grid", minWidth: 0 }}>
                   <b>{x.name}</b>
                   <small>
-                    ♥ {x.likes} · แก้ {x.v} ครั้ง ·{" "}
+                    ถูกใจ {x.likes} · แก้ {x.v} ครั้ง ·{" "}
                     {x.ig && (
                       <>
                         <a href={`https://instagram.com/${x.ig}`} target="_blank" rel="noreferrer">

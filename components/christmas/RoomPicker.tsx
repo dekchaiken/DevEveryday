@@ -12,6 +12,7 @@ import { usePaged } from "./usePaged";
 import { thaiDate } from "@/lib/christmas/contest";
 import "./christmas.css";
 import "./picker.css";
+import { Icon } from "./Icon";
 
 type RoomInfo = RoomTheme & { online: number; capacity: number; hung: number };
 type Champion = { room: string; at: number };
@@ -195,11 +196,12 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
           {(
             [
               ["rooms", "เลือกจังหวัด"],
-              ["event", "กิจกรรม ⛄"],
+              ["event", "กิจกรรม"],
               ["race", "แข่งแขวน"],
             ] as [MobileTab, string][]
           ).map(([k, label]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>
+              <Icon name={k === "rooms" ? "home" : k === "event" ? "snowman" : "trophy"} size={16} />
               {label}
             </button>
           ))}
@@ -213,7 +215,7 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
               <span className="xpk-event-tag">EVENT · ใหม่</span>
               <div className="xpk-event-top">
                 <span className="xpk-event-art" aria-hidden>
-                  ⛄
+                  <Icon name="snowman" size={40} />
                 </span>
                 <div>
                   <h2>หมู่บ้านปั้นหิมะ</h2>
@@ -295,13 +297,14 @@ export default function RoomPicker({ fullRoom }: { fullRoom: string | null }) {
             <div className="xpk-dest" role="radiogroup" aria-label="จะไปที่ไหน">
               {(
                 [
-                  ["tree", "🎄 ต้นคริสต์มาส", "🎄 ต้นไม้", "แขวนคำอวยพร ส่งการ์ด"],
-                  ["village", "⛄ หมู่บ้านปั้นหิมะ", "⛄ หมู่บ้าน", "เดินชม กดหัวใจ นั่งรถไฟ"],
-                  ["studio", "✋ ปั้นตุ๊กตาของฉัน", "✋ ปั้นตุ๊กตา", "ร่วมประกวด เล่นฟรี"],
+                  ["tree", "ต้นคริสต์มาส", "ต้นไม้", "แขวนคำอวยพร ส่งการ์ด"],
+                  ["village", "หมู่บ้านปั้นหิมะ", "หมู่บ้าน", "เดินชม กดหัวใจ นั่งรถไฟ"],
+                  ["studio", "ปั้นตุ๊กตาของฉัน", "ปั้นตุ๊กตา", "ร่วมประกวด เล่นฟรี"],
                 ] as [Dest, string, string, string][]
               ).map(([k, label, short, sub]) => (
                 <button key={k} type="button" role="radio" aria-checked={dest === k} className={dest === k ? "is-on" : ""} onClick={() => setDest(k)} aria-label={label}>
                   <b>
+                    <Icon name={k === "tree" ? "tree" : k === "village" ? "village" : "hand"} size={17} />
                     <span className="xpk-long">{label}</span>
                     <span className="xpk-short">{short}</span>
                   </b>

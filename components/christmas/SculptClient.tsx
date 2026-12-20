@@ -15,6 +15,7 @@ import "./village.css";
 import { Coach, STUDIO_STEPS, useCoach } from "./Coach";
 import { Pager, swipeHandlers } from "./Pager";
 import { usePaged } from "./usePaged";
+import { Icon, type IconName } from "./Icon";
 
 // ฉากสามมิติโหลดเฉพาะฝั่งเบราว์เซอร์ หน้าจึงขึ้นเร็วและไม่พังตอนเรนเดอร์ฝั่งเซิร์ฟเวอร์
 const SculptStudio = dynamic(() => import("./SculptStudio"), {
@@ -22,29 +23,99 @@ const SculptStudio = dynamic(() => import("./SculptStudio"), {
   loading: () => <div className="xs-stage xv-loading">กำลังเตรียมลานหิมะ…</div>,
 });
 
-const TOOLS: { k: SculptTool; label: string; hint: string }[] = [
+// เครื่องมือในแถบล่าง: ไอคอน ชื่อ คำใบ้สั้นบนหัวจอ และการ์ดพรีวิว (ใช้ทำอะไร ใช้ยังไง แยกเมาส์/นิ้ว)
+type ToolInfo = { k: SculptTool; label: string; icon: IconName; hint: string; what: string; mouse: string; touch: string };
+const TOOLS: ToolInfo[] = [
   {
     k: "ball",
     label: "ปั้นก้อน",
-    hint: "กดค้างบนพื้นหรือบนก้อนเดิม ก้อนหิมะจะค่อย ๆ โต · ลากเพื่อย้าย · ปล่อยเพื่อวาง",
+    icon: "snowball",
+    hint: "กดบนพื้นแล้วลากเพื่อกลิ้งก้อนให้โต · ลากขึ้นไปบนก้อนเดิมแล้วปล่อยเพื่อซ้อน",
+    what: "กลิ้งก้อนหิมะบนพื้นให้โตขึ้นเรื่อย ๆ แล้วยกไปซ้อนเป็นตัวตุ๊กตา",
+    mouse: "กดเมาส์ค้างบนพื้นแล้วลากไปมา ก้อนจะกลิ้งและโตตามระยะทาง ลากขึ้นไปบนก้อนเดิมแล้วปล่อยเพื่อซ้อน",
+    touch: "แตะค้างบนพื้นแล้วลากนิ้วไปมา ก้อนจะกลิ้งและโตตามระยะทาง ลากขึ้นไปบนก้อนเดิมแล้วยกนิ้วเพื่อซ้อน",
   },
   {
     k: "add",
     label: "เติม",
+    icon: "addSnow",
     hint: "กดค้างหรือลากบนตัวเพื่อโปะหิมะ · กดบนพื้นเพื่อเริ่มก้อนใหม่",
+    what: "โปะหิมะเพิ่มทีละกำ ทำแก้มป่อง พุง แขนก้อนกลม",
+    mouse: "กดค้างหรือลากบนตัวตุ๊กตา กดค้างที่เดิมจะโปะหนาขึ้น ปรับขนาดแปรงได้ที่แถบด้านล่าง",
+    touch: "แตะค้างหรือลากนิ้วบนตัวตุ๊กตา แตะค้างที่เดิมจะโปะหนาขึ้น ปรับขนาดแปรงได้ที่แถบด้านล่าง",
   },
-  { k: "sub", label: "ขุด", hint: "ลากบนตัวเพื่อขุดออก ลากซ้ำที่เดิมจะลึกขึ้น" },
-  { k: "smooth", label: "เกลี่ย", hint: "ลากบนผิวที่ขรุขระให้เรียบเนียน" },
+  {
+    k: "sub",
+    label: "ขุด",
+    icon: "dig",
+    hint: "ลากบนตัวเพื่อขุดออก ลากซ้ำที่เดิมจะลึกขึ้น",
+    what: "ตักหิมะออก ทำเอว คอ หรือร่องต่าง ๆ",
+    mouse: "ลากเมาส์บนตัวตุ๊กตา ลากซ้ำที่เดิมจะลึกขึ้น",
+    touch: "ลากนิ้วบนตัวตุ๊กตา ลากซ้ำที่เดิมจะลึกขึ้น",
+  },
+  {
+    k: "smooth",
+    label: "เกลี่ย",
+    icon: "smooth",
+    hint: "ลากบนผิวที่ขรุขระให้เรียบเนียน",
+    what: "ลูบผิวหิมะให้เรียบ ลบรอยต่อระหว่างก้อน",
+    mouse: "ลากวนบนผิวที่ขรุขระหรือรอยต่อ ยิ่งลากนานยิ่งเนียน",
+    touch: "ลากนิ้ววนบนผิวที่ขรุขระหรือรอยต่อ ยิ่งลากนานยิ่งเนียน",
+  },
   {
     k: "drill",
     label: "เจาะ",
+    icon: "drill",
     hint: "แตะเพื่อเจาะรู หรือลากเพื่อสลักเป็นร่อง เช่น ปาก คิ้ว",
+    what: "เจาะรูหรือสลักร่อง สำหรับตา ปาก คิ้ว กระดุม",
+    mouse: "คลิกเพื่อเจาะรู กดค้างเพื่อเจาะลึก หรือลากเพื่อสลักเป็นเส้น",
+    touch: "แตะเพื่อเจาะรู แตะค้างเพื่อเจาะลึก หรือลากนิ้วเพื่อสลักเป็นเส้น",
   },
-  { k: "cut", label: "เลื่อย", hint: "ลากเส้นผ่านส่วนที่จะตัด ฝั่งที่เล็กกว่าจะถูกตัดทิ้ง" },
-  { k: "stamp", label: "แม่พิมพ์", hint: "เลือกรูปแล้วแตะบนตัว จะปั๊มเป็นลายนูน" },
-  { k: "paint", label: "ทาสี", hint: "เลือกสีแล้วลากบนตัว · สีขาวคือลบสีกลับเป็นหิมะ" },
-  { k: "deco", label: "ของแต่ง", hint: "เลือกของจากถาด แล้วแตะบนตัวตรงที่จะวาง" },
-  { k: "orbit", label: "หมุนดู", hint: "ลากเพื่อหมุนดูรอบตัว · ล้อเมาส์หรือสองนิ้วเพื่อซูม" },
+  {
+    k: "cut",
+    label: "เลื่อย",
+    icon: "saw",
+    hint: "ลากเส้นผ่านส่วนที่จะตัด ฝั่งที่เล็กกว่าจะถูกตัดทิ้ง",
+    what: "ตัดหิมะเป็นแนวตรง ทำฐานเรียบหรือหัวตัด",
+    mouse: "ลากเมาส์เป็นเส้นผ่านส่วนที่จะตัด ฝั่งที่เล็กกว่าจะถูกตัดทิ้ง",
+    touch: "ลากนิ้วเป็นเส้นผ่านส่วนที่จะตัด ฝั่งที่เล็กกว่าจะถูกตัดทิ้ง",
+  },
+  {
+    k: "stamp",
+    label: "แม่พิมพ์",
+    icon: "stamp",
+    hint: "เลือกรูปแล้วแตะบนตัว จะปั๊มเป็นลายนูน",
+    what: "ปั๊มลายนูน หัวใจ ดาว กล่อง วงกลม ลงบนตัว",
+    mouse: "เลือกรูปที่แถบด้านล่าง แล้วคลิกบนตัวตรงที่จะปั๊ม",
+    touch: "เลือกรูปที่แถบด้านล่าง แล้วแตะบนตัวตรงที่จะปั๊ม",
+  },
+  {
+    k: "paint",
+    label: "ทาสี",
+    icon: "brush",
+    hint: "เลือกสีแล้วลากบนตัว · สีขาวคือลบสีกลับเป็นหิมะ",
+    what: "ระบายสีบนหิมะ แก้มแดง ลายผ้า หรือแต้มจุด",
+    mouse: "เลือกสีด้านล่าง แล้วลากเมาส์บนตัว สีขาวใช้ลบสีกลับเป็นหิมะ",
+    touch: "เลือกสีด้านล่าง แล้วลากนิ้วบนตัว สีขาวใช้ลบสีกลับเป็นหิมะ",
+  },
+  {
+    k: "deco",
+    label: "ของแต่ง",
+    icon: "decorate",
+    hint: "เลือกของจากถาด แล้วแตะบนตัวตรงที่จะวาง",
+    what: "หมวก ผ้าพันคอ ตา จมูก และของประดับกว่า 40 ชิ้น",
+    mouse: "เลือกชิ้นจากถาดแล้วคลิกบนตัว คลิกชิ้นที่วางแล้วเพื่อปรับขนาด หมุน สี หรือลากลงถังขยะ",
+    touch: "เลือกชิ้นจากถาดแล้วแตะบนตัว แตะชิ้นที่วางแล้วเพื่อปรับขนาด หมุน หรือเปลี่ยนสี",
+  },
+  {
+    k: "orbit",
+    label: "หมุนดู",
+    icon: "orbit",
+    hint: "ลากเพื่อหมุนดูรอบตัว · ล้อเมาส์หรือสองนิ้วเพื่อซูม",
+    what: "หมุนกล้องดูรอบตัวตุ๊กตา ซูมเข้าออก",
+    mouse: "ลากเมาส์เพื่อหมุน หมุนล้อเมาส์เพื่อซูม (เครื่องมืออื่นใช้คลิกขวาลากเพื่อหมุนได้)",
+    touch: "ลากนิ้วเพื่อหมุน ใช้สองนิ้วถ่างหรือหุบเพื่อซูม (เครื่องมืออื่นใช้สองนิ้วหมุนได้)",
+  },
 ];
 
 // สีที่เข้ากับธีมคริสต์มาส ไม่ใช่วงล้อสีเต็มรูปแบบ จะได้ไม่ออกมาจัดจ้านเกินฉาก
@@ -87,6 +158,18 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
   const api = useRef<SculptApi | null>(null);
   const binRef = useRef<HTMLDivElement>(null);
   const coach = useCoach("xmas:coach:studio");
+  // การ์ดพรีวิวเครื่องมือ: เอาเมาส์ชี้ (คอม) หรือเลือกเครื่องมือ (มือถือ แสดงสักครู่แล้วหายเอง)
+  const [peek, setPeek] = useState<{ k: SculptTool; why: "hover" | "pick" } | null>(null);
+  const [touchUi, setTouchUi] = useState(false);
+  const peekTimer = useRef(0);
+  useEffect(() => setTouchUi(window.matchMedia("(pointer: coarse)").matches), []);
+  const showPeek = (k: SculptTool, why: "hover" | "pick") => {
+    window.clearTimeout(peekTimer.current);
+    setPeek({ k, why });
+    if (why === "pick") peekTimer.current = window.setTimeout(() => setPeek((p) => (p?.why === "pick" ? null : p)), 3200);
+  };
+  const hidePeek = (why: "hover" | "pick") => setPeek((p) => (p?.why === why ? null : p));
+  const peekTool = peek ? TOOLS.find((t) => t.k === peek.k) ?? null : null;
   const [state, setState] = useState<StudioState>({
     canUndo: false,
     canRedo: false,
@@ -288,7 +371,7 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
     <main className={state.selected ? "xv has-sel" : "xv"}>
       <header className="xv-top">
         <Link className="xv-btn" href={`/Christmas/village?room=${roomId}`} aria-label="กลับไปหมู่บ้าน">
-          ← <span className="xv-back-label">หมู่บ้าน</span>
+          <Icon name="back" size={16} /> <span className="xv-back-label">หมู่บ้าน</span>
         </Link>
         <div className="xv-title">
           <b>ลานปั้นหิมะ</b>
@@ -296,15 +379,15 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
         </div>
         <div className="xv-actions">
           <button type="button" className="xv-btn xv-help" onClick={coach.show} aria-label="วิธีเล่น">
-            <span aria-hidden>?</span>
+            <Icon name="help" size={17} />
             <span className="xv-lbl">วิธีเล่น</span>
           </button>
           <button type="button" className="xv-btn" onClick={() => api.current?.undo()} disabled={!state.canUndo} title="ย้อนกลับ (Ctrl+Z)" aria-label="ย้อนกลับ">
-            <span aria-hidden>↶</span>
+            <Icon name="undo" size={17} />
             <span className="xv-lbl">ย้อนกลับ</span>
           </button>
           <button type="button" className="xv-btn" onClick={() => api.current?.redo()} disabled={!state.canRedo} title="ทำซ้ำ (Ctrl+Y)" aria-label="ทำซ้ำ">
-            <span aria-hidden>↷</span>
+            <Icon name="redo" size={17} />
             <span className="xv-lbl">ทำซ้ำ</span>
           </button>
           <button type="button" className="xv-btn" onClick={() => setAskReset(true)}>
@@ -595,10 +678,38 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
             )
           )}
 
+          {peekTool && (
+            <div className="xv-peek" id="xv-peek" role="tooltip" key={peekTool.k}>
+              <span className={`xv-peek-art is-${peekTool.k}`} aria-hidden>
+                <Icon name={peekTool.icon} size={34} />
+              </span>
+              <span className="xv-peek-text">
+                <b>{peekTool.label}</b>
+                <small>{peekTool.what}</small>
+                <em>{touchUi ? peekTool.touch : peekTool.mouse}</em>
+              </span>
+            </div>
+          )}
           <nav className="xv-tools" role="radiogroup" aria-label="เครื่องมือ">
             {TOOLS.map((t) => (
-              <button key={t.k} type="button" role="radio" aria-checked={tool === t.k} className={tool === t.k ? "is-on" : ""} onClick={() => choose(t.k)}>
-                {t.label}
+              <button
+                key={t.k}
+                type="button"
+                role="radio"
+                aria-checked={tool === t.k}
+                className={tool === t.k ? "is-on" : ""}
+                onClick={() => {
+                  choose(t.k);
+                  showPeek(t.k, "pick");
+                }}
+                onPointerEnter={(e) => e.pointerType === "mouse" && showPeek(t.k, "hover")}
+                onPointerLeave={(e) => e.pointerType === "mouse" && hidePeek("hover")}
+                onFocus={() => showPeek(t.k, "hover")}
+                onBlur={() => hidePeek("hover")}
+                aria-describedby={peek?.k === t.k ? "xv-peek" : undefined}
+              >
+                <Icon name={t.icon} size={18} />
+                <span>{t.label}</span>
               </button>
             ))}
           </nav>

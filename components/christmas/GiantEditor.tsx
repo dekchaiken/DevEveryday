@@ -35,6 +35,7 @@ import { CELL, LAND_R, TREE_CORE_R } from "@/lib/christmas/grid";
 import { DECOR_SPOTS, GIANT_POSITIONS, ZONE, ZONE_GATE } from "@/lib/christmas/slots";
 import { AVENUE_ANGLES, AVENUE_FROM, AVENUE_HALF, AVENUE_TO, PLAZA_FEATURES } from "@/lib/christmas/layout";
 import { DioramaViewer } from "./DioramaViewer";
+import { Icon } from "./Icon";
 
 const COLOR_LABEL: Record<string, string> = {
   cream: "ครีม", red: "แดง", mint: "มิ้นต์", sky: "ฟ้า", pink: "ชมพู", wood: "ไม้", white: "ขาว", forest: "เขียวเข้ม", navy: "กรมท่า", berry: "เบอร์รี่", black: "ดำ", gold: "ทอง",
@@ -154,7 +155,12 @@ function Row({ title, options, value, allowed, onPick, onLocked, labels, swatch 
             <button key={o} type="button" role="radio" aria-checked={value === o} className={`${value === o ? "is-on" : ""} ${ok ? "" : "is-locked"}`} onClick={() => (ok ? onPick(o) : onLocked(o))}>
               {swatch && hexOf(o) && <i className="xgh-dot" style={{ background: hexOf(o) }} aria-hidden />}
               {labels?.[o] ?? COLOR_LABEL[o] ?? o}
-              {!ok && <span aria-label="ล็อก"> 🔒</span>}
+              {!ok && (
+                <span aria-label="ล็อก" className="xicon-inline">
+                  {" "}
+                  <Icon name="lock" size={13} />
+                </span>
+              )}
             </button>
           );
         })}
@@ -342,7 +348,7 @@ export function GiantEditor(p: GiantEditorProps) {
             </button>
           ))}
           <button type="button" className="xgh-dice" onClick={shuffle} title="สุ่มแต่งทั้งหลังตามแพ็กเกจ">
-            🎲 สุ่ม
+            <Icon name="dice" size={15} /> สุ่ม
           </button>
         </div>
         <div className="xgh-panel" role="tabpanel">
@@ -487,7 +493,13 @@ export function GiantEditor(p: GiantEditorProps) {
       )}
       <nav className="xgh-nav" aria-label="ขั้นตอน">
         <button type="button" className="xgh-btn is-ghost" onClick={() => (step === 0 ? p.onBack() : setStep(step - 1))}>
-          {step === 0 ? "← เมนู" : "ย้อนกลับ"}
+          {step === 0 ? (
+            <>
+              <Icon name="back" size={14} /> เมนู
+            </>
+          ) : (
+            "ย้อนกลับ"
+          )}
         </button>
         <span className="xgh-count">ขั้นที่ {step + 1}/3</span>
         {step < 2 ? (

@@ -95,7 +95,7 @@ const PART_VIEW: Partial<Record<SnowPartKey, SnowView>> = {
   legs: "feet",
 };
 const GROUP_FOCUS = ["head", "body", "full"] as const;
-const GROUP_ICON = ["🎩", "🧣", "🎁"];
+const GROUP_ICON = ["hat", "scarf", "gift"] as const;
 // สีบนปุ่มตัวเลือกแบบสี (ลายผ้าใช้สีหลักของลาย)
 const SWATCH: Record<string, string> = {
   auto: "conic-gradient(#c81e3a 0 25%, #24242c 0 50%, #1f7a4d 0 75%, #e0b44c 0)",
@@ -306,10 +306,10 @@ export function DecorModal({
               <span className="xmas-mk-name">{name.trim() || "ตุ๊กตาของคุณ"}</span>
               <div className="xmas-mk2-stage-tools">
                 <button type="button" onClick={() => setParts(randomSnow())} title="สุ่มชุดแต่งใหม่">
-                  🎲 สุ่มชุดแต่ง
+                  <Icon name="dice" size={15} /> สุ่มชุดแต่ง
                 </button>
                 <button type="button" onClick={() => setParts(DEFAULT_SNOW)} title="กลับเป็นแบบเริ่มต้น">
-                  ↺ เริ่มใหม่
+                  <Icon name="reset" size={15} /> เริ่มใหม่
                 </button>
               </div>
               <span className="xmas-mk2-hint">ลากเพื่อหมุนดู</span>
@@ -363,7 +363,7 @@ export function DecorModal({
               {SNOW_GROUPS.map((title, i) => (
                 <button key={title} type="button" role="tab" aria-selected={section === i} className={section === i ? "is-on" : ""} onClick={() => setSection(i)}>
                   <span className="xmas-mk-tab-num" aria-hidden>
-                    {GROUP_ICON[i]}
+                    <Icon name={GROUP_ICON[i]} size={16} />
                   </span>
                   <span className="xmas-mk-tab-long">{title}</span>
                   <span className="xmas-mk-tab-short">{title.split(" ")[0]}</span>

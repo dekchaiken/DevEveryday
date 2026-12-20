@@ -497,9 +497,12 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       ring.scale.setScalar(r);
     };
 
-    // ---------- ปั้นก้อน: กดค้างแล้วก้อนค่อย ๆ โตจากจุดที่กด ลากเพื่อย้าย ปล่อยแล้วติดกับพื้นหรือก้อนเดิม ----------
-    // ระหว่างกดยังเป็นก้อนตัวอย่างแยก (ไม่ได้ใส่ลงเนื้อหิมะ) จะได้ลากย้ายบนผิวเดิมได้ ปล่อยค่อยใส่จริงเป็นแปรงเดียว
-    const BALL_MIN = 0.07, BALL_MAX = 0.48, BALL_RATE = 0.2; // เมตร และเมตรต่อวินาที
+    // ---------- ปั้นก้อน: กลิ้งบนพื้นหิมะให้ก้อนโต เหมือนปั้นตุ๊กตาหิมะจริง ----------
+    // กดบนพื้นแล้วลาก: ก้อนกลิ้งตามมือ หมุนจริง โตขึ้นตามระยะที่กลิ้ง ทิ้งรอยทางบนหิมะ
+    // ลากก้อนขึ้นไปบนก้อนเดิมแล้วปล่อย = ยกขึ้นไปซ้อน · กดบนก้อนเดิมค้างไว้ = โปะก้อนเล็กเพิ่ม (หัว แขน)
+    // ระหว่างกดยังเป็นก้อนตัวอย่างแยก (ไม่ได้ใส่ลงเนื้อหิมะ) ปล่อยค่อยใส่จริงเป็นแปรงเดียว
+    const BALL_MIN = 0.07, BALL_MAX = 0.48, BALL_RATE = 0.2; // เมตร และเมตรต่อวินาที (โปะบนก้อนเดิม)
+    const ROLL_K = 0.09; // ก้อนโตขึ้นกี่เมตรต่อระยะกลิ้งหนึ่งเมตร (ลดลงเมื่อก้อนใหญ่ เหมือนของจริง)
     const ballMat = sculptSnowMaterial();
     ballMat.vertexColors = false;
     const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), ballMat);
@@ -510,7 +513,31 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     const snowfall = createSnowfall({ count: coarse ? 1100 : 2200, box: [14, 8, 14], size: 0.035, speed: 0.6 });
     scene.add(snowfall.points);
     const snowAt = new THREE.Vector3();
-    const ball = { on: false, r: BALL_MIN, p: new THREE.Vector3(), n: new THREE.Vector3(0, 1, 0), c: new THREE.Vector3() };
+    const ball = { on: false, r: BALL_MIN, p: new THREE.Vector3(), n: new THREE.Vector3(0, 1, 0), c: new THREE.Vector3(), surface: "ground" as "ground" | "snow", moving: 0, rolled: 0 };
+    // รอยกลิ้งบนหิมะ: แผ่นวงกลมสีหิมะอัดแน่น (ฟ้าอ่อน) วางตามทาง จางหายหลังปล่อย
+    const TRAIL_N = 360;
+    const trailMat = new THREE.MeshStandardMaterial({ color: 0xb4c6dc, roughness: 1, transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const trail = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), trailMat, TRAIL_N);
+    trail.count = 0;
+    trail.frustumCulled = false;
+    trail.renderOrder = 1;
+    scene.add(trail);
+    let trailFade = 0;
+    const trailM = new THREE.Matrix4();
+    const lastTrail = new THREE.Vector3(1e9, 0, 0);
+    const addTrail = (x: number, z: number, r: number) => {
+      if (Math.hypot(x - lastTrail.x, z - lastTrail.z) < r * 0.35) return;
+      lastTrail.set(x, 0, z);
+      const i = trail.count < TRAIL_N ? trail.count++ : Math.floor(Math.random() * TRAIL_N);
+      trailM.compose(new THREE.Vector3(x, 0.006, z), new THREE.Quaternion(), new THREE.Vector3(r * 0.75, 1, r * 0.75));
+      trail.setMatrixAt(i, trailM);
+      trail.instanceMatrix.needsUpdate = true;
+      trailMat.opacity = 0.7;
+      trailFade = 0;
+    };
+    const rollQ = new THREE.Quaternion();
+    const rollAxis = new THREE.Vector3();
+    const rollDir = new THREE.Vector3();
     // จุดศูนย์กลางก้อนจากจุดแตะ: จมลงในผิวเดิมนิดหนึ่งให้เชื่อมกันเนียน
     const ballCenter = () => ball.c.copy(ball.p).addScaledVector(ball.n, ball.r * 0.8);
     // ขนาดใหญ่สุดที่ยังอยู่ในลานปั้น (ตารางกว้าง 2.24 เมตร สูงราว 2.1 เมตร)
@@ -632,10 +659,16 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         ball.r = BALL_MIN;
         ball.p.copy(hitP);
         ball.n.copy(hitN);
+        ball.surface = on;
+        ball.moving = 0;
+        ball.rolled = 0;
+        ballMesh.quaternion.identity();
         ballMesh.visible = true;
+        trail.count = 0;
+        lastTrail.set(1e9, 0, 0);
         drag = { t: "ball" };
         renderer.domElement.setPointerCapture?.(e.pointerId);
-        cbs.current.onHint("กดค้างให้ก้อนโต · ลากเพื่อย้าย · ปล่อยเพื่อวาง");
+        cbs.current.onHint(on === "ground" ? "ลากไปบนพื้นหิมะเพื่อกลิ้งให้ก้อนโต · ลากขึ้นไปบนก้อนเดิมแล้วปล่อยเพื่อซ้อน" : "กดค้างไว้ให้ก้อนเล็กโตขึ้น · ปล่อยเพื่อติดกับก้อนเดิม");
         return;
       }
       drag = { t: "sculpt", on };
@@ -698,6 +731,27 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       renderer.domElement.style.cursor = handOn ? "none" : "";
       if (drag?.t === "ball") {
         if (on) {
+          if (on === "ground") {
+            // ก้อนต้องอยู่ในลานปั้นทั้งลูก
+            const lim = 1.06 - ball.r;
+            hitP.x = Math.max(-lim, Math.min(lim, hitP.x));
+            hitP.z = Math.max(-lim, Math.min(lim, hitP.z));
+          }
+          if (on === "ground" && ball.surface === "ground") {
+            // กลิ้งบนพื้น: ระยะที่เคลื่อน = ระยะที่ผิวก้อนสัมผัสพื้น → ก้อนโต และหมุนตามทิศที่กลิ้ง
+            rollDir.set(hitP.x - ball.p.x, 0, hitP.z - ball.p.z);
+            const dist = rollDir.length();
+            if (dist > 1e-4) {
+              ball.r = Math.min(ballLimit(), ball.r + dist * ROLL_K * Math.max(0.15, 1 - ball.r / (BALL_MAX * 1.35)));
+              rollAxis.set(rollDir.z, 0, -rollDir.x).normalize();
+              rollQ.setFromAxisAngle(rollAxis, dist / Math.max(ball.r, 0.05));
+              ballMesh.quaternion.premultiply(rollQ);
+              ball.moving = 0.18;
+              ball.rolled += dist;
+              addTrail(hitP.x, hitP.z, ball.r);
+            }
+          }
+          ball.surface = on;
           ball.p.copy(hitP);
           ball.n.copy(hitN);
         }
@@ -736,7 +790,8 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         doStroke(st);
         push({ t: "s", list: [st] });
         puffs.emit(ball.p, ball.n, 10);
-        cbs.current.onHint("วางแล้ว · กดค้างบนก้อนเพื่อซ้อนก้อนใหม่ หรือใช้เติม/เกลี่ยปั้นรูปทรงต่อ");
+        trailFade = 0.001;
+        cbs.current.onHint("วางแล้ว · กลิ้งก้อนใหม่บนพื้น แล้วลากขึ้นไปวางบนก้อนนี้เพื่อซ้อน");
         return;
       }
       if (d.t === "sculpt") {
@@ -1064,7 +1119,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         disposeProp(o);
         return out;
       },
-      hand: () => ({ visible: glove.group.visible, ball: ball.on, r: ball.r, cursor: renderer.domElement.style.cursor }),
+      hand: () => ({ visible: glove.group.visible, ball: ball.on, r: ball.r, cursor: renderer.domElement.style.cursor, rolled: ball.rolled, trail: trail.count }),
       // จุดในฉากอยู่ตรงไหนบนจอ ให้สคริปต์ทดสอบเล็งแตะส่วนต่าง ๆ ของตัวได้แม่น
       project: (x: number, y: number, z: number) => {
         const v = new THREE.Vector3(x, y, z).project(camera);
@@ -1080,6 +1135,9 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       renderer.domElement.style.height = "100%";
       overlay.setAttribute("viewBox", `0 0 ${w} ${h}`);
       camera.aspect = w / Math.max(1, h);
+      // มือถือแนวตั้ง: เลื่อนภาพฉากขึ้นให้ตัวตุ๊กตาทั้งตัวอยู่เหนือแถบเครื่องมือด้านล่าง (ไม่ถูกปุ่มบังครึ่งล่าง)
+      if (w < 820 && h > w) camera.setViewOffset(w, h, 0, Math.round(h * 0.17), w, h);
+      else camera.clearViewOffset();
       camera.updateProjectionMatrix();
     };
     resize();
@@ -1094,18 +1152,35 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       prevNow = now;
       // ปั้นก้อน: ก้อนโตขึ้นเรื่อย ๆ ระหว่างกด จนถึงขนาดที่ยังอยู่ในลาน ตบ ๆ ให้แน่นเป็นจังหวะ
       if (ball.on) {
-        ball.r = Math.min(ballLimit(), ball.r + BALL_RATE * dt * (1 - ball.r / (BALL_MAX * 1.4)));
+        // บนก้อนเดิม (ยกมาวางหรือกดตรงนั้น): กดค้างให้โตช้า ๆ แบบโปะหิมะ · บนพื้น: โตจากการกลิ้งเท่านั้น
+        if (ball.surface === "snow") ball.r = Math.min(ballLimit(), ball.r + BALL_RATE * dt * (1 - ball.r / (BALL_MAX * 1.4)));
+        else ball.r = Math.min(ballLimit(), ball.r);
+        ball.moving = Math.max(0, ball.moving - dt);
         ballCenter();
-        const wob = reduced ? 1 : 1 + Math.sin(now / 55) * 0.012;
+        const wob = reduced || ball.surface === "ground" ? 1 : 1 + Math.sin(now / 55) * 0.012;
         ballMesh.position.copy(ball.c);
         ballMesh.scale.set(ball.r * wob, ball.r * (2 - wob), ball.r * wob);
         handP.copy(ball.c).addScaledVector(ball.n, ball.r * 0.2);
         handN.copy(ball.n);
         handOn = true;
+        if (ball.moving > 0 && now - lastPuff > 110) {
+          puffs.emit(ball.p, ball.n, 2);
+          lastPuff = now;
+        }
+      }
+      // รอยกลิ้งค่อย ๆ จางหลังปล่อยก้อน
+      if (trailFade > 0 && trail.count) {
+        trailFade += dt;
+        trailMat.opacity = Math.max(0, 0.7 * (1 - trailFade / 1.6));
+        if (trailFade > 1.6) {
+          trail.count = 0;
+          trailFade = 0;
+        }
       }
       // มือถุงมือ: ตบตอนเติม/ปั้นก้อน ถูตอนเกลี่ย ตักตอนขุด ลอยเฉย ๆ ตอนชี้
       const pressing = ball.on || drag?.t === "sculpt";
-      const mode: HandMode = !pressing ? "idle" : tool === "smooth" ? "rub" : tool === "sub" ? "scoop" : "pat";
+      // กลิ้งก้อนบนพื้น = มือดันถูไปตามทาง
+      const mode: HandMode = !pressing ? "idle" : tool === "smooth" || (ball.on && ball.surface === "ground") ? "rub" : tool === "sub" ? "scoop" : "pat";
       glove.group.visible = handOn && HAND_TOOLS.includes(tool);
       if (glove.group.visible) {
         const at = ball.on ? tmp.copy(ball.c).addScaledVector(ball.n, ball.r) : handP;
@@ -1147,6 +1222,8 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       snowfall.dispose();
       puffs.dispose();
       ballMesh.geometry.dispose();
+      trail.geometry.dispose();
+      trailMat.dispose();
       ballMat.dispose();
       for (const c of itemGroup.children) disposeProp(c);
       for (const c of chunks) c?.geometry.dispose();
