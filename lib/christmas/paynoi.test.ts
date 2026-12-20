@@ -17,3 +17,9 @@ test("ไม่ยืนยันเมื่อยังรอ ยอดไม�
   assert.equal(paynoiMatches(base, 1900), false);
   assert.equal(paynoiMatches(base, undefined), false);
 });
+
+test("ยอดสตางค์ที่เป็นทศนิยมลอยตัวยังจับคู่ได้ (คำสั่งเก่าที่เก็บ 1900.9999999999998 ไว้)", () => {
+  assert.equal(paynoiMatches({ ...base, amountSatang: 1901 }, 1900.9999999999998), true);
+  assert.equal(paynoiMatches({ ...base, amountSatang: 1900.9999999999998 }, 1901), true);
+  assert.equal(paynoiMatches({ ...base, amountSatang: 1902 }, 1900.9999999999998), false);
+});
