@@ -22,6 +22,7 @@ import { createSnowfall } from "./snowfall";
 import { sculptSnowMaterial, snowFluffy, snowUV } from "./sculptSnow";
 import { buildXmasTrain } from "./xmasTrain";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { NIGHT_SKY_FS, bulbPoints, fairyMaterial, fenceGeometry, stringLights, treeSpiral } from "./villageNight";
 
 // รวมรูปทรงย่อยเป็นชิ้นเดียว (ถ้ารวมไม่ได้คืนชิ้นว่าง ฉากไม่พัง)
 const mergeGeometriesSafe = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts) ?? new THREE.BufferGeometry();
@@ -100,7 +101,8 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarse ? 1.5 : 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.95;
+    // หมู่บ้านยามค่ำคืน: แสงจันทร์ฟ้าเย็น หน้าต่างและไฟประดับอุ่น ๆ
+    renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const el = renderer.domElement;
@@ -109,9 +111,9 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
     mount.appendChild(el);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0xdde6f0, 34, 120);
+    scene.fog = new THREE.Fog(0x1c2a48, 28, 110);
     const kit = createRealKit(renderer, { small: coarse });
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.2;
     void kit.env.then((t) => t && (scene.environment = t));
 
     // ---------- ฟ้า ภูเขา พื้น ----------
@@ -124,19 +126,9 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
           side: THREE.BackSide,
           depthWrite: false,
           fog: false,
-          uniforms: { top: { value: new THREE.Color(0x7fa3c9) }, mid: { value: new THREE.Color(0xdfe7f1) }, warm: { value: new THREE.Color(0xf7dcc0) } },
+          uniforms: { top: { value: new THREE.Color(0x060d22) }, mid: { value: new THREE.Color(0x1b2d55) }, warm: { value: new THREE.Color(0x6a4a5e) }, uTime: { value: 0 } },
           vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-          fragmentShader: `
-            varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 warm;
-            void main(){
-              vec3 d = normalize(vP);
-              float h = max(d.y, 0.0);
-              vec3 c = mix(mid, top, pow(h, 0.6));
-              // แสงเย็นอุ่นที่ขอบฟ้าฝั่งพระอาทิตย์ (ซ้ายหน้า)
-              float sunSide = max(dot(normalize(vec3(-0.7, 0.0, 0.7)), normalize(vec3(d.x, 0.0, d.z))), 0.0);
-              c = mix(c, warm, pow(1.0 - h, 6.0) * pow(sunSide, 2.0) * 0.8);
-              gl_FragColor = vec4(c, 1.0);
-            }`,
+          fragmentShader: NIGHT_SKY_FS,
         }),
       ),
     );
@@ -194,7 +186,8 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
 
     // ---------- แสง ----------
     // แดดบ่ายต่ำสีอุ่นจากซ้ายหน้า เงาทอดยาวไปทางขวาหลัง กล่องเงาเลื่อนตามกล้อง เงาจึงคมทุกที่
-    const sun = new THREE.DirectionalLight(0xffe0bb, 2.1);
+    // แสงจันทร์ (ใช้ชื่อเดิม sun) ฟ้าเย็นจากขวาหลัง เงาทอดมาทางกล้อง ขอบตุ๊กตาเป็นประกายเงิน
+    const sun = new THREE.DirectionalLight(0xa9c2ff, 0.95);
     sun.castShadow = true;
     sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
     sun.shadow.radius = 3;
@@ -203,18 +196,45 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
     const sc = sun.shadow.camera;
     sc.left = -18; sc.right = 18; sc.top = 14; sc.bottom = -10; sc.near = 1; sc.far = 70;
     scene.add(sun, sun.target);
-    scene.add(new THREE.HemisphereLight(0xbcd3ee, 0xeee6dc, 0.5));
-    const SUN_OFF = new THREE.Vector3(-16, 15, 14);
+    scene.add(new THREE.HemisphereLight(0x4a6aa8, 0x1b2233, 0.5));
+    const SUN_OFF = new THREE.Vector3(10, 16, -14);
+    // ไฟส่องตุ๊กตา: ไฟอุ่นจำนวนคงที่ (เปลี่ยนจำนวนไฟระหว่างเล่นจะต้องคอมไพล์เชดเดอร์ใหม่)
+    // เลื่อนไปอยู่หน้าตุ๊กตาตัวที่ใกล้กล้องที่สุดทุกเฟรม เหมือนมีโคมส่องแต่ละตัว
+    const DOLL_LIGHTS = coarse ? 4 : 7;
+    const dollLights = Array.from({ length: DOLL_LIGHTS }, () => {
+      const l = new THREE.PointLight(0xffc98a, 5.5, 7, 1.6);
+      scene.add(l);
+      return l;
+    });
+    // ไฟดวงเล็กกะพริบ (ใช้วัสดุเดียวทั้งฉาก)
+    const fairy = keep(fairyMaterial(kit.glowTexture, coarse, renderer.getPixelRatio()));
+    // รั้วไม้ริมทางฝั่งตรงข้ามรางและเสาโคมเตี้ยริมราง: รูปทรงยาวเท่าหนึ่งช่วงฉาก ใช้ร่วมทุกช่วง
+    const FENCE_Z = 7.4;
+    const fenceGeo = fenceGeometry(TILE, 1.7);
+    keep(fenceGeo.wood);
+    keep(fenceGeo.snow);
+    const fenceWood = keep(new THREE.MeshStandardMaterial({ color: 0x6b4a30, roughness: 0.85 }));
+    const BOLLARD_Z = RAIL_Z - 0.95;
+    // เสาโคมเตี้ยสีทองเหลืองหม่น (เดิมดำทึบ ดูเป็นแท่งดำตรงหน้ากล้อง)
+    const bollardMat = keep(new THREE.MeshStandardMaterial({ color: 0xb08a4a, metalness: 0.8, roughness: 0.35 }));
+    const bollardGeo = keep(
+      mergeGeometries(
+        Array.from({ length: 4 }, (_, j) => [
+          new THREE.CylinderGeometry(0.022, 0.03, 0.36, 8).translate(S * (j + 0.5), 0.18, 0),
+          new THREE.CylinderGeometry(0.05, 0.04, 0.05, 10).translate(S * (j + 0.5), 0.375, 0),
+        ]).flat(),
+      )!,
+    );
 
     // ---------- ฉากเป็นช่วง ๆ ----------
     // สีทาบ้านไม้แบบหมู่บ้านหิมะทางเหนือ: แดงฟาลู ครีม เหลืองมัสตาร์ด ฟ้าเทา เขียวสน ขาวนวล
     const TINTS = [0xa8322a, 0xf0e2c4, 0xd9a63e, 0x6f8fae, 0x4f7a5c, 0xf4efe6];
     const DOORS = [0x7c1d24, 0x1f4d34, 0x23324f, 0x5a2d16];
-    type Tile = { group: THREE.Group; trees: { kind: number; m: THREE.Matrix4 }[]; fire: THREE.Sprite | null };
+    type Tile = { group: THREE.Group; trees: { kind: number; m: THREE.Matrix4 }[]; fire: THREE.Sprite | null; bulbs: THREE.Points | null };
     const tiles = new Map<number, Tile>();
     let models: Awaited<typeof kit.models> | null = null;
     const treeMeshes = kit.trees.map((t) => {
-      const m = new THREE.InstancedMesh(t.geo, kit.treeMaterials, 260);
+      const m = new THREE.InstancedMesh(t.geo, kit.treeMaterials, 720);
       m.castShadow = true;
       m.receiveShadow = true;
       m.count = 0;
@@ -255,6 +275,42 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       plant(x0 + r() * 2.2, HOUSE_Z + 0.5 + r() * 2.5, 0.75 + r() * 0.3);
       if (r() < 0.5) plant(x0 + TILE * (0.2 + r() * 0.6), -5.5 - r() * 1.5, 0.5 + r() * 0.2);
       for (let n = 0; n < 6; n++) plant(x0 + r() * TILE, HOUSE_Z - 6 - r() * 24, 0.85 + r() * 0.55);
+
+      // ---------- ฝั่งตรงข้ามราง: รั้วไม้มีไฟประดับ บ้านอีกแถวหันหน้าเข้าราง ต้นสนพันไฟ ป่าด้านหลัง ----------
+      // อยู่หลังกล้องตอนเดินดูปกติ (ไม่บังตุ๊กตา) เห็นตอนนั่งรถไฟแล้วหันมอง
+      const bulbs = { p: [] as number[], c: [] as number[], ph: [] as number[] };
+      const fw = new THREE.Mesh(fenceGeo.wood, fenceWood);
+      fw.position.set(x0, 0, FENCE_Z);
+      fw.castShadow = true;
+      fw.receiveShadow = true;
+      g.add(fw);
+      const fs = new THREE.Mesh(fenceGeo.snow, kit.mats.core);
+      fs.position.set(x0, 0, FENCE_Z);
+      g.add(fs);
+      for (let x = 0; x < TILE - 1e-6; x += 1.7) stringLights(bulbs, new THREE.Vector3(x0 + x, 0.98, FENCE_Z - 0.04), new THREE.Vector3(x0 + x + 1.7, 0.98, FENCE_Z - 0.04), 0.16, 0.24, false, k * 13 + Math.round(x * 3));
+      const look2: HouseLook = {
+        tint: TINTS[Math.floor(r() * TINTS.length)],
+        door: DOORS[Math.floor(r() * DOORS.length)],
+        width: 5.2 + r() * 1.6,
+        depth: 4.4 + r() * 0.8,
+        seed: k + 1000,
+      };
+      const h2 = kit.house(look2);
+      h2.position.set(x0 + TILE * 0.5 + (r() - 0.5) * 2.5, 0, 15.5 + r() * 1.5);
+      h2.rotation.y = Math.PI + (r() - 0.5) * 0.12;
+      g.add(h2);
+      // ต้นสนพันไฟหน้าบ้านฝั่งตรงข้าม (ต้นเล็ก) และป่าด้านหลัง
+      const decoX = x0 + (r() < 0.5 ? TILE * 0.12 : TILE * 0.88), decoZ = 11.2 + r() * 1.2;
+      const decoS = 0.55 + r() * 0.15;
+      plant(decoX, decoZ, decoS);
+      const kind = trees[trees.length - 1].kind;
+      treeSpiral(bulbs, decoX, decoZ, kit.trees[kind].height * decoS, kit.trees[kind].height * decoS * 0.33, k * 7);
+      for (let n = 0; n < 5; n++) plant(x0 + r() * TILE, 23 + r() * 18, 0.85 + r() * 0.55);
+      // โคมเตี้ยริมราง ต่อกันด้วยสายไฟอุ่น ผ่านใกล้ ๆ ตอนรถไฟวิ่ง (ไม่สูงพอจะบังป้ายชื่อตุ๊กตา)
+      const bol = new THREE.Mesh(bollardGeo, bollardMat);
+      bol.position.set(x0, 0, BOLLARD_Z);
+      g.add(bol);
+      for (let j = 0; j < 4; j++) stringLights(bulbs, new THREE.Vector3(x0 + S * (j + 0.5), 0.37, BOLLARD_Z), new THREE.Vector3(x0 + S * (j + 1.5), 0.37, BOLLARD_Z), 0.1, 0.3, true, k * 5 + j);
       // เสาไฟจริงระหว่างตุ๊กตา ม้านั่งบ้าง ลังไม้กับกองไฟหน้าบ้านบ้าง
       let fire: THREE.Sprite | null = null;
       if (models) {
@@ -290,13 +346,33 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
           g.add(fire);
         }
       }
+      // ดวงไฟของเสาโคมเตี้ย (หัวเสา) เป็นไฟอุ่นด้วย
+      for (let j = 0; j < 4; j++) {
+        bulbs.p.push(x0 + S * (j + 0.5), 0.42, BOLLARD_Z);
+        bulbs.c.push(1, 0.78, 0.45);
+        bulbs.ph.push(((k * 0.3 + j * 0.21) % 1 + 1) % 1);
+      }
+      const pts = bulbPoints(bulbs, fairy);
+      g.add(pts);
+      if (models) {
+        // เสาไฟฝั่งตรงข้ามราง
+        const lamp2 = models.lamp.clone();
+        lamp2.position.set(x0 + S * 2.5, 0, 9.4);
+        lamp2.rotation.y = Math.PI;
+        g.add(lamp2);
+        const lg2 = new THREE.Sprite(kit.mats.glow);
+        lg2.position.set(x0 + S * 2.5 - 0.2, 3.55, 9.4);
+        lg2.scale.setScalar(1.6);
+        g.add(lg2);
+      }
       scene.add(g);
-      return { group: g, trees, fire };
+      return { group: g, trees, fire, bulbs: pts };
     };
     const dropTile = (t: Tile) => {
       scene.remove(t.group);
       // รูปทรงกับวัสดุทั้งหมดใช้ร่วมกันในชุดเครื่องมือ คืนเฉพาะวัสดุไฟกองที่สร้างต่อช่วง
       if (t.fire) (t.fire.material as THREE.Material).dispose();
+      t.bulbs?.geometry.dispose();
     };
     let tileLo = 0, tileHi = -1;
     const syncTiles = (x: number, force = false) => {
@@ -967,6 +1043,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
     // หิมะโปรยรอบกล้อง: เกล็ดใกล้ใหญ่นุ่ม เกล็ดไกลเล็ก คิดในการ์ดจอทั้งหมด
     const snow = createSnowfall({ count: coarse ? 2400 : 5000, box: [30, 12, 26], size: 0.045, speed: 0.75 });
     const snowAt = new THREE.Vector3();
+    const lookV = new THREE.Vector3();
     scene.add(snow.points);
 
     const resize = () => {
@@ -1085,7 +1162,24 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
           rising.splice(k, 1);
         }
       }
-      snow.update(time, snowAt.set(camera.position.x, 0, camera.position.z - 6), renderer.domElement.height, camera.fov);
+      // หิมะตกรอบจุดที่กล้องมองอยู่ (หันไปฝั่งตรงข้ามรางตอนนั่งรถไฟก็ยังเห็นหิมะ)
+      lookV.subVectors(camLook, camPos).setY(0);
+      if (lookV.lengthSq() > 1e-6) lookV.normalize();
+      snow.update(time, snowAt.set(camera.position.x + lookV.x * 6, 0, camera.position.z + lookV.z * 6), renderer.domElement.height, camera.fov);
+      fairy.uniforms.uTime.value = reduced ? 0 : time;
+      (sky.material as THREE.ShaderMaterial).uniforms.uTime.value = time;
+      // ไฟส่องตุ๊กตาตัวที่ใกล้กล้อง: ด้านหน้าเฉียงบน ไม่ส่องตัวที่ไกลจนมองไม่เห็นอยู่แล้ว
+      {
+        const c = Math.round(camX / S);
+        const half = Math.floor(DOLL_LIGHTS / 2);
+        for (let j = 0; j < DOLL_LIGHTS; j++) {
+          const i = c - half + j;
+          const l = dollLights[j];
+          // ปิดด้วยความแรง 0 ไม่ใช้ visible (จำนวนไฟที่เปิดเปลี่ยน = คอมไพล์เชดเดอร์ใหม่ กระตุก)
+          l.intensity = i >= 0 && i < total ? 5.5 : 0;
+          l.position.set(i * S + 0.4, 2.5, 1.7);
+        }
+      }
       for (const t of tiles.values()) if (t.fire) t.fire.scale.setScalar(1.4 + Math.sin(time * 9 + t.group.id) * 0.12 + Math.sin(time * 23) * 0.06);
 
       const tTiles = performance.now();
