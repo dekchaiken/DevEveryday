@@ -145,6 +145,29 @@
   border-color: #c4302b;
   box-shadow: 0 0 0 4px rgba(196, 48, 43, 0.12);
 }
+.xsd-ig {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 14px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(138, 90, 51, 0.3);
+  background: #fff;
+}
+.xsd-ig b {
+  color: rgba(58, 42, 28, 0.5);
+}
+.xsd-ig input {
+  flex: 1;
+  min-width: 0;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding-left: 2px !important;
+}
+.xsd-ig:focus-within {
+  border-color: #c4302b;
+  box-shadow: 0 0 0 4px rgba(196, 48, 43, 0.12);
+}
 .xsd-err {
   margin: -4px 0 0;
   font-size: 0.82rem;

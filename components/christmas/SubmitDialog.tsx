@@ -44,6 +44,8 @@ export function SubmitDialog({
   error,
   savedId,
   thumb,
+  ig,
+  setIg,
   onSubmit,
   onClose,
   onView,
@@ -57,6 +59,8 @@ export function SubmitDialog({
   error: string;
   savedId: string | null;
   thumb: string | null;
+  ig: string;
+  setIg: (s: string) => void;
   onSubmit: () => void;
   onClose: () => void;
   onView: () => void;
@@ -106,6 +110,13 @@ export function SubmitDialog({
             <label className="xsd-field">
               <span>ชื่อตุ๊กตา (หรือชื่อคุณ)</span>
               <input value={name} maxLength={nameMax} onChange={(e) => setName(e.target.value)} placeholder="เช่น เจ้าหิมะของฟ้า" autoFocus />
+            </label>
+            <label className="xsd-field">
+              <span>Instagram สำหรับติดต่อตอนได้รางวัล (ไม่บังคับ)</span>
+              <span className="xsd-ig">
+                <b aria-hidden>@</b>
+                <input value={ig} maxLength={30} inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setIg(e.target.value.replace(/^@+/, "").replace(/[^A-Za-z0-9._]/g, ""))} placeholder="ชื่อผู้ใช้ IG" />
+              </span>
             </label>
             {error && (
               <p className="xsd-err" role="alert">

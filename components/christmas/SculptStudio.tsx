@@ -1064,6 +1064,7 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         if (ball.carry && ball.surface === "ground") ball.c.y = ball.r * 0.8; // วางบนพื้น: ฐานจมพื้นเท่าก้อนกลิ้ง
         if (ball.snap) {
           setSnap(ball.snap); // ขนาดก้อนอาจเปลี่ยนตั้งแต่ตอนเริ่มดูด คำนวณจุดวางใหม่
+          snapRing.visible = false; // setSnap เปิดวงทองขึ้นมาอีก ปล่อยแล้วต้องซ่อน
           ball.c.copy(ball.snapC);
           ball.p.set(ball.snapC.x, ball.snapC.y - ball.r, ball.snapC.z);
           ball.n.set(0, 1, 0);
