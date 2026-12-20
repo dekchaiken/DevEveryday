@@ -1,0 +1,261 @@
+/* ห้องแชทกองไฟ: โทนไม้อุ่น แสงไฟส้ม พอดีหนึ่งจอ ไม่มีการเลื่อน */
+.xcf-back {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: radial-gradient(ellipse at 50% 110%, rgba(255, 120, 40, 0.28), rgba(10, 8, 6, 0.55) 60%);
+  animation: xcf-fade 0.25s ease-out;
+}
+.xcf {
+  width: min(440px, 100%);
+  height: min(640px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 22px;
+  color: #fff3e2;
+  background: linear-gradient(180deg, #3a2417 0%, #26170e 100%);
+  border: 1px solid rgba(255, 180, 100, 0.35);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 80px rgba(255, 120, 40, 0.18), inset 0 1px 0 rgba(255, 220, 170, 0.15);
+  overflow: hidden;
+  animation: xcf-rise 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.xcf-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.xcf-flame {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 70%, rgba(255, 150, 60, 0.45), rgba(255, 120, 40, 0.08));
+  animation: xcf-flick 1.6s ease-in-out infinite;
+}
+.xcf-title {
+  flex: 1;
+  min-width: 0;
+}
+.xcf-title h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+.xcf-title p {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  color: rgba(255, 225, 190, 0.7);
+}
+.xcf-x {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+.xcf-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  overflow: hidden;
+  padding: 10px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.22);
+  touch-action: pan-y;
+}
+.xcf-msg {
+  max-width: 86%;
+  flex: none;
+  max-height: 66px;
+  overflow: hidden;
+  padding: 6px 11px;
+  border-radius: 14px 14px 14px 4px;
+  background: rgba(255, 240, 220, 0.1);
+  align-self: flex-start;
+  box-sizing: border-box;
+}
+.xcf-msg.mine {
+  align-self: flex-end;
+  border-radius: 14px 14px 4px 14px;
+  background: linear-gradient(135deg, #e0782c, #c4521c);
+}
+.xcf-meta {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgba(255, 225, 190, 0.75);
+}
+.xcf-meta b {
+  color: #ffd9a8;
+  font-weight: 600;
+}
+.xcf-msg.mine .xcf-meta,
+.xcf-msg.mine .xcf-meta b {
+  color: rgba(255, 245, 230, 0.85);
+}
+.xcf-msg p {
+  margin: 1px 0 0;
+  font-size: 14px;
+  line-height: 19px;
+  max-height: 38px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.xcf-empty {
+  margin: auto;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  color: rgba(255, 225, 190, 0.7);
+  font-size: 0.9rem;
+}
+.xcf-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: rgba(255, 225, 190, 0.7);
+}
+.xcf-who {
+  display: flex;
+}
+.xcf-namebtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.78rem;
+  color: rgba(255, 225, 190, 0.85);
+  background: rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+}
+.xcf-namebtn b {
+  color: #ffd9a8;
+}
+.xcf-name {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 180, 100, 0.4);
+  font: inherit;
+  font-size: 16px;
+  color: #fff3e2;
+  background: rgba(0, 0, 0, 0.25);
+}
+.xcf-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 245, 230, 0.1);
+  border: 1px solid rgba(255, 180, 100, 0.3);
+}
+.xcf-form:focus-within {
+  border-color: rgba(255, 170, 80, 0.8);
+}
+.xcf-form input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  font-size: 16px; /* ไม่ให้ iPhone ซูมจอตอนแตะช่องพิมพ์ */
+  color: #fff3e2;
+  background: transparent;
+}
+.xcf-form input::placeholder {
+  color: rgba(255, 225, 190, 0.5);
+}
+.xcf-count {
+  font-size: 0.7rem;
+  color: rgba(255, 225, 190, 0.5);
+}
+.xcf-form button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(135deg, #ff9a3a, #d9541c);
+  cursor: pointer;
+}
+.xcf-form button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.xcf-err {
+  margin: -4px 0 0;
+  font-size: 0.8rem;
+  color: #ffb4a0;
+}
+.xcf-note {
+  margin: 0;
+  font-size: 0.68rem;
+  color: rgba(255, 225, 190, 0.5);
+  text-align: center;
+}
+@keyframes xcf-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes xcf-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.97);
+  }
+}
+@keyframes xcf-flick {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.06);
+    filter: brightness(1.2);
+  }
+}
+@media (max-width: 520px) {
+  .xcf-back {
+    align-items: end;
+    padding: 0;
+  }
+  .xcf {
+    width: 100%;
+    height: min(78dvh, 600px);
+    border-radius: 22px 22px 0 0;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xcf,
+  .xcf-back,
+  .xcf-flame {
+    animation: none;
+  }
+}

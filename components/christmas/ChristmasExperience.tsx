@@ -61,6 +61,7 @@ import { GIANT_DISPLAY as GIANT_POSITIONS, SLOT_DISPLAY_POSITIONS as SLOT_POSITI
 import "./wishcards.css";
 import "./christmas.css";
 import { PendingOrdersWatch } from "./PendingOrdersWatch";
+import { CampfireChat } from "./CampfireChat";
 import { GiantBanner, type GiantInfo } from "./GiantCard";
 
 // คำอธิบายที่ลอยข้างโมเดลเมื่อแตะบ้านหรือตุ๊กตา (กดปุ่มในนั้นจึงจะเปิดป้ายหรือรายละเอียด)
@@ -637,6 +638,8 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const [toast, setToast] = useState<{ id: number; kind: "ok" | "err"; text: string } | null>(null); // ลูกบอลที่เพิ่งแขวนจากเครื่องนี้ แสดงทันทีก่อนเซิร์ฟเวอร์ตอบ
 
   const treeRef = useRef<TreeSceneHandle | null>(null);
+  // ห้องแชทกองไฟของจังหวัด (แตะกองไฟในลาน)
+  const [campfireOpen, setCampfireOpen] = useState(false);
   const feed = useFeed(roomId);
   const { decor, refresh: refreshDecor, loaded: decorLoaded } = useDecor(roomId);
   // อันดับถูกใจของห้อง และการกดถูกใจคำอวยพร (กดได้ครั้งเดียวต่อคนต่อชิ้น)
@@ -1487,6 +1490,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           hunt={{ seed: huntSeed, found: huntFound }}
           onGiftFound={onGiftFound}
           onSantaGift={onSantaGift}
+          onCampfire={() => setCampfireOpen(true)}
           onSantaDrop={() => {
             sfx("drop");
             // บอกครั้งเดียวต่อรอบบิน ไม่ให้เด้งทุกกล่อง
@@ -1664,6 +1668,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       {skyShow && <SkyOverlay key={skyShow.id} show={skyShow} onDone={() => setSkyShow(null)} />}
 
       {/* ข้อความแจ้งเตือนชั่วคราว */}
+      {campfireOpen && <CampfireChat roomId={room.id} roomName={room.name} defaultName={profile?.name ?? ""} onClose={() => setCampfireOpen(false)} />}
       <PendingOrdersWatch roomId={room.id} notify={notify} hideButton={exclusiveOpen || supportOpen || decorOpen || studioOpen || zoneOpen || pickMode || giantPick !== null || feedOpen || rankOpen || inviteOpen || chooseOpen || !!focus} />
       {giantCard && (
         <GiantBanner
