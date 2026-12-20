@@ -8,6 +8,7 @@ import type { TourState, TownApi, TownEntry } from "./VillageTown";
 import type { ViewTarget } from "./SculptViewer";
 import { getClientId } from "./clientId";
 import { Icon } from "./Icon";
+import { useJourneyArrive, useJourneyGo } from "./useJourney";
 import { ContestBox, ContestStrip, useContest } from "./ContestBox";
 import { Pager, swipeHandlers } from "./Pager";
 import { usePaged } from "./usePaged";
@@ -44,6 +45,8 @@ export default function TownClient({
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [tour, setTour] = useState<TourState>({ on: false, paused: false });
+  const journey = useJourneyGo();
+  const arriveVeil = useJourneyArrive(`หมู่บ้าน${roomName}`);
   const [view, setView] = useState<ViewTarget | null>(null);
   const coach = useCoach("xmas:coach:village");
   const [rankOpen, setRankOpen] = useState(rank);
@@ -170,7 +173,15 @@ export default function TownClient({
   return (
     <main className="xv">
       <header className="xv-top">
-        <Link className="xv-btn" href={`/Christmas?room=${roomId}`} aria-label="กลับลานคริสต์มาส">
+        <Link
+          className="xv-btn"
+          href={`/Christmas?room=${roomId}`}
+          aria-label="กลับลานคริสต์มาส"
+          onClick={(ev) => {
+            ev.preventDefault();
+            journey.go(`/Christmas?room=${roomId}`, `หมู่บ้าน${roomName}`, `ลานคริสต์มาส${roomName}`);
+          }}
+        >
           <Icon name="back" size={16} /> <span className="xv-back-label">ลานคริสต์มาส</span>
         </Link>
         <div className="xv-title">
@@ -193,7 +204,14 @@ export default function TownClient({
               ของฉัน
             </button>
           )}
-          <Link className="xv-btn is-main" href={studio}>
+          <Link
+            className="xv-btn is-main"
+            href={studio}
+            onClick={(ev) => {
+              ev.preventDefault();
+              journey.go(studio, `หมู่บ้าน${roomName}`, "ลานปั้นหิมะ");
+            }}
+          >
             {mine ? "แก้ตุ๊กตา" : "ปั้นของฉัน"}
           </Link>
         </div>
@@ -220,6 +238,7 @@ export default function TownClient({
           </p>
         )}
         {page && n > 0 && !tour.on && <p className="xt-swipe">ลากซ้ายขวาเพื่อเดินดู · แตะตัวที่อยากดู</p>}
+        {page && tour.on && <p className="xt-swipe">ลากบนจอเพื่อหันมองรอบตัว ได้ทุกทิศ</p>}
 
         {page && n > 0 && (
           <div className="xt-dock">
@@ -376,6 +395,8 @@ export default function TownClient({
         )}
       </section>
       {coach.open && <Coach title="วิธีเที่ยวหมู่บ้าน" steps={VILLAGE_STEPS} onClose={coach.close} />}
+      {journey.veil}
+      {arriveVeil}
     </main>
   );
 }

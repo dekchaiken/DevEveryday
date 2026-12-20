@@ -40,6 +40,7 @@ import { useDecor } from "./useDecor";
 import { consumeJourney, markInternalNav, markJourney } from "./skipIntro";
 import { EventButton, EventPanel } from "./EventPanel";
 import { JourneyVeil } from "./JourneyVeil";
+import { useJourneyGo } from "./useJourney";
 import { FeedPanel, Ticker, useFeed, weaveTicker } from "./FeedPanel";
 import { ShareCardModal, type ShareSubject } from "./ShareCard";
 import { Celebrate } from "./Celebrate";
@@ -228,6 +229,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const [zoneAll, setZoneAll] = useState<CardListItem[]>([]); // หน้ารายการ: ข้อมูลซองเท่านั้น
   const [zonePage, setZonePage] = useState(0);
   const [zoneTotal, setZoneTotal] = useState(0);
+  const villageTrip = useJourneyGo(); // ไปหมู่บ้านปั้นหิมะแบบมีม่านเมฆ
   const [doorGo, setDoorGo] = useState(false); // กำลังออกเดินทางไปเลือกห้องใหม่
   const [missionOpen, setMissionOpen] = useState(false); // ป๊อปอัปภารกิจแขวนให้ครบ 999
   const [arrive, setArrive] = useState<string | null>(null); // เพิ่งเดินทางมาถึงห้องนี้: เมฆแหวกออก
@@ -1668,7 +1670,17 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       {skyShow && <SkyOverlay key={skyShow.id} show={skyShow} onDone={() => setSkyShow(null)} />}
 
       {/* ข้อความแจ้งเตือนชั่วคราว */}
-      {campfireOpen && <CampfireChat roomId={room.id} roomName={room.name} defaultName={profile?.name ?? ""} onClose={() => setCampfireOpen(false)} />}
+      {campfireOpen && (
+        <CampfireChat
+          roomId={room.id}
+          roomName={room.name}
+          defaultName={profile?.name ?? ""}
+          onClose={() => {
+            setCampfireOpen(false);
+            treeRef.current?.focusCampfire(false);
+          }}
+        />
+      )}
       <PendingOrdersWatch roomId={room.id} notify={notify} hideButton={exclusiveOpen || supportOpen || decorOpen || studioOpen || zoneOpen || pickMode || giantPick !== null || feedOpen || rankOpen || inviteOpen || chooseOpen || !!focus} />
       {giantCard && (
         <GiantBanner
@@ -1865,7 +1877,10 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           href={`/Christmas/village?room=${room.id}`}
           data-village-btn
           data-tip="ปั้นตุ๊กตาเองแบบอิสระ แล้วตั้งในหมู่บ้านของจังหวัด"
-          onClick={() => markInternalNav()}
+          onClick={(e) => {
+            e.preventDefault();
+            villageTrip.go(`/Christmas/village?room=${room.id}`, room.name, `หมู่บ้าน${room.name}`);
+          }}
         >
           <Icon name="sparkle" size={18} /> หมู่บ้านปั้นหิมะ <span className="xmas-new">ใหม่</span>
         </a>
@@ -2158,6 +2173,19 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               เดินสำรวจ
             </button>
           )}
+          {!missionOpen && (
+            <button
+              type="button"
+              className="xsb-chip xcf-chip"
+              onClick={() => {
+                treeRef.current?.focusCampfire(true);
+                setCampfireOpen(true);
+              }}
+            >
+              <Icon name="fire" size={16} />
+              กองไฟคุยกัน
+            </button>
+          )}
           {!missionOpen && <CoinChip coins={coins} onOpen={() => setShopOpen(true)} />}
           {!missionOpen && (acts.santa || acts.rink || acts.observatory || acts.ferris || acts.carousel || acts.market) && (
             <PlacesMenu
@@ -2356,6 +2384,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
         )}
       />
 
+      {villageTrip.veil}
       {doorGo && <JourneyVeil mode="leave" from={room.name} to="เลือกห้องใหม่" onDone={() => window.location.assign("/Christmas?pick=1")} />}
       {arrive && !doorGo && <JourneyVeil mode="arrive" to={arrive} hold={!sceneReady && webglOk} onDone={() => setArrive(null)} />}
 

@@ -16,6 +16,8 @@ import { Coach, STUDIO_STEPS, useCoach } from "./Coach";
 import { Pager, swipeHandlers } from "./Pager";
 import { usePaged } from "./usePaged";
 import { Icon, type IconName } from "./Icon";
+import { SubmitDialog } from "./SubmitDialog";
+import { useJourneyArrive, useJourneyGo } from "./useJourney";
 
 // ฉากสามมิติโหลดเฉพาะฝั่งเบราว์เซอร์ หน้าจึงขึ้นเร็วและไม่พังตอนเรนเดอร์ฝั่งเซิร์ฟเวอร์
 const SculptStudio = dynamic(() => import("./SculptStudio"), {
@@ -192,6 +194,11 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
   const [ready, setReady] = useState(false);
   const [mine, setMine] = useState<Mine | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
+  const [saveThumb, setSaveThumb] = useState<string | null>(null);
+  const [editingAtOpen, setEditingAtOpen] = useState(false); // จำไว้ตอนเปิด (บันทึกเสร็จ mine จะมีค่าเสมอ)
+  // ปุ่มกลับและไปดูในหมู่บ้าน: ม่านเมฆเดินทางแบบเดียวกับหน้าอื่น
+  const journey = useJourneyGo();
+  const arriveVeil = useJourneyArrive("ลานปั้นหิมะ");
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveErr, setSaveErr] = useState("");
@@ -370,7 +377,15 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
   return (
     <main className={state.selected ? "xv has-sel" : "xv"}>
       <header className="xv-top">
-        <Link className="xv-btn" href={`/Christmas/village?room=${roomId}`} aria-label="กลับไปหมู่บ้าน">
+        <Link
+          className="xv-btn"
+          href={`/Christmas/village?room=${roomId}`}
+          aria-label="กลับไปหมู่บ้าน"
+          onClick={(e) => {
+            e.preventDefault();
+            journey.go(`/Christmas/village?room=${roomId}`, "ลานปั้นหิมะ", `หมู่บ้าน${roomName}`);
+          }}
+        >
           <Icon name="back" size={16} /> <span className="xv-back-label">หมู่บ้าน</span>
         </Link>
         <div className="xv-title">
@@ -400,10 +415,17 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
             onClick={() => {
               setSavedId(null);
               setSaveErr("");
+              try {
+                setSaveThumb(api.current?.snapshot(240) ?? null);
+              } catch {
+                setSaveThumb(null);
+              }
+              setEditingAtOpen(!!mine);
               setSaveOpen(true);
             }}
           >
-            {mine ? "บันทึก" : "ตั้งในหมู่บ้าน"}
+            <Icon name="trophy" size={16} />
+            <span>{mine ? "บันทึก" : "ส่งประกวด"}</span>
           </button>
         </div>
       </header>
@@ -419,47 +441,20 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
         </p>
 
         {saveOpen && (
-          <div className="xv-ask" role="dialog" aria-label="ตั้งตุ๊กตาในหมู่บ้าน">
-            {savedId ? (
-              <>
-                <p>
-                  <b>ตั้งในหมู่บ้าน{roomName}แล้ว</b>
-                  <br />
-                  กลับมาแก้ได้ตลอด กดบันทึกอีกครั้งตุ๊กตาในหมู่บ้านจะเปลี่ยนตาม
-                </p>
-                <div>
-                  <Link className="xv-btn is-main" href={`/Christmas/village?room=${roomId}&focus=${savedId}`}>
-                    ไปดูในหมู่บ้าน
-                  </Link>
-                  <button type="button" className="xv-btn" onClick={() => setSaveOpen(false)}>
-                    ปั้นต่อ
-                  </button>
-                </div>
-              </>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void save();
-                }}
-              >
-                <p>{mine ? "บันทึกการแก้ไข ตุ๊กตาในหมู่บ้านจะเปลี่ยนเป็นแบบนี้" : `ตั้งตุ๊กตาตัวนี้ในหมู่บ้าน${roomName} ทุกคนจะเห็น`}</p>
-                <label className="xv-field">
-                  ชื่อตุ๊กตา (หรือชื่อคุณ)
-                  <input value={name} maxLength={NAME_MAX} onChange={(e) => setName(e.target.value)} placeholder="เช่น เจ้าหิมะของฟ้า" autoFocus />
-                </label>
-                {saveErr && <p className="xv-err">{saveErr}</p>}
-                <div>
-                  <button type="submit" className="xv-btn is-main" disabled={saving || !name.trim()}>
-                    {saving ? "กำลังบันทึก…" : mine ? "บันทึก" : "ตั้งในหมู่บ้าน"}
-                  </button>
-                  <button type="button" className="xv-btn" onClick={() => setSaveOpen(false)}>
-                    ยกเลิก
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
+          <SubmitDialog
+            roomName={roomName}
+            editing={editingAtOpen}
+            name={name}
+            setName={setName}
+            nameMax={NAME_MAX}
+            saving={saving}
+            error={saveErr}
+            savedId={savedId}
+            thumb={saveThumb}
+            onSubmit={() => void save()}
+            onClose={() => setSaveOpen(false)}
+            onView={() => savedId && journey.go(`/Christmas/village?room=${roomId}&focus=${savedId}`, "ลานปั้นหิมะ", `หมู่บ้าน${roomName}`)}
+          />
         )}
 
         {askReset && (
@@ -716,6 +711,8 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
         </div>
       </section>
       {coach.open && <Coach title="วิธีปั้น" steps={STUDIO_STEPS} onClose={coach.close} />}
+      {journey.veil}
+      {arriveVeil}
     </main>
   );
 }

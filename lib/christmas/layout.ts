@@ -98,12 +98,11 @@ function buildDecorSpots(): DecorSpot[] {
   return out;
 }
 export const DECOR_SPOTS = buildDecorSpots();
-// ลานกองไฟ (ห้องแชทของจังหวัด): ใช้พื้นที่ของกลุ่มป่าสนที่มุมราว 233° ซึ่งจองไว้อยู่แล้ว
-// จึงไม่ขยับช่องวางของ/ตุ๊กตาที่ผู้ใช้วางไว้เดิม (ต้นสนกลุ่มนี้ไม่ถูกวาด แทนด้วยกองไฟ)
-export const CAMPFIRE_SPOT = DECOR_SPOTS.filter((d) => d.kind === "grove").reduce((best, d) => {
-  const diff = (x: number) => Math.abs(Math.atan2(Math.sin(x - deg(233)), Math.cos(x - deg(233))));
-  return diff(d.a) < diff(best.a) ? d : best;
-});
+// ลานกองไฟ (ห้องแชทของจังหวัด): ขอบลานด้านหน้า ปากถนนไฟสายที่อยู่หลังมุมกล้องเริ่มต้น
+// ซูมออกหรือเดินเข้าลานจากถนนก็เห็นเป็นอย่างแรก (กันพื้นที่ในผังรุ่นที่ 6 ด้านล่าง)
+export const CAMPFIRE_SPOT = { x: Math.cos(deg(105)) * 13, z: Math.sin(deg(105)) * 13, r: 3 };
+// ลานหินกลางขยายถึงรัศมีนี้ (เดิม 6.8) และถนนไฟทั้งสี่สายต่อทางหินเข้ามาถึงขอบลาน
+export const PLAZA_R = 11;
 function inDecor(x: number, z: number, pad = 0) {
   return DECOR_SPOTS.some((d) => Math.hypot(x - d.x, z - d.z) < d.r + pad);
 }
@@ -136,11 +135,24 @@ export function avenueDist(x: number, z: number): number {
   }
   return best;
 }
+// ทางหินช่วงต่อจากขอบลานกลางไปถึงต้นถนนไฟ (ผังรุ่นที่ 6)
+export function connectorDist(x: number, z: number): number {
+  let best = Infinity;
+  for (const a of AVENUE_ANGLES) {
+    const t = x * Math.cos(a) + z * Math.sin(a);
+    if (t < PLAZA_R - 1 || t > AVENUE_FROM + 0.5) continue;
+    best = Math.min(best, Math.abs(-x * Math.sin(a) + z * Math.cos(a)));
+  }
+  return best;
+}
+function inPlazaV6(x: number, z: number) {
+  return connectorDist(x, z) < AVENUE_HALF || Math.hypot(x - CAMPFIRE_SPOT.x, z - CAMPFIRE_SPOT.z) < CAMPFIRE_SPOT.r;
+}
 function inFeatures(x: number, z: number) {
   return avenueDist(x, z) < AVENUE_HALF || PLAZA_FEATURES.some((f) => Math.hypot(x - f.x, z - f.z) < f.r);
 }
 
-type Gen = { zone: Zone; pathHalf: number; coreR: number; decor?: boolean; features?: boolean };
+type Gen = { zone: Zone; pathHalf: number; coreR: number; decor?: boolean; features?: boolean; v6?: boolean };
 function rulesFor(gen: Gen, extraReserved?: (c: Cell) => boolean): Rules {
   return {
     road: (c) => cornersOf(c).some(([x, z]) => inPathOf(gen.zone, x, z, gen.pathHalf)), // ทางเดินไปโซนอวยพรวางทับไม่ได้
@@ -149,6 +161,7 @@ function rulesFor(gen: Gen, extraReserved?: (c: Cell) => boolean): Rules {
       cornersOf(c).some(([x, z]) => inZoneOf(gen.zone, x, z)) ||
       (gen.decor ? cornersOf(c).some(([x, z]) => inDecor(x, z)) || inDecor((c.x + 0.5) * CELL, (c.z + 0.5) * CELL) : false) ||
       (gen.features ? cornersOf(c).some(([x, z]) => inFeatures(x, z)) || inFeatures((c.x + 0.5) * CELL, (c.z + 0.5) * CELL) : false) ||
+      (gen.v6 ? cornersOf(c).some(([x, z]) => inPlazaV6(x, z)) || inPlazaV6((c.x + 0.5) * CELL, (c.z + 0.5) * CELL) : false) ||
       (extraReserved ? extraReserved(c) : false),
     occupied: () => false,
     coreR: gen.coreR,
@@ -208,6 +221,8 @@ const GENS: Gen[] = [
   { zone: ZONE, pathHalf: PATH_HALF, coreR: TREE_CORE_R, decor: true },
   // รุ่นที่ 5: ลานเทศกาล (ถนนไฟและจุดเด่น) ไม่มีพื้นที่ใหม่ ช่องที่ทับของใหม่ถูกปิด ตุ๊กตาที่เคยวางไว้แสดงที่ช่องว่างใกล้สุด
   { zone: ZONE, pathHalf: PATH_HALF, coreR: TREE_CORE_R, decor: true, features: true },
+  // รุ่นที่ 6: ลานกองไฟ และทางหินต่อถนนไฟเข้าลานกลาง ไม่มีพื้นที่ใหม่ ช่องที่ทับถูกปิด (ตุ๊กตาเดิมย้ายไปแสดงช่องว่างใกล้สุด)
+  { zone: ZONE, pathHalf: PATH_HALF, coreR: TREE_CORE_R, decor: true, features: true, v6: true },
 ];
 const GIANT_CELLS_LIST: Cell[] = [];
 const DOLL_LIST: Cell[] = [];

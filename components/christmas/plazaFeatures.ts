@@ -4,7 +4,7 @@
 // ความลื่น: แต่ละจุดรวมชิ้นตามวัสดุ เสาไฟ/ซุ้ม/แสงพื้นใช้ InstancedMesh และ Points
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { AVENUE_ANGLES, AVENUE_FROM, AVENUE_TO, PLAZA_FEATURES, type PlazaFeature } from "@/lib/christmas/layout";
+import { AVENUE_ANGLES, AVENUE_FROM, AVENUE_TO, PLAZA_FEATURES, PLAZA_R, type PlazaFeature } from "@/lib/christmas/layout";
 import { buildReindeer, makeMats } from "./sleighModel";
 import { buildSantaHouse } from "./santaHouse";
 import { buildSkaterModel } from "./skateRink";
@@ -163,15 +163,18 @@ export async function buildPlazaFeatures(opts: { small: boolean; glowTex: THREE.
   // ---------- ถนนไฟสี่สาย: ทางหินปูหิมะ เสาไฟสองฝั่ง ซุ้มมาลัยไฟเป็นระยะ และแสงไฟตกกระทบพื้น ----------
   const cob = cobbleTex();
   const len = AVENUE_TO - AVENUE_FROM;
-  cob.repeat.set(len / 2.4, 1);
+  // ทางหินเริ่มจากขอบลานกลาง (ต่อเนื่องเข้าลาน ไม่มีช่วงหิมะคั่น) เสาไฟและซุ้มเริ่มที่ต้นถนนเดิม
+  const roadFrom = PLAZA_R - 0.5;
+  const roadLen = AVENUE_TO - roadFrom;
+  cob.repeat.set(roadLen / 2.4, 1);
   const pathMat = new THREE.MeshStandardMaterial({ map: cob, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 });
   const lampPos: THREE.Vector3[] = [];
   const arch = new Bake();
   for (const a of AVENUE_ANGLES) {
     const dir = V(Math.cos(a), 0, Math.sin(a));
     const side = V(-Math.sin(a), 0, Math.cos(a));
-    const mid = dir.clone().multiplyScalar(AVENUE_FROM + len / 2);
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(len, 2.2), pathMat);
+    const mid = dir.clone().multiplyScalar(roadFrom + roadLen / 2);
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(roadLen, 2.2), pathMat);
     strip.rotation.set(-Math.PI / 2, 0, -a);
     strip.position.set(mid.x, 0.03, mid.z);
     strip.receiveShadow = true;

@@ -5,10 +5,11 @@
 // ทุกชิ้นวาดแบบรวมหรือ instancing เพื่อให้คำสั่งวาดน้อย
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { PLAZA_R } from "@/lib/christmas/layout";
 
 export type Plaza = { group: THREE.Group; update: (t: number, reduced: boolean) => void; dispose: () => void };
 
-const PLAZA_R = 6.8;
+// ลานหินกว้างขึ้น (เดิม 6.8) ให้ถนนไฟทั้งสี่สายต่อเข้ามาถึง ดู PLAZA_R ใน lib/christmas/layout.ts
 
 // แผนที่ความหยาบของลาน: noise สามขนาดซ้อนกันให้เป็นแอ่งใหญ่ปนรอยเปียกเล็ก ๆ
 // ค่าที่เก็บคือ "ความหยาบ" โดยตรง แอ่งน้ำหยาบน้อย (มันเงา) หินที่แห้งกว่าหยาบมาก
@@ -83,13 +84,14 @@ function plazaTexture() {
   // รอยต่อหินเป็นวงและเส้นรัศมีสลับกันทีละวง
   g.strokeStyle = "rgba(150,166,182,0.55)";
   g.lineWidth = 2;
-  const rings = [0.34, 0.44, 0.54, 0.64, 0.74, 0.84];
+  // ลานใหญ่ขึ้น: วงหินถี่ขึ้น ก้อนหินจึงยังขนาดเท่าของจริง ไม่ยืดตามลาน
+  const rings = [0.22, 0.28, 0.34, 0.4, 0.46, 0.52, 0.58, 0.64, 0.7, 0.76, 0.82, 0.88];
   rings.forEach((rr, i) => {
     g.beginPath();
     g.arc(C, C, rr * R, 0, Math.PI * 2);
     g.stroke();
-    const n = 14 + i * 6;
-    const inner = (i === 0 ? 0.3 : rings[i - 1]) * R;
+    const n = 12 + i * 5;
+    const inner = (i === 0 ? 0.18 : rings[i - 1]) * R;
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2 + (i % 2) * (Math.PI / n);
       g.beginPath();
