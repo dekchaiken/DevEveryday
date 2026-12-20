@@ -38,6 +38,8 @@ export function EventButton({ onOpen }: { onOpen: () => void }) {
 export function EventPanel({ roomId, roomName, onClose }: { roomId: string; roomName: string; onClose: () => void }) {
   const [count, setCount] = useState<number | null>(null);
   const contest = useContest();
+  // สองหน้าในแผงเดียว (ไม่ต้องเลื่อนจอ): เล่นฟรี กับ รางวัล
+  const [tab, setTab] = useState<"play" | "prize">("play");
 
   useEffect(() => {
     let alive = true;
@@ -58,6 +60,8 @@ export function EventPanel({ roomId, roomName, onClose }: { roomId: string; room
 
   const village = `/Christmas/village?room=${roomId}`;
   const go = () => markInternalNav();
+  const total = contest ? contest.prizes[0] + contest.prizes[1] + contest.prizes[2] : 0;
+  const open = contest?.phase === "open";
 
   return (
     <div className="xev-back" role="presentation" onClick={onClose}>
@@ -69,74 +73,72 @@ export function EventPanel({ roomId, roomName, onClose }: { roomId: string; room
           <span className="xev-flakes" aria-hidden />
           <span className="xev-kicker">EVENT · ฤดูหนาวนี้ที่ DevEveryday</span>
           <h2 id="xev-title">หมู่บ้านปั้นหิมะ</h2>
-          <p>
-            ปั้นตุ๊กตาหิมะของคุณเองแบบอิสระ ตั้งไว้ในหมู่บ้าน{roomName} แล้วนั่งรถไฟชมผลงานของทุกคนรอบต้นคริสต์มาส
-          </p>
-          {contest && contest.phase === "open" && (
-            <div className="xev-free">
-              <span>
-                <b>เล่นฟรี</b> ไม่มีค่าใช้จ่ายใด ๆ
-              </span>
-              <span>
-                <b>แจกเงินรางวัลจริง</b> รวม ฿{(contest.prizes[0] + contest.prizes[1] + contest.prizes[2]).toLocaleString("th-TH")}
-              </span>
-            </div>
-          )}
-          <a className="xev-cta" href={`/Christmas/village/studio?room=${roomId}`} onClick={go}>
-            เริ่มปั้นตุ๊กตาของฉัน <span aria-hidden>›</span>
-          </a>
-          <span className="xev-count" aria-live="polite">
-            {count === null ? "กำลังนับตุ๊กตาในหมู่บ้าน…" : count === 0 ? "หมู่บ้านนี้ยังว่าง เป็นคนแรกเลย!" : `ตอนนี้มีตุ๊กตาในหมู่บ้าน ${count} ตัว`}
-          </span>
+          <nav className="xev-tabs" role="tablist" aria-label="เนื้อหาในแผง">
+            <button type="button" role="tab" aria-selected={tab === "play"} className={tab === "play" ? "is-on" : ""} onClick={() => setTab("play")}>
+              เล่นฟรี
+            </button>
+            <button type="button" role="tab" aria-selected={tab === "prize"} className={tab === "prize" ? "is-on" : ""} onClick={() => setTab("prize")}>
+              {contest && contest.phase !== "off" ? (contest.phase === "announced" ? "ประกาศผล" : `รางวัล ฿${total.toLocaleString("th-TH")}`) : "อันดับ"}
+            </button>
+          </nav>
         </header>
 
-        {contest && <ContestBox c={contest} />}
-
-        <div className="xev-steps">
-          <a className="xev-card is-main" href={`/Christmas/village/studio?room=${roomId}`} onClick={go}>
-            <span className="xev-num">1</span>
-            <span className="xev-ico" aria-hidden>
-              <Icon name="snowman" size={26} />
+        {tab === "play" ? (
+          <div className="xev-page" role="tabpanel">
+            <p className="xev-lead">
+              ปั้นตุ๊กตาหิมะของคุณเองแบบอิสระ ตั้งไว้ในหมู่บ้าน{roomName} แล้วนั่งรถไฟชมผลงานของทุกคน
+            </p>
+            {open && (
+              <div className="xev-free">
+                <span>
+                  <b>เล่นฟรี</b> ไม่มีค่าใช้จ่าย
+                </span>
+                <span>
+                  <b>แจกเงินรางวัลจริง</b> ฿{total.toLocaleString("th-TH")}
+                </span>
+              </div>
+            )}
+            <a className="xev-cta" href={`/Christmas/village/studio?room=${roomId}`} onClick={go}>
+              เริ่มปั้นตุ๊กตาของฉัน <span aria-hidden>›</span>
+            </a>
+            <div className="xev-steps">
+              <a className="xev-card" href={village} onClick={go}>
+                <span className="xev-ico" aria-hidden>
+                  <Icon name="tree" size={24} />
+                </span>
+                <span>
+                  <b>เดินชมหมู่บ้าน</b>
+                  <small>ดูตุ๊กตาทุกคน กดหัวใจตัวที่ชอบ</small>
+                </span>
+              </a>
+              <a className="xev-card" href={`${village}&ride=1`} onClick={go}>
+                <span className="xev-ico" aria-hidden>
+                  <Icon name="sleigh" size={24} />
+                </span>
+                <span>
+                  <b>นั่งรถไฟชมเมือง</b>
+                  <small>รถจอดให้ดูทีละตัว</small>
+                </span>
+              </a>
+            </div>
+            <span className="xev-count" aria-live="polite">
+              {count === null ? "กำลังนับตุ๊กตาในหมู่บ้าน…" : count === 0 ? "หมู่บ้านนี้ยังว่าง เป็นคนแรกเลย!" : `ตอนนี้มีตุ๊กตาในหมู่บ้าน ${count} ตัว`}
             </span>
-            <span>
-              <b>ปั้นตุ๊กตาของฉัน</b>
-              <small>เติม ขุด เจาะ ตัด ทาสี แต่งตัว แล้วตั้งในหมู่บ้าน</small>
-            </span>
-          </a>
-          <a className="xev-card" href={village} onClick={go}>
-            <span className="xev-num">2</span>
-            <span className="xev-ico" aria-hidden>
-              <Icon name="tree" size={26} />
-            </span>
-            <span>
-              <b>เดินชมหมู่บ้าน</b>
-              <small>ดูตุ๊กตาของทุกคน กดถูกใจตัวที่ชอบ</small>
-            </span>
-          </a>
-          <a className="xev-card" href={`${village}&ride=1`} onClick={go}>
-            <span className="xev-num">3</span>
-            <span className="xev-ico" aria-hidden>
-              <Icon name="sleigh" size={26} />
-            </span>
-            <span>
-              <b>นั่งรถไฟชมเมือง</b>
-              <small>ขึ้นรถแล้วนั่งดูเพลิน ๆ รถจอดให้ดูทีละตัว</small>
-            </span>
-          </a>
-        </div>
-
-        <a className="xev-card xev-rank" href={`${village}&rank=1`} onClick={go}>
-          <span className="xev-num">
-            <Icon name="trophy" size={14} />
-          </span>
-          <span className="xev-ico" aria-hidden>
-            <Icon name="star" size={26} />
-          </span>
-          <span>
-            <b>ประกวดตุ๊กตาหิมะ · ดูอันดับ</b>
-            <small>ตัดสินจากยอดถูกใจรวมทั้งประเทศ · ดูอันดับทั้งจังหวัดและทั้งประเทศ แล้วกดหมุนดูตุ๊กตาใกล้ ๆ</small>
-          </span>
-        </a>
+          </div>
+        ) : (
+          <div className="xev-page" role="tabpanel">
+            {contest && <ContestBox c={contest} compact />}
+            <a className="xev-card xev-rank" href={`${village}&rank=1`} onClick={go}>
+              <span className="xev-ico" aria-hidden>
+                <Icon name="trophy" size={24} />
+              </span>
+              <span>
+                <b>ดูอันดับยอดหัวใจ</b>
+                <small>ทั้งจังหวัดและทั้งประเทศ กดหมุนดูตุ๊กตาใกล้ ๆ ได้</small>
+              </span>
+            </a>
+          </div>
+        )}
       </section>
     </div>
   );

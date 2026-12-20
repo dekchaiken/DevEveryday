@@ -1,0 +1,23 @@
+.xpg {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-thai), system-ui, sans-serif;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: inherit;}
+.xpg button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(138, 90, 51, 0.28);
+  border-radius: 50%;
+  background: #fffdf8;
+  color: #6a4f3a;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;}
+.xpg button:disabled {
+  opacity: 0.35;
+  cursor: default;}

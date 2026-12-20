@@ -13,6 +13,8 @@ import { getClientId } from "./clientId";
 import type { SculptApi, SculptTool, StudioState } from "./SculptStudio";
 import "./village.css";
 import { Coach, STUDIO_STEPS, useCoach } from "./Coach";
+import { Pager, swipeHandlers } from "./Pager";
+import { usePaged } from "./usePaged";
 
 // ฉากสามมิติโหลดเฉพาะฝั่งเบราว์เซอร์ หน้าจึงขึ้นเร็วและไม่พังตอนเรนเดอร์ฝั่งเซิร์ฟเวอร์
 const SculptStudio = dynamic(() => import("./SculptStudio"), {
@@ -270,6 +272,16 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
   }, []);
 
   const items = useMemo(() => PROPS.filter((p) => p.group === group), [group]);
+  // ถาดของแต่งแบ่งหน้าให้พอดีกล่อง (ไม่ต้องเลื่อน) จอมือถือช่องเตี้ยกว่า
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 820px)");
+    const on = () => setNarrow(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  const trayPage = usePaged(items, { minW: narrow ? 76 : 96, rowH: narrow ? 82 : 96, gap: narrow ? 6 : 8, resetKey: group });
   const showBin = tool === "deco" || state.selected;
 
   return (
@@ -410,8 +422,9 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
                 </button>
               ))}
             </nav>
-            <div className="xv-grid" role="listbox" aria-label={`ของตกแต่งหมวด${group}`}>
-              {items.map((p) => (
+            <div className="xv-gridwrap" ref={trayPage.ref} {...swipeHandlers(trayPage.prev, trayPage.next)}>
+            <div className="xv-grid" role="listbox" aria-label={`ของตกแต่งหมวด${group}`} style={{ gridTemplateColumns: `repeat(${trayPage.cols}, minmax(0, 1fr))` }}>
+              {trayPage.slice.map((p) => (
                 <button
                   key={p.k}
                   type="button"
@@ -428,6 +441,10 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
                   <span>{p.label}</span>
                 </button>
               ))}
+            </div>
+            </div>
+            <div className="xv-traypager">
+              <Pager page={trayPage.page} pages={trayPage.pages} prev={trayPage.prev} next={trayPage.next} label="หน้าของแต่ง" />
             </div>
           </aside>
         )}

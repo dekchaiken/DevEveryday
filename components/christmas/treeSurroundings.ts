@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { DECOR_SPOTS } from "@/lib/christmas/layout";
 import { glowPoints } from "./glowPoints";
+import { treeGeometry } from "./realScene";
+import { sculptSnowMaterial } from "./sculptSnow";
 
 type Opts = {
   glowTex: THREE.Texture;
@@ -252,8 +254,15 @@ export function buildSurroundings(opts: Opts): { group: THREE.Group; update: (t:
   });
 
   // ---------- ป่าสนหิมะเกาะ: กลุ่มใหญ่รอบลาน และต้นเดี่ยวกระจายไกลออกไป ----------
-  const pineGeo = G(pineGeometry());
-  const pineMat = M(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  // ต้นสนพุ่มนุ่มมีกองหิมะปุยทับ แบบเดียวกับหมู่บ้านปั้นหิมะ (สามวัสดุ: ลำต้น ใบ หิมะ)
+  const pineGeo = G(treeGeometry(2.9, 777));
+  const snowOnPine = sculptSnowMaterial();
+  snowOnPine.vertexColors = false;
+  const pineMat = [
+    M(new THREE.MeshStandardMaterial({ color: 0x4a3526, roughness: 0.95 })),
+    M(new THREE.MeshPhysicalMaterial({ color: 0x24503a, roughness: 0.9, sheen: 0.6, sheenColor: new THREE.Color(0x5f8f72), sheenRoughness: 0.6 })),
+    M(snowOnPine),
+  ];
   const pineMtx: THREE.Matrix4[] = [];
   // ป่าสนเป็นกลุ่มตามจุดที่ผังสงวนไว้ที่ขอบลาน
   for (const g of DECOR_SPOTS.filter((d) => d.kind === "grove")) {
@@ -294,7 +303,9 @@ export function buildSurroundings(opts: Opts): { group: THREE.Group; update: (t:
     const s = 0.6 + r() * 1.2;
     moundMtx.push(new THREE.Matrix4().compose(new THREE.Vector3(x, -0.05, z), q.setFromAxisAngle(up, r() * 3), new THREE.Vector3(s * (1.2 + r()), s * 0.32, s)));
   }
-  const mounds = new THREE.InstancedMesh(moundGeo, M(new THREE.MeshStandardMaterial({ color: 0xf3f7fb, roughness: 0.9 })), Math.max(1, moundMtx.length));
+  const moundSnow = sculptSnowMaterial();
+  moundSnow.vertexColors = false;
+  const mounds = new THREE.InstancedMesh(moundGeo, M(moundSnow), Math.max(1, moundMtx.length));
   moundMtx.forEach((mm, i) => mounds.setMatrixAt(i, mm));
   mounds.count = moundMtx.length;
   mounds.receiveShadow = true;

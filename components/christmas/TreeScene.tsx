@@ -44,6 +44,8 @@ import { buildDiorama } from "./diorama";
 import { buildSleighFlight, flightProgressAt } from "./sleighFlight";
 import { serverNowMs, startServerClock } from "./serverClock";
 import type { Social } from "@/lib/christmas/social";
+import { softenScene } from "./sceneSoften";
+import { sculptSnowMaterial } from "./sculptSnow";
 
 // ตุ๊กตายักษ์ที่ตั้งป้ายไว้: ชื่อ ข้อความ ตำแหน่ง และลุค (ถ้าไม่มีจะใช้ลุคเริ่มต้น)
 type GiantSpec = { name: string; message: string; spot: number; look?: GiantLook; social?: Social };
@@ -289,14 +291,15 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     let renderer: THREE.WebGLRenderer;
     try {
       // ขอบเรียบ (MSAA) กินแรงมากบนจอเล็ก จึงปิดเฉพาะมือถือ
-      renderer = new THREE.WebGLRenderer({ antialias: window.innerWidth >= 768, alpha: true, powerPreference: "high-performance" });
+      // มือถือก็เปิดลบรอยหยัก (ปิดไว้แล้วต้นไม้กับขอบของดูแตกเป็นพิกเซลเหมือนดินน้ำมัน) เครื่องช้าจะลดความละเอียดเองอยู่แล้ว
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
     } catch {
       onError();
       return;
     }
     const isSmall = window.matchMedia("(max-width: 767px)").matches;
     // จำนวนพิกเซลที่วาดคือตัวกินเครื่องหลัก จึงจำกัดความละเอียดให้ต่ำลงกว่าเดิม
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isSmall ? 1.25 : 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isSmall ? 1.6 : 1.75));
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1459,6 +1462,7 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
     // เกณฑ์ผ่อนลงครึ่งจังหวะจอ จอ 60Hz และ 75Hz จึงไม่ถูกข้ามเฟรมจนเหลือครึ่งเดียว
     const TARGET_FRAME_MS = 16.67;
     let lastDrawAt = performance.now();
+    let lastSoftenAt = 0;
     let lastTickAt = lastDrawAt;
     let rafGap = 16.67;
     function frame() {
@@ -1478,6 +1482,11 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       }
       lastDrawAt = nowRaw;
       const t = (performance.now() - startedAt) / 1000;
+      // ผิวนุ่มแบบเดียวกับหมู่บ้านปั้นหิมะ: แปลงวัสดุทั้งฉากทุก 2 วินาที (ของที่โหลดทีหลังก็ได้ด้วย ชิ้นที่แปลงแล้วข้าม)
+      if (nowRaw - lastSoftenAt > 2000) {
+        lastSoftenAt = nowRaw;
+        softenScene(scene);
+      }
       if (focusDecorGroup) {
         // โยกตัวเบา ๆ และกระโดดนิดหนึ่ง เหมือนกำลังทักทาย
         focusDecorGroup.rotation.z = Math.sin(t * 2.4) * 0.09;
@@ -2969,7 +2978,9 @@ export default function TreeScene({ scenery, ornaments, preview, reducedMotion, 
       const detailed = new Set(sorted.slice(0, DETAIL_N).map((d) => d.id));
       const n = valid.length;
 
-      const bodyMat = new THREE.MeshPhysicalMaterial({ roughness: 0.5, clearcoat: 0.3 });
+      // ตัวตุ๊กตาหิมะในลานใช้เนื้อหิมะปุยเดียวกับหมู่บ้านปั้นหิมะ
+      const bodyMat = sculptSnowMaterial();
+      bodyMat.vertexColors = false;
       const bodies = new THREE.InstancedMesh(new THREE.SphereGeometry(0.36, 18, 14), bodyMat, n);
       const mids = new THREE.InstancedMesh(new THREE.SphereGeometry(0.27, 18, 14), bodyMat, n);
       const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 16, 12), bodyMat, n);

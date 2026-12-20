@@ -198,9 +198,11 @@
 }
 .xev-panel {
   position: relative;
+  display: flex;
+  flex-direction: column;
   width: min(100%, 460px);
   max-height: 100%;
-  overflow-y: auto;
+  overflow: hidden;
   border: 1px solid rgba(201, 162, 74, 0.55);
   border-radius: 22px;
   background: #f8f2e6;
@@ -413,4 +415,102 @@
 @media (prefers-reduced-motion: reduce) {
   .xev-cta {
     animation: none;}
+}
+
+/* ---------- แผง Event แบบสองแท็บ ไม่ต้องเลื่อนจอ ---------- */
+.xev-hero {
+  padding: 20px 20px 0;
+  gap: 6px;}
+.xev-hero h2 {
+  font-size: 26px;}
+.xev-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 8px -20px 0;
+  padding: 0 14px;}
+.xev-tabs button {
+  min-height: 42px;
+  border: 0;
+  border-radius: 14px 14px 0 0;
+  font-family: var(--font-thai), system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(255, 240, 215, 0.85);
+  background: rgba(255, 255, 255, 0.12);
+  cursor: pointer;}
+.xev-tabs button.is-on {
+  color: #8e1028;
+  background: #f8f2e6;}
+.xev-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 16px 18px 18px;
+  animation: xev-page-in 0.2s ease;}
+@keyframes xev-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);}
+}
+.xev-lead {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #5a4636;}
+.xev-page .xev-free {
+  margin-top: 0;}
+.xev-page .xev-free span {
+  color: #5a3a1c;
+  background: #fff6df;
+  border-color: #ecd49a;}
+.xev-page .xev-free b {
+  color: #b3162f;}
+.xev-page .xev-cta {
+  margin-top: 0;}
+.xev-page .xev-steps {
+  grid-template-columns: 1fr 1fr;
+  padding: 0;
+  gap: 8px;}
+.xev-page .xev-card {
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  padding: 10px;}
+.xev-page .xev-card b {
+  font-size: 14px;}
+.xev-page .xev-card small {
+  font-size: 12px;}
+.xev-page .xev-ico {
+  width: 36px;
+  height: 36px;}
+.xev-page .xev-count {
+  align-self: center;
+  margin: 0;
+  color: #6a4f3a;
+  background: #efe6d4;}
+.xev-page .xc-box {
+  margin-top: 6px;}
+.xev-page .xev-rank {
+  margin: 0;}
+/* จอเตี้ย (มือถือแนวนอน แล็ปท็อปจอเล็ก) ย่อระยะลงให้ยังอยู่ในจอเดียว */
+@media (max-height: 700px) {
+  .xev-hero {
+    padding-top: 14px;}
+  .xev-hero h2 {
+    font-size: 22px;}
+  .xev-page {
+    gap: 9px;
+    padding: 12px 14px 14px;}
+  .xev-lead {
+    font-size: 13px;}
+  .xev-page .xev-cta {
+    min-height: 44px;
+    font-size: 16px;}
+  .xev-page .xc-box {
+    gap: 8px;
+    padding: 16px 12px 10px;}
+  .xev-page .xc-box .xc-total {
+    font-size: 28px;}
 }

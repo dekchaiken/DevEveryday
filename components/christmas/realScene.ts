@@ -168,7 +168,7 @@ function skirt(y0: number, y1: number, R: number, n: number, phase: number, droo
   g.dispose();
   return out;
 }
-function treeGeometry(height: number, seed: number): THREE.BufferGeometry {
+export function treeGeometry(height: number, seed: number): THREE.BufferGeometry {
   // พุ่มกิ่งกลมมน (ทรงรีแบนห้อยลง) เรียงรอบลำต้นเป็นชั้น ๆ แต่ละพุ่มมีกองหิมะนุ่มทับด้านบน
   // แกนกรวยสีเข้มข้างในปิดช่องว่างระหว่างพุ่ม ทรงรวมจึงฟูนุ่มไม่เหลี่ยม
   let s = seed;
