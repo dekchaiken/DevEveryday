@@ -7,6 +7,7 @@ import type { OmiseCharge } from "@/lib/christmas/omise";
 import { writeLog } from "@/lib/christmas/log";
 import { placePaidDecor } from "@/lib/christmas/decor";
 import { notifyAdmin } from "@/lib/christmas/notify";
+import { channelLabel } from "@/lib/christmas/channels";
 import { cmd, storeConfigured } from "@/lib/redis";
 
 // กันการยืนยันซ้อนกัน: webhook ของผู้ให้บริการกับหน้าเว็บที่ถามสถานะอาจมาถึงพร้อมกัน
@@ -64,7 +65,7 @@ async function confirmLocked(orderId: string, providerRef: string) {
   // การชำระอัตโนมัติแจ้งเตือนเข้า Discord ทันที (การยืนยันด้วยมือแอดมินรู้อยู่แล้วจึงไม่แจ้ง)
   if (paid && paid.mode !== "manual") {
     const via = paid.mode === "stripe" ? "Stripe" : paid.mode === "paynoi" ? "paynoi" : "Omise";
-    const what = paid.kind === "giant" ? "บ้านหิมะ Exclusive" : paid.kind === "decor" ? "ตุ๊กตา Exclusive" : paid.kind === "message" ? "ข้อความขึ้นจอ" : "สนับสนุนทีม";
+    const what = channelLabel(paid);
     await notifyAdmin(`มีคนจ่ายเงินแล้ว ฿${paid.amount} ผ่าน ${via}\n· ${what} · โดย ${paid.name}\n· ห้อง ${paid.room} · รหัส ${paid.id.slice(0, 8)}`);
   }
   if (paid && paid.kind === "decor" && paid.decor) {

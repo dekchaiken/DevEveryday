@@ -7,6 +7,7 @@ import { GIANT_CAPACITY } from "@/lib/christmas/slots";
 import { alertsConfigured } from "@/lib/christmas/notify";
 import { stripeConfigured, stripeTestMode, stripeWebhookConfigured } from "@/lib/christmas/stripe";
 import { paynoiConfigured } from "@/lib/christmas/paynoi";
+import { summarizeChannels } from "@/lib/christmas/channels";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 // ข้อมูลภาพรวมระบบคริสต์มาสสำหรับหน้า admin
 export async function GET() {
   const now = Date.now();
-  const [config, counts, orders, totals] = await Promise.all([getConfig(), roomCounts(now), listOrders(100), roomTotals()]);
+  const [config, counts, orders, totals] = await Promise.all([getConfig(), roomCounts(now), listOrders(1000), roomTotals()]);
   const rooms = ROOMS.map((r) => ({
     id: r.id,
     name: r.name,
@@ -48,10 +49,13 @@ export async function GET() {
       awaitingCount: awaiting.length,
     },
     rooms,
-    orders: orders.map((o) => ({
+    // ยอดแยกตามที่มา คิดจากคำสั่งล่าสุด 1,000 รายการ
+    channels: summarizeChannels(orders),
+    orders: orders.slice(0, 300).map((o) => ({
       id: o.id,
       room: o.room,
       kind: o.kind,
+      source: o.source,
       amount: o.amount,
       name: o.name,
       message: o.message,

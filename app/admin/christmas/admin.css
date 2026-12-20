@@ -949,3 +949,11 @@
   .adm-row3 {
     grid-template-columns: 1fr;}
 }
+
+/* ตารางที่มาของเงิน: กดแถวเพื่อกรองคำสั่งซื้อ */
+.adm-row-pick {
+  cursor: pointer;
+}
+.adm-row-pick.is-on td {
+  background: rgba(232, 209, 154, 0.12);
+}

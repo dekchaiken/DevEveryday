@@ -3,6 +3,7 @@
 // หลังบ้านคริสต์มาส: เมนูด้านข้างแบ่งเป็นหมวด ภาพรวม คำสั่งซื้อ Exclusive การ์ด ข้อมูล log คำต้องห้าม และตั้งค่า
 // แจ้งเตือนคำสั่งใหม่และการชำระเงินเป็นกล่องข้อความมุมจอ (และส่งต่อผ่าน Webhook ถ้าตั้งค่าไว้)
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { CHANNELS, channelLabel, channelOf, type ChannelSum } from "@/lib/christmas/channels";
 import "./admin.css";
 import { XMAS_SHOW_AT, type ActivityConfig } from "@/lib/christmas/activities";
 import type { GiftRecord } from "@/lib/christmas/giftSpec";
@@ -39,13 +40,14 @@ const CONTEST_DEFAULT = {
   prizes: [800, 450, 250] as [number, number, number],
   thanks: "ขอบคุณทุกคนที่มาร่วมปั้นตุ๊กตาหิมะ แต่งตัวให้น่ารัก และส่งหัวใจให้กันในหมู่บ้านปั้นหิมะ ทุกตัวสวยในแบบของตัวเอง สวัสดีปีใหม่ ขอให้ปีนี้อบอุ่นเหมือนหมู่บ้านของเรานะ",
 };
-type Order = { id: string; room: string; kind: string; amount: number; name: string; message: string; mode: string; status: string; createdAt: number; paidAt: number | null; providerRef: string };
+type Order = { id: string; room: string; kind: string; source?: string; amount: number; name: string; message: string; mode: string; status: string; createdAt: number; paidAt: number | null; providerRef: string };
 type Dash = {
   config: Config;
   env: { storage: boolean; omise: boolean; promptpay: boolean; alerts: boolean; paynoi: boolean; stripe?: boolean; stripeHook?: boolean; stripeTest?: boolean };
   totals: { online: number; ornaments: number; revenue: number; paidCount: number; awaitingCount: number; giantTaken: number; giantCapacity: number };
   rooms: { id: string; name: string; online: number; capacity: number; ornaments: number; giants: number; giant: { name: string; message: string; amount: number } | null }[];
   orders: Order[];
+  channels?: ChannelSum[];
 };
 type Ornament = { id: string; room: string; name: string; wish: string; color: string; shape: string; createdAt: number };
 type Decor = { id: string; room: string; slot: number; name: string; hat: string; scarf: string; body: string; createdAt: number; likes: number };
@@ -140,7 +142,7 @@ export default function AdminConsole() {
     if (seen.current) {
       for (const o of d.orders) {
         if (o.status === "awaiting_payment" && !seen.current.has(o.id)) {
-          toast("gold", `มีคำสั่งใหม่ ${KIND_TH[o.kind] ?? o.kind} ฿${o.amount} · ${o.name} (${roomLabel(o.room)})`);
+          toast("gold", `มีคำสั่งใหม่ ${channelLabel(o)} ฿${o.amount} · ${o.name} (${roomLabel(o.room)})`);
         }
       }
     }
@@ -318,7 +320,7 @@ function Overview({
             {awaiting.slice(0, 8).map((o) => (
               <li key={o.id}>
                 <div>
-                  <b>฿{o.amount}</b> <span className="adm-muted">{KIND_TH[o.kind] ?? o.kind} · {o.name}</span>
+                  <b>฿{o.amount}</b> <span className="adm-muted">{channelLabel(o)} · {o.name}</span>
                   <small>{roomLabel(o.room)} · เมื่อ {ago(o.createdAt)} ที่แล้ว</small>
                 </div>
                 {o.mode === "manual" ? (
@@ -389,7 +391,7 @@ function Overview({
 // ---------- คำสั่งซื้อ: กรอง เลือกหลายรายการ ยืนยันพร้อมกัน ----------
 function Orders({ dash, reload, toast }: { dash: Dash; reload: () => void; toast: (t: Toast["tone"], s: string) => void }) {
   const [status, setStatus] = useState("all");
-  const [kind, setKind] = useState("all");
+  const [kind, setKind] = useState("all"); // ที่มาของเงิน (channel)
   const [room, setRoom] = useState("all");
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -400,7 +402,7 @@ function Orders({ dash, reload, toast }: { dash: Dash; reload: () => void; toast
     return dash.orders.filter(
       (o) =>
         (status === "all" || o.status === status) &&
-        (kind === "all" || o.kind === kind) &&
+        (kind === "all" || channelOf(o) === kind) &&
         (room === "all" || o.room === room) &&
         (!needle || `${o.name} ${o.message} ${o.id}`.toLowerCase().includes(needle)),
     );
@@ -457,6 +459,49 @@ function Orders({ dash, reload, toast }: { dash: Dash; reload: () => void; toast
 
   return (
     <>
+      {dash.channels && (
+        <section className="adm-card">
+          <header className="adm-card-head">
+            <h2>ที่มาของเงิน</h2>
+          </header>
+          <p className="adm-hint">นับจากคำสั่งล่าสุด 1,000 รายการ ยอดเงินนับเฉพาะที่จ่ายแล้ว กดแถวเพื่อกรองตารางด้านล่าง</p>
+          <div className="adm-table-wrap">
+            <table className="adm-table">
+              <thead>
+                <tr>
+                  <th>ที่มา</th>
+                  <th>จ่ายแล้ว</th>
+                  <th>ยอดรวม</th>
+                  <th>รอจ่าย</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dash.channels.map((c) => (
+                  <tr key={c.id} onClick={() => setKind(kind === c.id ? "all" : c.id)} className={`adm-row-pick ${kind === c.id ? "is-on" : ""}`}>
+                    <td>
+                      <b>{c.label}</b>
+                      <small className="adm-block">{c.where}</small>
+                    </td>
+                    <td>{c.paidCount} รายการ</td>
+                    <td>฿{c.paidAmount.toLocaleString("th-TH")}</td>
+                    <td>{c.awaitingCount || "-"}</td>
+                  </tr>
+                ))}
+                <tr>
+                  <td>
+                    <b>รวมทั้งหมด</b>
+                  </td>
+                  <td>{dash.channels.reduce((s, c) => s + c.paidCount, 0)} รายการ</td>
+                  <td>
+                    <b>฿{dash.channels.reduce((s, c) => s + c.paidAmount, 0).toLocaleString("th-TH")}</b>
+                  </td>
+                  <td>{dash.channels.reduce((s, c) => s + c.awaitingCount, 0) || "-"}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       <section className="adm-card">
         <div className="adm-toolbar">
           <div className="adm-seg" role="group" aria-label="สถานะ">
@@ -470,11 +515,11 @@ function Orders({ dash, reload, toast }: { dash: Dash; reload: () => void; toast
               </button>
             ))}
           </div>
-          <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="ประเภท">
-            <option value="all">ทุกประเภท</option>
-            {Object.entries(KIND_TH).map(([k, l]) => (
-              <option key={k} value={k}>
-                {l}
+          <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="ที่มาของเงิน">
+            <option value="all">ทุกที่มา</option>
+            {CHANNELS.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
               </option>
             ))}
           </select>
@@ -526,7 +571,7 @@ function Orders({ dash, reload, toast }: { dash: Dash; reload: () => void; toast
                 </th>
                 <th>เวลา</th>
                 <th>ห้อง</th>
-                <th>ประเภท</th>
+                <th>มาจาก</th>
                 <th>ผู้สั่ง</th>
                 <th>ยอด</th>
                 <th>โหมด</th>
@@ -542,7 +587,7 @@ function Orders({ dash, reload, toast }: { dash: Dash; reload: () => void; toast
                   </td>
                   <td title={fmt(o.createdAt)}>{ago(o.createdAt)} ที่แล้ว</td>
                   <td>{roomLabel(o.room)}</td>
-                  <td>{KIND_TH[o.kind] ?? o.kind}</td>
+                  <td>{channelLabel(o)}</td>
                   <td>
                     {o.name}
                     {o.message && <small className="adm-block">{o.message}</small>}

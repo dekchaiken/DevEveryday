@@ -18,6 +18,7 @@ import { notifyAdmin } from "@/lib/christmas/notify";
 import { createPaynoiTransaction, paynoiConfigured } from "@/lib/christmas/paynoi";
 import { createCheckoutSession, stripeConfigured } from "@/lib/christmas/stripe";
 import { HOLD_MS } from "@/lib/christmas/orders";
+import { channelLabel, parseSource } from "@/lib/christmas/channels";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -119,6 +120,8 @@ export async function POST(req: Request) {
     spot: Math.max(0, spot),
     theme: MESSAGE_THEMES.includes(body.theme as MessageTheme) ? (body.theme as MessageTheme) : "fireworks",
     ...(kind === "message" ? { style: parseSkyStyle(body.style, body.theme) } : {}),
+    // ที่มาใช้แยกยอดในหน้าแอดมินเท่านั้น ไม่มีผลกับราคาหรือสิ่งที่ได้
+    source: kind === "support" ? parseSource(body.source) : "tree",
     mode: config.payMode,
     status: "awaiting_payment",
     createdAt: Date.now(),
@@ -182,7 +185,7 @@ export async function POST(req: Request) {
   }
 
   await saveOrder(base);
-  const label = kind === "giant" ? "Exclusive" : kind === "decor" ? `ตุ๊กตา Exclusive ช่อง ${decor!.slot + 1}` : "สนับสนุนทีม";
+  const label = kind === "decor" ? `ตุ๊กตา Exclusive ช่อง ${decor!.slot + 1}` : channelLabel(base);
   // บันทึกและแจ้งแอดมินทำต่อหลังตอบลูกค้าไปแล้ว ผู้ซื้อจึงได้ QR เร็วขึ้นและไม่เสี่ยงหมดเวลาเพราะรอเว็บฮุก
   const how =
     config.payMode === "manual" ? "รอโอนและยืนยัน" : config.payMode === "paynoi" ? "รอโอนผ่าน paynoi (ยืนยันอัตโนมัติ)" : config.payMode === "stripe" ? "รอชำระผ่าน Stripe (พร้อมเพย์หรือบัตร)" : "รอชำระผ่าน Omise";

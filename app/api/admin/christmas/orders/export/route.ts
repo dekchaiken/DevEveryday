@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { listOrders } from "@/lib/christmas/orders";
+import { channelLabel } from "@/lib/christmas/channels";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const COLUMNS = ["id", "createdAt", "room", "kind", "amount", "name", "message", "mode", "status", "paidAt", "providerRef", "spot"] as const;
+const COLUMNS = ["id", "createdAt", "room", "kind", "channel", "amount", "name", "message", "mode", "status", "paidAt", "providerRef", "spot"] as const;
 
 // กันการเปิดไฟล์ CSV ใน Excel แล้วข้อความถูกตีความเป็นสูตร (ขึ้นต้นด้วย = + - @ หรือ tab)
 function cell(v: unknown): string {
@@ -22,6 +23,7 @@ export async function GET() {
       new Date(o.createdAt).toISOString(),
       o.room,
       o.kind,
+      channelLabel(o),
       o.amount,
       o.name,
       o.message,

@@ -451,6 +451,7 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
 
         {saveOpen && (
           <SubmitDialog
+            roomId={roomId}
             roomName={roomName}
             editing={editingAtOpen}
             name={name}
