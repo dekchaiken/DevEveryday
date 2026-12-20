@@ -187,7 +187,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
     // ---------- แสง ----------
     // แดดบ่ายต่ำสีอุ่นจากซ้ายหน้า เงาทอดยาวไปทางขวาหลัง กล่องเงาเลื่อนตามกล้อง เงาจึงคมทุกที่
     // แสงจันทร์ (ใช้ชื่อเดิม sun) ฟ้าเย็นจากขวาหลัง เงาทอดมาทางกล้อง ขอบตุ๊กตาเป็นประกายเงิน
-    const sun = new THREE.DirectionalLight(0xa9c2ff, 0.95);
+    const sun = new THREE.DirectionalLight(0xb4caff, 1.25);
     sun.castShadow = true;
     sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
     sun.shadow.radius = 3;
@@ -197,10 +197,13 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
     sc.left = -18; sc.right = 18; sc.top = 14; sc.bottom = -10; sc.near = 1; sc.far = 70;
     scene.add(sun, sun.target);
     scene.add(new THREE.HemisphereLight(0x4a6aa8, 0x1b2233, 0.5));
-    const SUN_OFF = new THREE.Vector3(10, 16, -14);
+    // แสงจันทร์เฉียงจากหน้าซ้าย หน้าตุ๊กตาสว่างพอโดยไม่ต้องพึ่งไฟดวงเล็กหลายดวง (ไฟจุดหนึ่งดวงหนักมากบนมือถือ)
+    const SUN_OFF = new THREE.Vector3(-12, 16, 13);
     // ไฟส่องตุ๊กตา: ไฟอุ่นจำนวนคงที่ (เปลี่ยนจำนวนไฟระหว่างเล่นจะต้องคอมไพล์เชดเดอร์ใหม่)
     // เลื่อนไปอยู่หน้าตุ๊กตาตัวที่ใกล้กล้องที่สุดทุกเฟรม เหมือนมีโคมส่องแต่ละตัว
-    const DOLL_LIGHTS = coarse ? 4 : 7;
+    // วัดด้วยการเรนเดอร์แบบซอฟต์แวร์: ไฟ 7 ดวงทำให้ทั้งฉากวาดช้าลงราว 5 เท่า
+    // เหลือไฟอุ่นดวงเดียวส่องตัวที่กำลังดู (คอม) มือถือไม่มีเลย ใช้แอ่งแสงปลอมบนพื้นแทน
+    const DOLL_LIGHTS = coarse ? 0 : 1;
     const dollLights = Array.from({ length: DOLL_LIGHTS }, () => {
       const l = new THREE.PointLight(0xffc98a, 5.5, 7, 1.6);
       scene.add(l);
@@ -208,6 +211,9 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
     });
     // ไฟดวงเล็กกะพริบ (ใช้วัสดุเดียวทั้งฉาก)
     const fairy = keep(fairyMaterial(kit.glowTexture, coarse, renderer.getPixelRatio()));
+    // แอ่งแสงอุ่นบนพื้นหิมะหน้าตุ๊กตาและใต้เสาไฟ (แผ่นเรืองแสงบาง ๆ แทนไฟจริง ถูกกว่ามาก)
+    const poolGeo = keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+    const poolMat = keep(new THREE.MeshBasicMaterial({ map: kit.glowTexture, color: 0xffb066, transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending, fog: true }));
     // รั้วไม้ริมทางฝั่งตรงข้ามรางและเสาโคมเตี้ยริมราง: รูปทรงยาวเท่าหนึ่งช่วงฉาก ใช้ร่วมทุกช่วง
     const FENCE_Z = 7.4;
     const fenceGeo = fenceGeometry(TILE, 1.7);
@@ -233,14 +239,29 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
     type Tile = { group: THREE.Group; trees: { kind: number; m: THREE.Matrix4 }[]; fire: THREE.Sprite | null; bulbs: THREE.Points | null };
     const tiles = new Map<number, Tile>();
     let models: Awaited<typeof kit.models> | null = null;
+    // ต้นใกล้ราง (ทอดเงา รายละเอียดเต็ม) กับต้นไกลในป่า (รุ่นเบา ไม่ทอดเงา) แยกกันวาด
+    const NEAR_Z0 = -16, NEAR_Z1 = 14;
+    const isNear = (m: THREE.Matrix4) => {
+      const z = m.elements[14];
+      return z > NEAR_Z0 && z < NEAR_Z1;
+    };
+    const farMeshes = kit.trees.map((t) => {
+      const m = new THREE.InstancedMesh(t.far, kit.treeMaterials, 520);
+      m.castShadow = false;
+      m.receiveShadow = false;
+      m.count = 0;
+      m.frustumCulled = false;
+      scene.add(m);
+      return keep(m);
+    });
     const treeMeshes = kit.trees.map((t) => {
-      const m = new THREE.InstancedMesh(t.geo, kit.treeMaterials, 720);
+      const m = new THREE.InstancedMesh(t.geo, kit.treeMaterials, 260);
       m.castShadow = true;
       m.receiveShadow = true;
       m.count = 0;
       m.frustumCulled = false;
       scene.add(m);
-      return m;
+      return keep(m);
     });
     const tmpQ = new THREE.Quaternion();
     const tmpS = new THREE.Vector3();
@@ -346,6 +367,20 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
           g.add(fire);
         }
       }
+      for (let j = 0; j < 4; j++) {
+        const pool = new THREE.Mesh(poolGeo, poolMat);
+        pool.position.set(x0 + S * j, 0.03, 0.7);
+        pool.scale.set(3.6, 1, 2.8);
+        pool.renderOrder = 2;
+        g.add(pool);
+      }
+      for (const [px, pz, ps] of [[x0 + S * 0.5, -1.45, 4.6], [x0 + S * 2.5, 9.4, 4.6]] as const) {
+        const pool = new THREE.Mesh(poolGeo, poolMat);
+        pool.position.set(px, 0.03, pz);
+        pool.scale.set(ps, 1, ps);
+        pool.renderOrder = 2;
+        g.add(pool);
+      }
       // ดวงไฟของเสาโคมเตี้ย (หัวเสา) เป็นไฟอุ่นด้วย
       for (let j = 0; j < 4; j++) {
         bulbs.p.push(x0 + S * (j + 0.5), 0.42, BOLLARD_Z);
@@ -383,9 +418,18 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       for (const [k, t] of tiles) if (k < lo || k > hi || force) (dropTile(t), tiles.delete(k));
       for (let k = lo; k <= hi; k++) if (!tiles.has(k)) tiles.set(k, buildTile(k));
       const counts = treeMeshes.map(() => 0);
-      for (const t of tiles.values()) for (const tr of t.trees) treeMeshes[tr.kind].setMatrixAt(counts[tr.kind]++, tr.m);
+      const fcounts = farMeshes.map(() => 0);
+      for (const t of tiles.values())
+        for (const tr of t.trees) {
+          if (isNear(tr.m)) treeMeshes[tr.kind].setMatrixAt(counts[tr.kind]++, tr.m);
+          else farMeshes[tr.kind].setMatrixAt(fcounts[tr.kind]++, tr.m);
+        }
       treeMeshes.forEach((m, i) => {
         m.count = counts[i];
+        m.instanceMatrix.needsUpdate = true;
+      });
+      farMeshes.forEach((m, i) => {
+        m.count = fcounts[i];
         m.instanceMatrix.needsUpdate = true;
       });
     };
@@ -1177,7 +1221,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
           const l = dollLights[j];
           // ปิดด้วยความแรง 0 ไม่ใช้ visible (จำนวนไฟที่เปิดเปลี่ยน = คอมไพล์เชดเดอร์ใหม่ กระตุก)
           l.intensity = i >= 0 && i < total ? 5.5 : 0;
-          l.position.set(i * S + 0.4, 2.5, 1.7);
+          l.position.set(camX + 0.4, 2.5, 1.7);
         }
       }
       for (const t of tiles.values()) if (t.fire) t.fire.scale.setScalar(1.4 + Math.sin(time * 9 + t.group.id) * 0.12 + Math.sin(time * 23) * 0.06);

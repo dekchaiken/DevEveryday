@@ -259,7 +259,8 @@ export function buildSurroundings(opts: Opts): { group: THREE.Group; update: (t:
 
   // ---------- ป่าสนหิมะเกาะ: กลุ่มใหญ่รอบลาน และต้นเดี่ยวกระจายไกลออกไป ----------
   // ต้นสนพุ่มนุ่มมีกองหิมะปุยทับ แบบเดียวกับหมู่บ้านปั้นหิมะ (สามวัสดุ: ลำต้น ใบ หิมะ)
-  const pineGeo = G(treeGeometry(2.9, 777));
+  // ป่าอยู่ขอบลานไกลจากกล้อง ใช้ต้นรุ่นเบา (สามเหลี่ยมน้อยกว่าราวครึ่ง มองไม่ออกที่ระยะนี้)
+  const pineGeo = G(treeGeometry(2.9, 777, 0));
   const snowOnPine = sculptSnowMaterial();
   snowOnPine.vertexColors = false;
   const pineMat = [

@@ -95,10 +95,11 @@ export function buildBackdrop(kit: RealKit, opts: { small: boolean; clearing?: n
     mats[kind].push(new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r), q.setFromAxisAngle(up, rnd() * 6.28).clone(), new THREE.Vector3(sc, sc, sc)));
   }
   kit.trees.forEach((t, k) => {
-    const im = new THREE.InstancedMesh(t.geo, kit.treeMaterials, Math.max(1, mats[k].length));
+    // ป่ารอบลานอยู่ไกลเกินกล่องเงา: ใช้ต้นรุ่นเบาและไม่ต้องวาดลงเงา (เดิมวาดทั้งป่าลงเงาทุกเฟรม)
+    const im = new THREE.InstancedMesh(t.far, kit.treeMaterials, Math.max(1, mats[k].length));
     mats[k].forEach((m, i) => im.setMatrixAt(i, m));
     im.count = mats[k].length;
-    im.castShadow = true;
+    im.castShadow = false;
     im.receiveShadow = true;
     group.add(im);
     owned.push({ dispose: () => im.dispose() });

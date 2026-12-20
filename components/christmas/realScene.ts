@@ -168,16 +168,18 @@ function skirt(y0: number, y1: number, R: number, n: number, phase: number, droo
   g.dispose();
   return out;
 }
-export function treeGeometry(height: number, seed: number): THREE.BufferGeometry {
+// detail 1 = ต้นใกล้ (เห็นชัด รับและทอดเงา) · 0 = ต้นไกลในป่า (พุ่มเหลี่ยมกว่า แต่ไกลจนมองไม่ออก)
+export function treeGeometry(height: number, seed: number, detail: 0 | 1 = 1): THREE.BufferGeometry {
   // พุ่มกิ่งกลมมน (ทรงรีแบนห้อยลง) เรียงรอบลำต้นเป็นชั้น ๆ แต่ละพุ่มมีกองหิมะนุ่มทับด้านบน
   // แกนกรวยสีเข้มข้างในปิดช่องว่างระหว่างพุ่ม ทรงรวมจึงฟูนุ่มไม่เหลี่ยม
   let s = seed;
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const trunkR = 0.05 + height * 0.018;
   const trunk = new THREE.CylinderGeometry(trunkR * 0.6, trunkR, height * 0.3, 8).translate(0, height * 0.15, 0);
-  // พุ่มใบ 11×7 กับกองหิมะ 9×6 พอให้โค้งเนียนตา (ป่าทั้งลานมีหลายสิบต้น ละเอียดกว่านี้มือถือจะหนัก)
-  const lobe = new THREE.SphereGeometry(1, 11, 7);
-  const lobeSnow = new THREE.SphereGeometry(1, 9, 6);
+  // พุ่มใบกับกองหิมะ: ต้นใกล้ 9×6 / 7×5 ต้นไกล 6×4 / 5×3
+  // (เดิม 11×7 / 9×6 ราวหมื่นสามเหลี่ยมต่อต้น ป่าทั้งหมู่บ้านรวมเกินล้าน มือถือกระตุก)
+  const lobe = detail ? new THREE.SphereGeometry(1, 9, 6) : new THREE.SphereGeometry(1, 6, 4);
+  const lobeSnow = detail ? new THREE.SphereGeometry(1, 7, 5) : new THREE.SphereGeometry(1, 5, 3);
   const leaves: THREE.BufferGeometry[] = [new THREE.ConeGeometry(height * 0.2, height * 0.8, 10).translate(0, height * 0.56, 0)];
   const snow: THREE.BufferGeometry[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -254,7 +256,7 @@ export function mountainGeometry(seed: number): THREE.BufferGeometry {
   return g;
 }
 
-export type TreeKind = { geo: THREE.BufferGeometry; height: number };
+export type TreeKind = { geo: THREE.BufferGeometry; far: THREE.BufferGeometry; height: number };
 
 // ---------- บ้าน ----------
 export type HouseLook = { tint: number; width: number; depth: number; door: number; seed: number };
@@ -336,9 +338,9 @@ export function createRealKit(renderer: THREE.WebGLRenderer, opts: { small: bool
     glow: keep(new THREE.SpriteMaterial({ map: glowTexture, color: 0xffcf8a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })),
   };
   const trees: TreeKind[] = [
-    { height: 5.5, geo: keep(treeGeometry(5.5, 11)) },
-    { height: 7.5, geo: keep(treeGeometry(7.5, 23)) },
-    { height: 9.5, geo: keep(treeGeometry(9.5, 37)) },
+    { height: 5.5, geo: keep(treeGeometry(5.5, 11)), far: keep(treeGeometry(5.5, 11, 0)) },
+    { height: 7.5, geo: keep(treeGeometry(7.5, 23)), far: keep(treeGeometry(7.5, 23, 0)) },
+    { height: 9.5, geo: keep(treeGeometry(9.5, 37)), far: keep(treeGeometry(9.5, 37, 0)) },
   ];
   const treeMaterials: THREE.Material[] = [mats.trunk, mats.leaves, mats.core];
 
