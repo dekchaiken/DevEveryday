@@ -13,6 +13,7 @@ import { placeProp } from "./sculptItems";
 import { createRealKit, worldUV } from "./realScene";
 import { buildGlove, createPuffs, sculptSnowMaterial, snowUV } from "./sculptSnow";
 import { createSnowfall } from "./snowfall";
+import { Icon } from "./Icon";
 
 export type ViewTarget = { room: string; roomName?: string; id: string; v: number; name: string; likes: number; ig?: string; rank?: number };
 
@@ -292,7 +293,7 @@ export default function SculptViewer({
           </div>
           <div className="xw-actions">
             <button type="button" className={liked ? "xt-like is-on" : "xt-like"} onClick={onLike} disabled={isMine} title={isMine ? "ถูกใจตุ๊กตาของตัวเองไม่ได้" : "ถูกใจ"}>
-              ♥ {target.likes}
+              <Icon name="heart" size={15} /> {target.likes}
             </button>
             <button type="button" className="xv-btn" onClick={onShowInVillage}>
               ไปที่ตัวนี้ในหมู่บ้าน

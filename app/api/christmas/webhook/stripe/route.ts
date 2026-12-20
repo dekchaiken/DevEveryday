@@ -104,6 +104,6 @@ async function handleRefund(charge: Record<string, unknown> | undefined) {
   if (!orderId) return;
   const result = await refundOrder(orderId, "stripe");
   if (result.changed) {
-    await notifyAdmin(`↩️ คืนเงินแล้ว ฿${result.order?.amount ?? "-"} · ${result.order?.name ?? "-"} · สิทธิ์ที่ให้ไปถูกเก็บคืนแล้ว`);
+    await notifyAdmin(`คืนเงินแล้ว ฿${result.order?.amount ?? "-"} · ${result.order?.name ?? "-"} · สิทธิ์ที่ให้ไปถูกเก็บคืนแล้ว`);
   }
 }

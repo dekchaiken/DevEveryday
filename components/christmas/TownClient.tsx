@@ -7,6 +7,7 @@ import Link from "next/link";
 import type { TourState, TownApi, TownEntry } from "./VillageTown";
 import type { ViewTarget } from "./SculptViewer";
 import { getClientId } from "./clientId";
+import { Icon } from "./Icon";
 import { ContestBox, ContestStrip, useContest } from "./ContestBox";
 import { Pager, swipeHandlers } from "./Pager";
 import { usePaged } from "./usePaged";
@@ -170,7 +171,7 @@ export default function TownClient({
     <main className="xv">
       <header className="xv-top">
         <Link className="xv-btn" href={`/Christmas?room=${roomId}`} aria-label="กลับลานคริสต์มาส">
-          ← <span className="xv-back-label">ลานคริสต์มาส</span>
+          <Icon name="back" size={16} /> <span className="xv-back-label">ลานคริสต์มาส</span>
         </Link>
         <div className="xv-title">
           <b>หมู่บ้านปั้นหิมะ</b>
@@ -180,11 +181,11 @@ export default function TownClient({
         </div>
         <div className="xv-actions">
           <button type="button" className="xv-btn xv-help" onClick={coach.show} aria-label="วิธีเล่น">
-            <span aria-hidden>?</span>
+            <Icon name="help" size={17} />
             <span className="xv-lbl">วิธีเล่น</span>
           </button>
           <button type="button" className="xv-btn xt-rankbtn" onClick={() => setRankOpen(true)} aria-label="อันดับ">
-            <span aria-hidden>🏆</span>
+            <Icon name="trophy" size={17} />
             <span className="xv-lbl">อันดับ</span>
           </button>
           {page && page.mineIndex >= 0 && (
@@ -284,7 +285,7 @@ export default function TownClient({
                 aria-label={`ถูกใจ ตอนนี้ ${e ? likeOf(e) : 0}`}
                 title={e && e.id === mine ? "ถูกใจตุ๊กตาของตัวเองไม่ได้" : "ถูกใจ"}
               >
-                ♥ {e ? likeOf(e) : 0}
+                <Icon name="heart" size={15} /> {e ? likeOf(e) : 0}
               </button>
               <button type="button" className="xt-nav" onClick={() => api.current?.step(1)} aria-label="ตัวถัดไป" disabled={cur.i >= n - 1 && !tour.on}>
                 ›
@@ -343,7 +344,9 @@ export default function TownClient({
                               {x.ig ? ` · @${x.ig}` : ""}
                             </small>
                           </span>
-                          <span className="xr-likes">♥ {likeOf(x).toLocaleString("th-TH")}</span>
+                          <span className="xr-likes">
+                            <Icon name="heart" size={14} /> {likeOf(x).toLocaleString("th-TH")}
+                          </span>
                         </button>
                       </li>
                     ))}

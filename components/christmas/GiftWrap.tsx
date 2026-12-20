@@ -9,6 +9,7 @@ import { GIFT_BOWS, GIFT_BOXES, GIFT_PAPERS, GIFT_RIBBONS, type GiftBow, type Gi
 import { buildGift, BOX_LABEL, BOW_LABEL, type GiftParts } from "./giftModel";
 import { paperCss, paperTexture } from "./giftPaper";
 import { getClientId } from "./clientId";
+import { Icon } from "./Icon";
 
 type Step = 0 | 1 | 2 | 3 | 4;
 const STEP_LABEL = ["กล่อง", "กระดาษ", "ริบบิ้น", "โบว์", "ป้าย"];
@@ -386,7 +387,7 @@ export function GiftWrap({ roomId, defaultName, onClose, onPlaced }: { roomId: s
         <ol className="xgw-steps" aria-label="ขั้นตอน">
           {STEP_LABEL.map((l, i) => (
             <li key={l} className={i === step ? "is-on" : i < step ? "is-done" : ""} aria-current={i === step ? "step" : undefined}>
-              <i>{i < step ? "✓" : i + 1}</i>
+              <i>{i < step ? <Icon name="check" size={12} /> : i + 1}</i>
               <span>{l}</span>
             </li>
           ))}

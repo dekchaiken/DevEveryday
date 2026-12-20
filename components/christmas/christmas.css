@@ -7900,8 +7900,13 @@ html[data-intro="on"] .xmas-gift-under:not(.is-shown) * {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
   pointer-events: none;}
 .xow-sw.is-custom.is-on::after {
-  content: "✎";
-  font-size: 13px;}
+  /* ดินสอ SVG (ไม่ใช้ตัวอักษรสัญลักษณ์) */
+  content: "";
+  width: 13px;
+  height: 13px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 3L8 18.5z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 3L8 18.5z'/%3E%3C/svg%3E") center / contain no-repeat;}
 .xow-sw input {
   position: absolute;
   inset: 0;
@@ -10109,3 +10114,8 @@ body:has(.xcel) .xact {
 .xmas-photo-btn:disabled {
   opacity: 0.45;
   cursor: default;}
+
+/* ไอคอน SVG ที่อยู่ในข้อความ (หัวใจ ลูกศร ติ๊กถูก) วางตรงบรรทัด */
+:where(button, a, span, small, b, p, li, i) > .xicon {
+  vertical-align: -0.18em;
+  flex: none;}

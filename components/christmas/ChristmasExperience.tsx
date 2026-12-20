@@ -2252,7 +2252,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                       setDoorGo(true);
                     }}
                   >
-                    ดูกระดานแข่งทั้ง {race.total} จังหวัด <span aria-hidden>→</span>
+                    ดูกระดานแข่งทั้ง {race.total} จังหวัด <Icon name="next" size={14} />
                   </a>
                 </div>
               )}
@@ -2267,7 +2267,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               <div className="xmas-mission-steps">
                 {[100, 333, 666, TREE_CAPACITY].map((m) => (
                   <span key={m} className={hung >= m ? "is-done" : ""}>
-                    {hung >= m ? "★" : "☆"} {m}
+                    <Icon name={hung >= m ? "star" : "starOutline"} size={13} /> {m}
                   </span>
                 ))}
               </div>
@@ -2584,7 +2584,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                 openMyOrnament(myInRoom[(i + 1) % myInRoom.length].id);
               }}
             >
-              ลูกถัดไปของฉัน ({myInRoom.findIndex((o) => o.id === focus.id) + 1}/{myInRoom.length}) →
+              ลูกถัดไปของฉัน ({myInRoom.findIndex((o) => o.id === focus.id) + 1}/{myInRoom.length}) <Icon name="next" size={14} />
             </button>
           )}
         </div>
@@ -2662,7 +2662,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                   setDoorGo(true);
                 }}
               >
-                หรือไปช่วยจังหวัดอื่นที่ต้นยังไม่เต็ม <span aria-hidden>→</span>
+                หรือไปช่วยจังหวัดอื่นที่ต้นยังไม่เต็ม <Icon name="next" size={14} />
               </a>
             )}
           </div>
@@ -2805,7 +2805,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                   onClick={() => treeRef.current?.focusZoneCard(p.id)}
                 >
                   <span className="xz-pin-arrow" style={{ transform: `rotate(${p.angle}deg)` }} aria-hidden>
-                    ➜
+                    <Icon name="next" size={18} />
                   </span>
                   <span className={`xz-pin-label xz-pin-label-edge ${p.x < window.innerWidth / 2 ? "at-left" : "at-right"}`}>การ์ดของคุณ</span>
                 </button>
@@ -2970,7 +2970,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
                         <span>{SHAPE_LABEL[sh]}</span>
                         {locked && (
                           <i className="xow-lock" aria-hidden>
-                            ★
+                            <Icon name="star" size={11} />
                           </i>
                         )}
                       </button>

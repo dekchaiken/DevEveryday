@@ -906,7 +906,7 @@ export async function drawShareCard(subject: ShareSubject, roomName: string, sta
   x.textAlign = "right";
   x.fillStyle = t.accent;
   x.font = `600 ${story ? 30 : 26}px ${F.thai}`;
-  x.fillText(left > 0 ? `อีก ${left.toLocaleString("th-TH")} ลูกจะครบต้น` : "ต้นนี้ครบแล้ว 🎉", barX + barW, statsY);
+  x.fillText(left > 0 ? `อีก ${left.toLocaleString("th-TH")} ลูกจะครบต้น` : "ต้นนี้ครบแล้ว!", barX + barW, statsY);
   const by = statsY + (story ? 28 : 22);
   const bh = story ? 16 : 14;
   x.fillStyle = t.track;
@@ -943,7 +943,7 @@ export async function drawShareCard(subject: ShareSubject, roomName: string, sta
   x.fillText(`${host}/Christmas`, cx, H - footH + (story ? 46 : 38));
   x.fillStyle = t.sub;
   x.font = `500 ${story ? 22 : 20}px ${F.mono}`;
-  spaced(x, "DevEveryDay ♥", cx, H - (story ? 62 : 58), 3);
+  spaced(x, "DevEveryDay", cx, H - (story ? 62 : 58), 3);
   return c;
 }
 

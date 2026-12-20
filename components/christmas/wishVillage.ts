@@ -137,7 +137,7 @@ function drawEnvelope(g: CanvasRenderingContext2D, x0: number, y0: number, env: 
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.font = `700 ${10 * k}px 'IBM Plex Sans Thai', sans-serif`;
-  g.fillText("✦ อวยพร ✦", x + w / 2, y + 11 * k);
+  g.fillText("· อวยพร ·", x + w / 2, y + 11 * k);
   g.font = `600 ${13 * k}px 'IBM Plex Sans Thai', sans-serif`;
   g.fillText(name.slice(0, 14), x + w / 2, y + h - 12 * k, w - 8 * k);
 }

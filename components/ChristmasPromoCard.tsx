@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Reveal } from "@/components/Reveal";
+import { Icon } from "@/components/christmas/Icon";
 
 // การ์ดชวนเข้ากิจกรรมคริสต์มาส แสดงจำนวนคนออนไลน์ทุกห้องแบบสด
 export function ChristmasPromoCard() {
@@ -50,7 +51,7 @@ export function ChristmasPromoCard() {
           <h3>ต้นคริสต์มาสร่วมกัน</h3>
           <p>แขวนคำอวยพรบนต้นไม้ 3 มิติ เลือกห้องตามเมืองที่คุณรัก และชวนเพื่อนมาแขวนด้วยกัน</p>
           <span className="xpromo-cta">
-            เข้าร่วมเลย <span aria-hidden="true">→</span>
+            เข้าร่วมเลย <Icon name="next" size={15} />
           </span>
         </div>
       </a>

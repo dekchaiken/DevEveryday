@@ -276,7 +276,7 @@ export default function ExclusiveModal({
         {!order && cfg && !disabled && view === "message" && (
           <form className="xmas-ex-split" onSubmit={submitMessage}>
             <button type="button" className="xmas-ex-back" onClick={() => goView("menu")}>
-              ← กลับไปเลือกฟีเจอร์
+              <Icon name="back" size={14} /> กลับไปเลือกฟีเจอร์
             </button>
             <div className="xmas-ex-col">
               <section className="xmas-sec" data-step="0" data-on={step === 0}>

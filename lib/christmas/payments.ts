@@ -65,7 +65,7 @@ async function confirmLocked(orderId: string, providerRef: string) {
   if (paid && paid.mode !== "manual") {
     const via = paid.mode === "stripe" ? "Stripe" : paid.mode === "paynoi" ? "paynoi" : "Omise";
     const what = paid.kind === "giant" ? "บ้านหิมะ Exclusive" : paid.kind === "decor" ? "ตุ๊กตา Exclusive" : paid.kind === "message" ? "ข้อความขึ้นจอ" : "สนับสนุนทีม";
-    await notifyAdmin(`💰 มีคนจ่ายเงินแล้ว ฿${paid.amount} ผ่าน ${via}\n· ${what} · โดย ${paid.name}\n· ห้อง ${paid.room} · รหัส ${paid.id.slice(0, 8)}`);
+    await notifyAdmin(`มีคนจ่ายเงินแล้ว ฿${paid.amount} ผ่าน ${via}\n· ${what} · โดย ${paid.name}\n· ห้อง ${paid.room} · รหัส ${paid.id.slice(0, 8)}`);
   }
   if (paid && paid.kind === "decor" && paid.decor) {
     const placed = await placePaidDecor(paid.room, paid.id, paid.name, paid.social ?? {}, paid.decor);
