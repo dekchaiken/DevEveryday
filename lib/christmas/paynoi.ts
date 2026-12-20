@@ -65,6 +65,13 @@ export async function checkPaynoiTransaction(transId: string): Promise<PaynoiChe
 
 // รายการนี้จ่ายครบแล้วหรือยัง: สถานะ completed และยอดเป็นสตางค์เดียวกับที่สร้างไว้
 // ไม่ยืนยันจากค่า ref1 ที่ paynoi ส่งกลับ เพราะอาจถูกตัดความยาวได้ ใช้รหัสรายการที่เราเก็บไว้ (providerRef) แทน
+// เอกสารยกตัวอย่างแค่ completed แต่หน้าประวัติของ paynoi แสดงคำว่า "สำเร็จ" จึงรับคำที่แปลว่าจ่ายสำเร็จทุกแบบ
+const PAID_WORDS = new Set(["completed", "complete", "success", "successful", "succeeded", "paid", "สำเร็จ"]);
+
+export function paynoiPaid(status: string): boolean {
+  return PAID_WORDS.has(status.trim().toLowerCase());
+}
+
 export function paynoiMatches(check: PaynoiCheck, expectedSatang: number | undefined): boolean {
-  return check.paymentStatus === "completed" && expectedSatang !== undefined && check.amountSatang === expectedSatang;
+  return paynoiPaid(check.paymentStatus) && expectedSatang !== undefined && Math.round(check.amountSatang) === expectedSatang;
 }

@@ -21,7 +21,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (order.status === "paid") return NextResponse.json({ ok: true, status: "paid", paynoi: "completed" });
     try {
       const check = await checkPaynoiTransaction(order.providerRef);
-      if (!paynoiMatches(check, order.payAmountSatang)) return NextResponse.json({ ok: true, status: order.status, paynoi: check.paymentStatus });
+      if (!paynoiMatches(check, order.payAmountSatang)) {
+        // บอกทั้งสถานะและยอดที่ paynoi ตอบมา เทียบกับยอดที่คำสั่งนี้รอ แอดมินจะเห็นทันทีว่าไม่ผ่านเพราะอะไร
+        const got = Number.isFinite(check.amountSatang) ? (check.amountSatang / 100).toFixed(2) : "?";
+        const want = order.payAmountSatang !== undefined ? (order.payAmountSatang / 100).toFixed(2) : "?";
+        return NextResponse.json({ ok: true, status: order.status, paynoi: `${check.paymentStatus || "ไม่มีสถานะ"} · ยอด ${got} (รอ ${want})` });
+      }
       const paid = await confirmPayment(order.id, order.providerRef);
       await writeLog({ type: "paid", room: order.room, actor: "admin", text: `แอดมินตรวจกับ paynoi แล้วยืนยัน ${id.slice(0, 8)} ฿${order.amount}` });
       return NextResponse.json({ ok: true, status: paid?.status ?? "paid", paynoi: check.paymentStatus });
