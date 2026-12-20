@@ -1,5 +1,6 @@
 // คำสั่งสนับสนุน (ตุ๊กตาหิมะยักษ์) เก็บใน Redis หรือหน่วยความจำ (พัฒนาในเครื่อง)
 import { cmd, pipeline, storeConfigured, txn } from "@/lib/redis";
+import type { OrderSource } from "./channels";
 import type { MessageTheme, OrderPreview } from "@/lib/christmas/types";
 import type { SkyStyle } from "@/lib/christmas/skyStyle";
 import type { Social } from "@/lib/christmas/social";
@@ -26,6 +27,7 @@ export type Order = {
   decor?: DecorPick; // ชิ้นส่วนตุ๊กตา (เฉพาะ decor)
   look?: GiantLook; // ลุคตุ๊กตายักษ์ (เฉพาะ giant)
   mode: "manual" | "gateway" | "paynoi" | "stripe";
+  source?: OrderSource; // หน้าที่ลูกค้ากดจ่าย (ไม่มี = ลานต้นคริสต์มาส)
   payAmountSatang?: number; // ยอดที่ต้องโอนเป็นสตางค์ (paynoi) เช่น 10024 = 100.24 บาท
   status: OrderStatus;
   createdAt: number;

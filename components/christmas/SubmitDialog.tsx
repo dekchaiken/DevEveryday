@@ -3,10 +3,11 @@
 // หน้าต่างส่งตุ๊กตาเข้าประกวด (แทนกล่องบันทึกธรรมดา)
 // ขั้นที่ 1: ภาพตุ๊กตาที่เพิ่งปั้น ตั้งชื่อ เห็นเงินรางวัลกับวันปิดรับ แล้วกดส่ง (ฟรี)
 // ขั้นที่ 2: ส่งสำเร็จ ฉลองเบา ๆ แล้วชวนเลี้ยงชาไทยทีม Dev EveryDay (ไม่บังคับ ไม่เกี่ยวกับการตัดสิน)
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 import { useContest } from "./ContestBox";
 import { thaiDate } from "@/lib/christmas/contest";
+import { TeaPay, type TeaState } from "./TeaPay";
 import "./submit.css";
 
 const baht = (n: number) => `฿${n.toLocaleString("th-TH")}`;
@@ -35,6 +36,7 @@ function TeaCup() {
 }
 
 export function SubmitDialog({
+  roomId,
   roomName,
   editing,
   name,
@@ -50,6 +52,7 @@ export function SubmitDialog({
   onClose,
   onView,
 }: {
+  roomId: string;
   roomName: string;
   editing: boolean;
   name: string;
@@ -68,6 +71,8 @@ export function SubmitDialog({
   const contest = useContest();
   const open = contest?.phase === "open";
   const total = contest ? contest.prizes.reduce((a, b) => a + b, 0) : 1500;
+  const [tea, setTea] = useState<TeaState>("pick");
+  const paying = tea === "paying";
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && !saving && onClose();
@@ -136,7 +141,7 @@ export function SubmitDialog({
             </button>
           </form>
         ) : (
-          <div className="xsd-step xsd-done">
+          <div className={`xsd-step xsd-done ${paying ? "is-paying" : ""}`}>
             <div className="xsd-confetti" aria-hidden>
               {Array.from({ length: 14 }, (_, i) => (
                 <i key={i} style={{ "--i": i } as React.CSSProperties} />
@@ -152,17 +157,27 @@ export function SubmitDialog({
               </div>
             </div>
 
-            <div className="xsd-tip">
+            <div className={`xsd-tip ${paying ? "is-paying" : ""}`}>
               <TeaCup />
               <div className="xsd-tip-text">
-                <b>เลี้ยงชาไทยทีม Dev EveryDay สักแก้วได้ไหม</b>
+                <b>{tea === "paid" ? "ขอบคุณสำหรับชาไทย" : "เลี้ยงชาไทยทีม Dev EveryDay สักแก้วได้ไหม"}</b>
                 <p>ทีมเล็ก ๆ ทำเว็บนี้ให้เล่นกันฟรีทุกจังหวัด ชาเย็นหนึ่งแก้วช่วยให้มีแรงทำต่อทั้งคืนเลย</p>
                 <small>ไม่บังคับ และไม่มีผลกับการตัดสินประกวด</small>
               </div>
-              <figure className="xsd-qr">
-                <img src="/support/promptpay-qr-card.webp" alt="QR พร้อมเพย์สำหรับเลี้ยงชาไทยทีม Dev EveryDay" />
-                <figcaption>สแกนด้วยแอปธนาคารไหนก็ได้</figcaption>
-              </figure>
+              <div className="xsd-qr">
+                <TeaPay
+                  roomId={roomId}
+                  name={name}
+                  ig={ig}
+                  onState={setTea}
+                  fallback={
+                    <figure className="xsd-qr-fixed">
+                      <img src="/support/promptpay-qr-card.webp" alt="QR พร้อมเพย์สำหรับเลี้ยงชาไทยทีม Dev EveryDay" />
+                      <figcaption>สแกนด้วยแอปธนาคารไหนก็ได้</figcaption>
+                    </figure>
+                  }
+                />
+              </div>
             </div>
 
             <div className="xsd-row">

@@ -314,6 +314,12 @@
   gap: 4px;
   margin: 0;
 }
+.xsd-qr-fixed {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin: 0;
+}
 .xsd-qr img {
   width: min(200px, 30dvh);
   height: auto;
@@ -350,7 +356,7 @@
 }
 /* จอกว้าง: QR อยู่ข้างข้อความ กล่องเตี้ยลง */
 @media (min-width: 560px) {
-  .xsd-tip {
+  .xsd-tip:has(.xsd-qr-fixed) {
     grid-template-columns: auto 1fr auto;
     grid-template-areas: "tea text qr";
     align-items: center;
@@ -449,5 +455,156 @@
   }
   .xsd-confetti {
     display: none;
+  }
+}
+
+/* ---------- เลี้ยงชาไทยผ่านระบบรับเงิน (TeaPay) ---------- */
+.xsd-qr:has(.xtp) {
+  justify-self: stretch;
+}
+/* ระหว่างรอโอน: ให้ QR ได้พื้นที่เต็มกล่อง ซ่อนส่วนฉลองไว้ก่อน จะได้ไม่ต้องเลื่อนหน้า */
+.xsd-done.is-paying .xsd-ok,
+.xsd-done.is-paying .xsd-confetti {
+  display: none;
+}
+.xsd-tip.is-paying {
+  grid-template-columns: 1fr;
+  grid-template-areas: "qr";
+}
+.xsd-tip.is-paying .xsd-tea,
+.xsd-tip.is-paying .xsd-tip-text {
+  display: none;
+}
+.xtp {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  width: 100%;
+}
+.xtp-cups {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+.xtp-cups button {
+  display: grid;
+  gap: 2px;
+  padding: 10px 6px;
+  border: 1px solid rgba(232, 135, 58, 0.45);
+  border-radius: 14px;
+  background: #fffaf3;
+  color: #8a3f10;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.xtp-cups button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(232, 135, 58, 0.25);
+}
+.xtp-cups button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.xtp-cups b {
+  font-size: 1.05rem;
+}
+.xtp-cups small {
+  font-size: 0.7rem;
+  color: rgba(90, 50, 20, 0.7);
+}
+.xtp-err {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #b42318;
+}
+.xtp-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #8a3f10;
+}
+.xtp-pulse {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #e8873a;
+  animation: xtp-pulse 1.4s ease-out infinite;
+}
+@keyframes xtp-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(232, 135, 58, 0.6);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(232, 135, 58, 0);
+  }
+}
+.xtp-qr {
+  width: min(200px, 30dvh);
+  height: auto;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(90, 50, 20, 0.2);
+}
+.xtp-wait {
+  font-size: 0.8rem;
+  color: rgba(90, 50, 20, 0.7);
+}
+.xtp-amount {
+  margin: 0;
+  font-size: 1rem;
+  color: #5a3214;
+}
+.xtp-amount b {
+  font-size: 1.35rem;
+  color: #8a3f10;
+}
+.xtp-note {
+  margin: 0;
+  max-width: 32ch;
+  text-align: center;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: rgba(90, 50, 20, 0.75);
+}
+.xtp-cancel,
+.xtp-link {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.78rem;
+  color: #8a3f10;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.xtp.is-paid {
+  gap: 4px;
+}
+.xtp-ok {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(180deg, #3aa86b, #23804e);
+}
+.xtp.is-paid b {
+  color: #23804e;
+}
+.xtp.is-paid p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: rgba(90, 50, 20, 0.8);
+}
+@media (max-height: 640px) {
+  .xtp-qr {
+    width: 140px;
   }
 }
