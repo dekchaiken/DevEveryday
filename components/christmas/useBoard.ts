@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useVisiblePoll } from "./visiblePoll";
 
 export type BoardWish = { id: string; name: string; wish: string; color: string; shape: string; createdAt: number; likes: number };
 export type BoardSnow = { id: string; name: string; slot: number; createdAt: number; likes: number };
@@ -17,10 +18,7 @@ export function useBoard(roomId: string) {
       /* ลองใหม่รอบถัดไป */
     }
   }, [roomId]);
-  useEffect(() => {
-    refresh();
-    const id = setInterval(refresh, 10000);
-    return () => clearInterval(id);
-  }, [refresh]);
+  // อันดับขยับช้า ดึงนาทีละครั้งพอ (กดถูกใจเองเรียก refresh ทันที)
+  useVisiblePoll(refresh, 60000);
   return { board, refresh };
 }

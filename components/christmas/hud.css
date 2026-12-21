@@ -286,3 +286,131 @@
 @media (max-width: 430px) {
   .xmas-online-cap {
     display: none;}}
+
+/* ---------- การ์ด "กำลังทำรายการ" ---------- */
+/* อยู่ล่างกลางจอเหนือแถบเมนู ไม่บังข้อความที่ขึ้นบนท้องฟ้า (ซึ่งอยู่ด้านบน) และอยู่ชั้นบนกว่าข้อความนั้น */
+.xwq {
+  position: absolute;
+  bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  z-index: 60;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+  width: min(380px, calc(100vw - 24px));
+  pointer-events: none;}
+.xwq-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 12px 14px 12px 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(232, 209, 154, 0.5);
+  background: linear-gradient(180deg, rgba(16, 48, 36, 0.94), rgba(8, 28, 21, 0.92));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #f7f2e6;
+  box-shadow: 0 22px 44px -22px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 244, 214, 0.12);
+  pointer-events: auto;
+  animation: xwq-in 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;}
+@keyframes xwq-in {
+  from { opacity: 0; transform: translateY(-12px) scale(0.96);}
+  to { opacity: 1; transform: none;}}
+.xwq-ic {
+  display: grid;
+  place-items: center;
+  color: #f3d58c;}
+.xwq-ring {
+  animation: xwq-spin 1s linear infinite;}
+@keyframes xwq-spin {
+  to { transform: rotate(360deg);}}
+.xwq-card.is-done {
+  border-color: rgba(134, 214, 160, 0.6);}
+.xwq-card.is-done .xwq-ic {
+  color: #8fe0a8;
+  animation: xwq-pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;}
+@keyframes xwq-pop {
+  from { transform: scale(0.4);}
+  to { transform: scale(1);}}
+.xwq-tx {
+  display: grid;
+  gap: 4px;
+  min-width: 0;}
+.xwq-tx b {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.3;}
+.xwq-tx small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(247, 242, 230, 0.75);}
+.xwq-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+  color: rgba(247, 242, 230, 0.45);}
+.xwq-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;}
+.xwq-steps li::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;}
+.xwq-steps li.is-ok {
+  color: #8fe0a8;}
+.xwq-steps li.is-ok::before {
+  background: currentColor;}
+.xwq-steps li.is-now {
+  color: #f3d58c;
+  font-weight: 700;}
+.xwq-steps li.is-now::before {
+  background: currentColor;
+  animation: xwq-blink 1s ease-in-out infinite;}
+@keyframes xwq-blink {
+  50% { opacity: 0.25;}}
+.xwq-bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: rgba(247, 242, 230, 0.12);
+  overflow: hidden;}
+.xwq-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, #f3d58c, transparent);
+  animation: xwq-run 1.3s ease-in-out infinite;}
+@keyframes xwq-run {
+  from { transform: translateX(-100%);}
+  to { transform: translateX(260%);}}
+.xwq-x {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(247, 242, 230, 0.12);
+  color: #f7f2e6;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;}
+@media (max-width: 759px) {
+  .xwq {
+    bottom: calc(100px + env(safe-area-inset-bottom, 0px));}}
+@media (prefers-reduced-motion: reduce) {
+  .xwq-card,
+  .xwq-ring,
+  .xwq-bar i,
+  .xwq-steps li.is-now::before {
+    animation: none;}}
