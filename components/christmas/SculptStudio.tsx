@@ -147,7 +147,8 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     scene.add(backdrop.group);
 
     const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 300);
-    camera.position.set(2.2, 1.9, 3.6);
+    // ถอยกล้องออกนิดหนึ่ง ให้เห็นลานกลิ้งก้อนที่กว้างขึ้นทั้งลาน
+    camera.position.set(2.5, 2.15, 4.1);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(0, 0.9, 0);
     controls.enableDamping = true;
@@ -413,6 +414,8 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     const ray = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const FIELD_HALF = 1.06; // ครึ่งความกว้างพื้นที่ปั้นจริง
+    const YARD = 1.75; // ครึ่งความกว้างลานที่กลิ้งก้อนได้ (ให้เห็นทั้งลานจากมุมกล้องเริ่มต้น)
     const hitP = new THREE.Vector3();
     const hitN = new THREE.Vector3();
     const tmp = new THREE.Vector3();
@@ -431,7 +434,9 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         hitN.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
         return "snow";
       }
-      if (ray.ray.intersectPlane(groundPlane, hitP) && Math.abs(hitP.x) < 0.95 && Math.abs(hitP.z) < 0.95) {
+      // ปั้นก้อน: กลิ้งได้ทั่วลานกว้าง · เครื่องมืออื่นต้องอยู่ในพื้นที่ปั้นจริง (ตารางเนื้อหิมะ)
+      const reach = tool === "ball" ? YARD : 0.95;
+      if (ray.ray.intersectPlane(groundPlane, hitP) && Math.abs(hitP.x) < reach && Math.abs(hitP.z) < reach) {
         hitN.set(0, 1, 0);
         return "ground";
       }
@@ -517,7 +522,9 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
     // ลากก้อนขึ้นไปบนก้อนเดิมแล้วปล่อย = ยกขึ้นไปซ้อน · กดบนก้อนเดิมค้างไว้ = โปะก้อนเล็กเพิ่ม (หัว แขน)
     // ระหว่างกดยังเป็นก้อนตัวอย่างแยก (ไม่ได้ใส่ลงเนื้อหิมะ) ปล่อยค่อยใส่จริงเป็นแปรงเดียว
     // เริ่มจากหิมะกำมือเดียว (รัศมี 2.5 ซม.) ไม่ใช่ลูกพร้อมใช้
-    const BALL_START = 0.025, BALL_MIN = 0.035, BALL_MAX = 0.48, BALL_RATE = 0.12; // เมตร · เมตรต่อวินาที (โปะบนก้อนเดิม)
+    const BALL_START = 0.025, BALL_MIN = 0.035, BALL_MAX = 0.48, BALL_RATE = 0.12;
+    // พื้นที่ปั้นจริง (ตารางเนื้อหิมะ กว้าง 2.24 เมตร) กับลานที่กลิ้งก้อนได้ (กว้างกว่าเกือบสองเท่า)
+    // กลิ้งไกลแค่ไหนก็ได้ในลาน ตอนปล่อยก้อนจะถูกพากลับมาวางในพื้นที่ปั้นให้เอง // เมตร · เมตรต่อวินาที (โปะบนก้อนเดิม)
     // กลิ้งแล้วเก็บหิมะเป็นแถบกว้างตามก้อน ปริมาตรที่ได้ต่อระยะคงที่ต่อหน้ากว้าง → r·dr = K·ds
     // ก้อนเล็กโตเร็ว ก้อนใหญ่โตช้า เหมือนของจริง: กลิ้งราว 1.5 เมตรได้ 11 ซม. · 7 เมตรได้ 24 ซม. · 20 เมตรได้ 41 ซม.
     const ROLL_GATHER = 0.0042;
@@ -711,10 +718,32 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
       return true;
     };
     // ขนาดใหญ่สุดที่ยังอยู่ในลานปั้น (ตารางกว้าง 2.24 เมตร สูงราว 2.1 เมตร)
+    // กลิ้งบนพื้น: ขนาดไม่ขึ้นกับว่าอยู่ใกล้ขอบแค่ไหน (เดิมเข้าใกล้ขอบแล้วก้อนหดเล็กลงทันที)
+    // โปะบนก้อนเดิม: ยังต้องอยู่ในพื้นที่ปั้นทั้งลูก
     const ballLimit = () => {
       const c = ballCenter();
-      const room = Math.min(1.06 - Math.abs(c.x), 1.06 - Math.abs(c.z), 2.08 - c.y);
+      if (ball.surface === "ground" && !ball.carry) return Math.max(BALL_START, Math.min(BALL_MAX, 2.08 - c.y));
+      const room = Math.min(FIELD_HALF - Math.abs(c.x), FIELD_HALF - Math.abs(c.z), 2.08 - c.y);
       return Math.max(BALL_START, Math.min(BALL_MAX, room));
+    };
+    // ก้อนบนพื้นที่วางแล้ว (ไว้กันก้อนที่กำลังกลิ้งไม่ให้จมเข้าไปในก้อนอื่น)
+    const groundBalls = () => liveStrokes().filter((st) => isBall(st) && st.y < st.r * 1.25);
+    // ดันก้อนออกจากก้อนบนพื้นที่ทับอยู่ (ชนแล้วกลิ้งอ้อม ไม่ทะลุเข้าไป)
+    const pushOut = (p: THREE.Vector3, r: number, others: Stroke[]) => {
+      for (let pass = 0; pass < 3; pass++) {
+        let moved = false;
+        for (const b of others) {
+          const dx = p.x - b.x, dz = p.z - b.z;
+          const d = Math.hypot(dx, dz);
+          const minD = (b.r + r) * 0.9;
+          if (d >= minD) continue;
+          const ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0;
+          p.x = b.x + ux * minD;
+          p.z = b.z + uz * minD;
+          moved = true;
+        }
+        if (!moved) break;
+      }
     };
 
     // ---------- มือถุงมือแทนเคอร์เซอร์ ----------
@@ -955,15 +984,22 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         if (ball.noGrow && !ball.carry) return;
         // ดูดซ้อน: ก้อนที่ถือหรือกลิ้งมา (ไม่ใช่ก้อนเล็กที่กำลังโปะบนก้อนเดิม) ลากเข้าใกล้ก้อนอื่น = ไปรอบนยอด
         if (ball.carry || (ball.surface === "ground" && !ball.pick)) setSnap(findSnap(e.clientX, e.clientY, on));
-        if (on) {
-          if (on === "ground") {
-            // ก้อนต้องอยู่ในลานปั้นทั้งลูก
-            const lim = 1.06 - ball.r;
+        let at = on;
+        // กำลังกลิ้งก้อนใหม่แล้วลากผ่านก้อนเดิม: ก้อนยังกลิ้งอยู่บนพื้น (เดิมกระโดดขึ้นไปจมในก้อนเดิมจนเหมือนหายไป)
+        // ถ้าอยากซ้อน ลากไปใกล้ยอดก้อนนั้น วงทองจะขึ้นแล้วปล่อยได้เลย
+        if (at === "snow" && !ball.carry && ball.surface === "ground" && ray.ray.intersectPlane(groundPlane, hitP)) {
+          hitN.set(0, 1, 0);
+          at = "ground";
+        }
+        if (at) {
+          if (at === "ground") {
+            // ก้อนที่ถือย้ายต้องวางในพื้นที่ปั้น · ก้อนที่กลิ้งใหม่ไปได้ทั่วลาน
+            const lim = (ball.carry ? FIELD_HALF : YARD) - ball.r;
             hitP.x = Math.max(-lim, Math.min(lim, hitP.x));
             hitP.z = Math.max(-lim, Math.min(lim, hitP.z));
           }
           // แค่บอกว่ามือไปทางไหน ตัวก้อนเคลื่อนตามแบบนุ่มในลูปวาดภาพ (stepRoll)
-          ball.ts = on;
+          ball.ts = at;
           ball.tp.copy(hitP);
           ball.tn.copy(hitN);
         }
@@ -1021,10 +1057,11 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
           ballMesh.quaternion.premultiply(rollQ);
           addTrail(ball.p.x, ball.p.z, ball.vr);
         }
-        // ก้อนต้องอยู่ในลานปั้นทั้งลูก
-        const lim = 1.06 - ball.r;
+        // ก้อนต้องอยู่ในลานทั้งลูก และไม่จมเข้าไปในก้อนที่วางไว้แล้ว
+        const lim = YARD - ball.r;
         ball.p.x = Math.max(-lim, Math.min(lim, ball.p.x));
         ball.p.z = Math.max(-lim, Math.min(lim, ball.p.z));
+        pushOut(ball.p, ball.r, groundBalls());
         ball.n.set(0, 1, 0);
         ball.moving = 0.18;
         ball.rolled += dist;
@@ -1070,6 +1107,22 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
           ball.n.set(0, 1, 0);
         }
         ball.snap = null;
+        // กลิ้งมาไกลนอกพื้นที่ปั้น หรือวางทับก้อนอื่น: พากลับมาวางในพื้นที่ปั้น ข้างก้อนที่มีอยู่
+        let broughtIn = false;
+        if (ball.surface === "ground" && ball.c.y < ball.r * 1.2) {
+          const others = ball.carry && ball.keep ? ball.keep.filter((st) => isBall(st) && st.y < st.r * 1.25) : groundBalls();
+          const lim = FIELD_HALF - ball.r;
+          const before = ball.c.clone();
+          for (let pass = 0; pass < 4; pass++) {
+            ball.c.x = Math.max(-lim, Math.min(lim, ball.c.x));
+            ball.c.z = Math.max(-lim, Math.min(lim, ball.c.z));
+            pushOut(ball.c, ball.r, others);
+          }
+          ball.c.x = Math.max(-lim, Math.min(lim, ball.c.x));
+          ball.c.z = Math.max(-lim, Math.min(lim, ball.c.z));
+          broughtIn = Math.hypot(ball.c.x - before.x, ball.c.z - before.z) > 0.12;
+          ball.p.set(ball.c.x, 0, ball.c.z);
+        }
         const st: Stroke = { k: "add", x: ball.c.x, y: ball.c.y, z: ball.c.z, r: ball.r, s: 1 };
         if (ball.carry && ball.keep) {
           // ย้ายก้อน: รายการใหม่ = ที่เหลือ + ก้อนที่จุดใหม่ + คอรอยต่อ + รายละเอียดที่ติดมากับก้อน
@@ -1091,9 +1144,10 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         {
           const n = countBalls(liveStrokes());
           cbs.current.onHint(
-            n >= MAX_BALLS
-              ? `ครบ ${MAX_BALLS} ก้อนแล้ว · ลากก้อนไหนก็ได้เพื่อย้ายหรือสลับซ้อน แล้วไปแต่งหน้าตาต่อ`
-              : `วางแล้ว (${n}/${MAX_BALLS} ก้อน) · กลิ้งก้อนใหม่ แล้วลากเข้าใกล้ก้อนนี้ ก้อนจะขึ้นไปซ้อนให้เอง`,
+            (broughtIn ? "พาก้อนกลับมาวางในพื้นที่ปั้นให้แล้ว · " : "") +
+              (n >= MAX_BALLS
+                ? `ครบ ${MAX_BALLS} ก้อนแล้ว · ลากก้อนไหนก็ได้เพื่อย้ายหรือสลับซ้อน แล้วไปแต่งหน้าตาต่อ`
+                : `วางแล้ว (${n}/${MAX_BALLS} ก้อน) · กลิ้งก้อนใหม่ แล้วลากเข้าใกล้ยอดก้อนนี้ ก้อนจะขึ้นไปซ้อนให้เอง`),
           );
         }
         return;
@@ -1421,6 +1475,9 @@ export default function SculptStudio({ onState, onHint, onReady, binRef }: Props
         return out;
       },
       hand: () => ({ visible: glove.group.visible, ball: ball.on, r: ball.r, cursor: renderer.domElement.style.cursor, rolled: ball.rolled, trail: trail.count }),
+      // ก้อนที่วางอยู่ตอนนี้ (ไว้ตรวจว่าก้อนที่สองไม่หายหรือหดเล็กลง)
+      balls: () => liveStrokes().filter(isBall).map((b) => ({ x: +b.x.toFixed(3), y: +b.y.toFixed(3), z: +b.z.toFixed(3), r: +b.r.toFixed(3) })),
+      ballNow: () => ({ x: ball.p.x, z: ball.p.z, r: ball.r, surface: ball.surface }),
       // จุดในฉากอยู่ตรงไหนบนจอ ให้สคริปต์ทดสอบเล็งแตะส่วนต่าง ๆ ของตัวได้แม่น
       project: (x: number, y: number, z: number) => {
         const v = new THREE.Vector3(x, y, z).project(camera);

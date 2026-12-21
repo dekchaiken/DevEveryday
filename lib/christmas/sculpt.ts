@@ -365,3 +365,18 @@ export function unpackStrokes(p: Packed): Stroke[] | null {
 
 // งานหนึ่งชิ้นไม่ควรเกินนี้ 4000 แปรงคือลากปั้นต่อเนื่องราว 15-20 นาที
 export const STROKES_MAX = 4000;
+
+// จุดกึ่งกลางแนวนอนของตุ๊กตา (เฉลี่ยตามปริมาตรของก้อนที่เติมหิมะ) ใช้จัดตุ๊กตาให้อยู่กลางฐานในหมู่บ้าน
+// ก้อนที่ปั้นห่างจากกลางลานปั้นจะได้ไม่ไปตั้งเยื้องข้างป้ายชื่อ (ไม่แก้ข้อมูลที่บันทึกไว้ จัดตอนแสดงผลเท่านั้น)
+export function sculptCenter(strokes: readonly Stroke[]): { x: number; z: number } {
+  let w = 0, x = 0, z = 0;
+  for (const st of strokes) {
+    if (st.k !== "add") continue;
+    const v = st.r * st.r * st.r * Math.max(0.05, st.s);
+    w += v;
+    x += st.x * v;
+    z += st.z * v;
+  }
+  if (w <= 0) return { x: 0, z: 0 };
+  return { x: x / w, z: z / w };
+}

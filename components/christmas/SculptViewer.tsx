@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { applyStroke, createField, unpackStrokes } from "@/lib/christmas/sculpt";
+import { applyStroke, createField, sculptCenter, unpackStrokes } from "@/lib/christmas/sculpt";
 import { meshAll } from "@/lib/christmas/sculptMesh";
 import type { SavedWork } from "@/lib/christmas/villageWork";
 import { buildProp, disposeProp, fabric } from "./villageProps";
@@ -126,7 +126,9 @@ export default function SculptViewer({
         const f = createField(N, N, N, cell, -SPAN / 2, -cell * 1.5, -SPAN / 2);
         const g = new THREE.BufferGeometry();
         snowMesh = new THREE.Mesh(g, sculptMat);
-        snowMesh.position.y = 0.16;
+        // จัดให้อยู่กลางฐานเหมือนในหมู่บ้าน (ปั้นเยื้องกลางลานปั้นได้)
+        const off = sculptCenter(strokes);
+        snowMesh.position.set(-off.x, 0.16, -off.z);
         snowMesh.castShadow = true;
         snowMesh.receiveShadow = true;
         scene.add(snowMesh);
@@ -140,7 +142,7 @@ export default function SculptViewer({
           g.computeBoundingSphere();
         };
         props = new THREE.Group();
-        props.position.y = 0.16;
+        props.position.set(-off.x, 0.16, -off.z);
         const pieces = (w.items ?? []).map((it) => {
           const o = buildProp(it.k, it.c);
           placeProp(o, it);

@@ -11,7 +11,7 @@
 // ตุ๊กตาเก็บเป็นลำดับแปรง เล่นแปรงซ้ำในเธรดแยก ใกล้ = ละเอียดเต็มพร้อมของตกแต่ง ไกลออกไป = แบบหยาบ
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { applyStroke, createField, unpackStrokes, type Stroke } from "@/lib/christmas/sculpt";
+import { applyStroke, createField, sculptCenter, unpackStrokes, type Stroke } from "@/lib/christmas/sculpt";
 import { meshAll, type Mesh } from "@/lib/christmas/sculptMesh";
 import { PROPS, type Item, type SavedWork } from "@/lib/christmas/villageWork";
 import { buildProp, disposeProp } from "./villageProps";
@@ -65,6 +65,7 @@ type Slot = {
   pending: 0 | 1 | 2;
   state: "idle" | "loading" | "ready" | "failed";
   strokes: Stroke[] | null;
+  off: { x: number; z: number }; // เลื่อนตุ๊กตาให้อยู่กลางฐาน (ปั้นเยื้องกลางลานปั้นได้)
   items: Item[];
   mesh: THREE.Mesh | null;
   props: THREE.Group | null;
@@ -712,7 +713,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       ph.userData.slot = i;
       group.add(plinth, ph);
       scene.add(group);
-      return { i, group, lod: 0, want: 0, pending: 0, state: "idle", strokes: null, items: [], mesh: null, props: null, placeholder: ph, sign: null, signFor: "" };
+      return { i, group, lod: 0, want: 0, pending: 0, state: "idle", strokes: null, off: { x: 0, z: 0 }, items: [], mesh: null, props: null, placeholder: ph, sign: null, signFor: "" };
     };
     const dropSlot = (s: Slot) => {
       if (s.mesh) s.mesh.geometry.dispose();
@@ -746,7 +747,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
       const mesh = new THREE.Mesh(toGeo(m), sculptMat);
       mesh.castShadow = true;
       mesh.receiveShadow = lod === 2;
-      mesh.position.y = PLINTH_H;
+      mesh.position.set(-s.off.x, PLINTH_H, -s.off.z);
       mesh.userData.slot = s.i;
       s.group.add(mesh);
       s.mesh = mesh;
@@ -760,7 +761,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
     const setProps = (s: Slot, on: boolean) => {
       if (on && !s.props && s.items.length) {
         const g = new THREE.Group();
-        g.position.y = PLINTH_H;
+        g.position.set(-s.off.x, PLINTH_H, -s.off.z);
         for (const it of s.items) {
           const o = buildProp(it.k, it.c);
           placeProp(o, it);
@@ -835,6 +836,7 @@ export default function VillageTown({ room, total, initial, mine, start, onFocus
         if (!r.ok) throw new Error(String(r.status));
         const w = (await r.json()) as SavedWork;
         s.strokes = unpackStrokes(w.strokes);
+        s.off = s.strokes ? sculptCenter(s.strokes) : { x: 0, z: 0 };
         s.items = Array.isArray(w.items) ? w.items : [];
         s.state = s.strokes ? "ready" : "failed";
       } catch {
