@@ -65,6 +65,10 @@ const K = {
   ver: (r: string) => `xmas:${r}:version`,
   cut: (r: string) => `xmas:${r}:cut`, // เพิ่มเมื่อมีการลบลูกบอล (หน้าเว็บต้องโหลดรายการใหม่ทั้งหมด)
   onl: (r: string) => `xmas:${r}:online`, // ZSET score = เวลา heartbeat ล่าสุด
+  onlAll: "xmas:online:all", // ZSET รวมทุกห้อง สมาชิก = "ห้อง|รหัสเครื่อง" นับคนทั้งประเทศได้ใน 2 คำสั่ง (เดิมไล่ 77 ห้อง = 154 คำสั่ง)
+  uv: (day: string) => `xmas:stat:uv:${day}`, // SET รหัสเครื่องที่เข้าชมต่อวัน (นับคนไม่ซ้ำ) ใช้ SET เพราะ Supabase ไม่มี HyperLogLog
+  vh: (day: string) => `xmas:stat:vh:${day}`, // HASH ชั่วโมง → จำนวนครั้งที่เข้าห้อง
+  vr: (day: string) => `xmas:stat:vr:${day}`, // HASH ห้อง → จำนวนครั้งที่เข้าห้อง
 };
 
 // ---------- อ่านสถานะของห้อง ----------
@@ -211,6 +215,7 @@ export async function heartbeat(room: string, clientId: string, now: number): Pr
     const known = m.online.has(clientId);
     if (!known && m.online.size >= ROOM_CAPACITY) return { count: m.online.size, full: true };
     m.online.set(clientId, now);
+    if (!known) memVisit(room, clientId, now);
     return { count: m.online.size, full: false };
   }
   // ล้างคนที่หลุด + ถามว่าเคยอยู่ไหม + นับคน ในการเรียกครั้งเดียว (เดิม 4 รอบ)
@@ -221,7 +226,24 @@ export async function heartbeat(room: string, clientId: string, now: number): Pr
   ]);
   const card = Number(cardRaw ?? 0);
   if (known === null && card >= ROOM_CAPACITY) return { count: card, full: true };
-  await cmd("ZADD", K.onl(room), now, clientId);
+  // ลงชื่อออนไลน์ทั้งในห้องและในรายการรวม · เข้าห้องใหม่ (ไม่ได้อยู่มาก่อน) นับเป็นการเข้าชมหนึ่งครั้ง
+  const day = statDay(now);
+  const hour = String(new Date(now + 7 * 3600_000).getUTCHours());
+  await pipeline([
+    ["ZADD", K.onl(room), now, clientId],
+    ["ZADD", K.onlAll, now, `${room}|${clientId}`],
+  ]);
+  // สถิติไม่ใช่งานหลัก ถ้าบันทึกไม่สำเร็จก็ไม่ทำให้ผู้ใช้หลุดจากห้อง
+  if (known === null) {
+    await pipeline([
+      ["SADD", K.uv(day), clientId],
+      ["HINCRBY", K.vh(day), hour, 1],
+      ["HINCRBY", K.vr(day), room, 1],
+      ["EXPIRE", K.uv(day), STAT_TTL],
+      ["EXPIRE", K.vh(day), STAT_TTL],
+      ["EXPIRE", K.vr(day), STAT_TTL],
+    ]).catch(() => {});
+  }
   return { count: known === null ? card + 1 : card, full: false };
 }
 
@@ -236,14 +258,19 @@ export async function roomCounts(now: number): Promise<Record<string, number>> {
     }
     return out;
   }
-  // ทุกห้องในการเรียกฐานข้อมูลครั้งเดียว (77 จังหวัด ถ้าเรียกทีละห้องจะช้ามาก)
-  const cmds: (string | number)[][] = [];
-  for (const r of ROOMS) {
-    cmds.push(["ZREMRANGEBYSCORE", K.onl(r.id), "-inf", now - ONLINE_MS]);
-    cmds.push(["ZCARD", K.onl(r.id)]);
+  // อ่านจากรายการรวมทุกห้องใน 2 คำสั่ง แล้วนับแยกห้องเอง (แคชสั้น ๆ ต่ออินสแตนซ์)
+  const members = await memo("onl:all", 3000, async () => {
+    const [, list] = await pipeline<string[] | number>([
+      ["ZREMRANGEBYSCORE", K.onlAll, "-inf", now - ONLINE_MS],
+      ["ZRANGE", K.onlAll, 0, -1],
+    ]);
+    return (list as string[] | null) ?? [];
+  });
+  for (const r of ROOMS) out[r.id] = 0;
+  for (const m of members) {
+    const room = m.slice(0, m.indexOf("|"));
+    if (room in out) out[room]++;
   }
-  const res = await pipeline<number>(cmds);
-  ROOMS.forEach((r, i) => (out[r.id] = Number(res[i * 2 + 1]) || 0));
   return out;
 }
 
@@ -254,12 +281,15 @@ export async function roomTotals(): Promise<Record<string, { ornaments: number; 
     for (const r of ROOMS) out[r.id] = { ornaments: memRoom(r.id).ornaments.length, giants: (await publicGiants(r.id)).length };
     return out;
   }
-  const cmds: (string | number)[][] = [];
-  for (const r of ROOMS) {
-    cmds.push(["LLEN", K.orn(r.id)]);
-    cmds.push(["HLEN", `xmas:${r.id}:giants`]);
-  }
-  const res = await pipeline<number>(cmds);
+  // 154 คำสั่งต่อครั้ง ทุกคนในลานเรียกนาทีละครั้ง จึงแคชไว้ 30 วินาทีต่ออินสแตนซ์ (อันดับจังหวัดดึงนาทีละครั้งอยู่แล้ว)
+  const res = await memo("totals", 30000, () => {
+    const cmds: (string | number)[][] = [];
+    for (const r of ROOMS) {
+      cmds.push(["LLEN", K.orn(r.id)]);
+      cmds.push(["HLEN", `xmas:${r.id}:giants`]);
+    }
+    return pipeline<number>(cmds);
+  });
   // ส่งยอดรวมทุกต้น ไม่ตัดที่ 999 เพราะกระดานต้องรู้ว่าจังหวัดนั้นเต็มไปแล้วกี่ต้น
   ROOMS.forEach((r, i) => (out[r.id] = { ornaments: Number(res[i * 2]) || 0, giants: Number(res[i * 2 + 1]) || 0 }));
   return out;
@@ -364,3 +394,66 @@ export async function clearRoomStore(room: string) {
   await cmd("INCR", K.cut(room));
 }
 
+
+// ---------- สถิติผู้เข้าชม (หน้า monitor ของแอดมิน) ----------
+const STAT_TTL = 40 * 86400; // เก็บสถิติรายวันไว้ 40 วัน
+export function statDay(t: number): string {
+  return new Date(t + 7 * 3600_000).toISOString().slice(0, 10); // วันตามเวลาไทย
+}
+const memStat = { uv: new Map<string, Set<string>>(), vh: new Map<string, Map<string, number>>(), vr: new Map<string, Map<string, number>>() };
+function memVisit(room: string, clientId: string, now: number) {
+  const day = statDay(now);
+  const hour = String(new Date(now + 7 * 3600_000).getUTCHours());
+  const uv = memStat.uv.get(day) ?? new Set<string>();
+  uv.add(clientId);
+  memStat.uv.set(day, uv);
+  const bump = (m: Map<string, Map<string, number>>, k: string) => {
+    const h = m.get(day) ?? new Map<string, number>();
+    h.set(k, (h.get(k) ?? 0) + 1);
+    m.set(day, h);
+  };
+  bump(memStat.vh, hour);
+  bump(memStat.vr, room);
+}
+
+export type VisitStats = {
+  days: { day: string; visitors: number }[]; // 14 วันล่าสุด (เก่า → ใหม่) ผู้เข้าชมไม่ซ้ำ
+  hoursToday: number[]; // 24 ช่อง จำนวนครั้งที่เข้าห้อง
+  hoursYesterday: number[];
+  roomsToday: Record<string, number>;
+  sessionsToday: number;
+};
+const toHours = (h: Record<string, number>) => Array.from({ length: 24 }, (_, i) => Number(h[String(i)] ?? 0));
+const hashOf = (raw: unknown): Record<string, number> => {
+  const out: Record<string, number> = {};
+  if (Array.isArray(raw)) for (let i = 0; i + 1 < raw.length; i += 2) out[String(raw[i])] = Number(raw[i + 1]) || 0;
+  else if (raw && typeof raw === "object") for (const [k, v] of Object.entries(raw)) out[k] = Number(v) || 0;
+  return out;
+};
+export async function visitStats(now: number): Promise<VisitStats> {
+  const days = Array.from({ length: 14 }, (_, i) => statDay(now - (13 - i) * 86400_000));
+  const today = days[13];
+  const yday = days[12];
+  if (!persistent()) {
+    const mapObj = (m?: Map<string, number>) => Object.fromEntries(m ?? []);
+    const roomsToday = mapObj(memStat.vr.get(today));
+    return {
+      days: days.map((d) => ({ day: d, visitors: memStat.uv.get(d)?.size ?? 0 })),
+      hoursToday: toHours(mapObj(memStat.vh.get(today))),
+      hoursYesterday: toHours(mapObj(memStat.vh.get(yday))),
+      roomsToday,
+      sessionsToday: Object.values(roomsToday).reduce((a, b) => a + b, 0),
+    };
+  }
+  return memo("visits", 8000, async () => {
+    const res = await pipeline<unknown>([...days.map((d) => ["SCARD", K.uv(d)]), ["HGETALL", K.vh(today)], ["HGETALL", K.vh(yday)], ["HGETALL", K.vr(today)]]);
+    const roomsToday = hashOf(res[16]);
+    return {
+      days: days.map((d, i) => ({ day: d, visitors: Number(res[i]) || 0 })),
+      hoursToday: toHours(hashOf(res[14])),
+      hoursYesterday: toHours(hashOf(res[15])),
+      roomsToday,
+      sessionsToday: Object.values(roomsToday).reduce((a, b) => a + b, 0),
+    };
+  });
+}
