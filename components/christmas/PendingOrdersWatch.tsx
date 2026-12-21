@@ -54,7 +54,7 @@ export function PendingOrdersWatch({ roomId, notify, hideButton = false }: { roo
 
   useEffect(() => {
     check();
-    const t = setInterval(check, 20000);
+    const t = setInterval(() => document.visibilityState === "visible" && check(), 20000);
     return () => clearInterval(t);
   }, [check]);
 

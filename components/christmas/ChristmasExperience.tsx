@@ -63,6 +63,7 @@ import "./wishcards.css";
 import "./christmas.css";
 import "./hud.css";
 import { PendingOrdersWatch } from "./PendingOrdersWatch";
+import { WorkQueue, type Work, type WorkWait } from "./WorkQueue";
 import { CampfireChat } from "./CampfireChat";
 import { GiantBanner, type GiantInfo } from "./GiantCard";
 
@@ -78,7 +79,7 @@ const TreeScene = dynamic(() => import("./TreeScene").then((m) => m.default), {
 // ประตูเปลี่ยนห้อง: โหลดเฉพาะตอนกด ไม่กระทบเวลาเปิดหน้า
 
 
-const POLL_MS = 4000;
+const POLL_MS = 8000; // ของคนอื่นขึ้นช้าลงไม่กี่วินาที ของที่ผู้ใช้ทำเองแสดงทันที/ดึงทันทีหลังทำ
 
 // ประหยัดฐานข้อมูล: หยุดดึงข้อมูลเมื่อแท็บ/แอปถูกซ่อน (เช่น ล็อกจอมือถือ) ดึงช้าลงเมื่อไม่ได้แตะจอนาน
 // และเว้นระยะยาวขึ้นเมื่อเซิร์ฟเวอร์ตอบผิดพลาดติดกัน (ไม่ยิงซ้ำถี่ ๆ ตอนระบบมีปัญหา)
@@ -262,7 +263,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
         })
         .catch(() => {});
     load();
-    const id = window.setInterval(() => document.visibilityState === "visible" && load(), 30000);
+    const id = window.setInterval(() => document.visibilityState === "visible" && load(), 120000);
     // กลับมาที่แท็บ: โหลดการตั้งค่าใหม่ทันที (ตอนแท็บซ่อนอยู่ไม่โหลด ประหยัดแบตมือถือ)
     const onVis = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", onVis);
@@ -289,7 +290,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   useEffect(() => {
     if (!acts.santa) return;
     loadGifts();
-    const id = window.setInterval(() => document.visibilityState === "visible" && loadGifts(), 20000);
+    const id = window.setInterval(() => document.visibilityState === "visible" && loadGifts(), 60000);
     return () => window.clearInterval(id);
   }, [loadGifts, acts.santa]);
   // ---------- สถานที่ในลาน: บ้านซานต้า ลานสเก็ต หอดูดาว ----------
@@ -694,6 +695,62 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   // ตุ๊กตาที่ผู้ใช้เพิ่งชำระเงิน: เมื่อขึ้นบนฉากจะพากล้องไปหาและชี้ให้เห็น
   const pendingLocate = useRef<{ kind: "decor" | "giant"; name: string; at: number } | null>(null);
   const seenGiants = useRef<Set<string> | null>(null);
+  // ---------- การ์ด "กำลังทำรายการ" ----------
+  const [works, setWorks] = useState<Work[]>([]);
+  const worksRef = useRef(works);
+  worksRef.current = works;
+  const dropWork = useCallback((id: string) => setWorks((ws) => ws.filter((w) => w.id !== id)), []);
+  const startWork = useCallback((w: { title: string; steps: string[]; step?: number; wait?: WorkWait }) => {
+    const id = `w${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+    setWorks((ws) => [...ws.filter((x) => !x.done), { ...w, id, step: w.step ?? 0, startedAt: Date.now() }].slice(-3));
+    // ช้ากว่าปกติ: บอกให้สบายใจว่าระบบบันทึกไว้แล้ว (ไม่ปล่อยให้หมุนเงียบ ๆ)
+    window.setTimeout(() => setWorks((ws) => ws.map((x) => (x.id === id && !x.done ? { ...x, slow: true } : x))), 45000);
+    return id;
+  }, []);
+  const finishWork = useCallback(
+    (id: string, title: string, note?: string) => {
+      setWorks((ws) => ws.map((x) => (x.id === id ? { ...x, done: true, slow: false, until: undefined, step: x.steps.length, title, note } : x)));
+      window.setTimeout(() => dropWork(id), 3200);
+    },
+    [dropWork],
+  );
+  // ของที่จ่ายแล้วขึ้นลานหรือยัง: เช็กจากข้อมูลล่าสุดทุกครั้งที่ตุ๊กตาหรือสถานะห้องเปลี่ยน
+  useEffect(() => {
+    for (const w of works) {
+      if (w.done || !w.wait) continue;
+      const { kind, name, at } = w.wait;
+      if (kind === "decor" && decor.some((d) => d.name === name && d.createdAt >= at - 120000)) {
+        finishWork(w.id, "ตุ๊กตาหิมะ Exclusive ขึ้นลานแล้ว", "กล้องกำลังพาไปดูตุ๊กตาของคุณ");
+      } else if (kind === "giant" && state?.giants.some((g) => g.name === name && g.paidAt >= at - 120000)) {
+        finishWork(w.id, "บ้านหิมะ Exclusive ขึ้นป้ายแล้ว", "กล้องกำลังพาไปดูบ้านของคุณ");
+      } else if (kind === "message" && state) {
+        const ev = state.events.filter((e) => e.by === name && e.startAt >= at - 60000).sort((a, b) => b.startAt - a.startAt)[0];
+        if (!ev) continue;
+        const wait = ev.startAt - serverNow();
+        if (wait > 1000) {
+          const until = Date.now() + wait;
+          if (!w.until || Math.abs(w.until - until) > 1500) {
+            setWorks((ws) => ws.map((x) => (x.id === w.id ? { ...x, until, step: 2, title: "ข้อความของคุณเข้าคิวขึ้นจอแล้ว" } : x)));
+          }
+        } else {
+          finishWork(w.id, "ข้อความของคุณกำลังขึ้นบนท้องฟ้า", "มองขึ้นไปเหนือต้นคริสต์มาสได้เลย");
+        }
+      }
+    }
+  }, [works, decor, state, serverNow, finishWork]);
+  // ระหว่างรอของที่จ่ายแล้วขึ้นลาน: ดึงข้อมูลใหม่ทุก 4 วินาที (เฉพาะช่วงนี้) และนับถอยหลังคิวจนถึงเวลา
+  const waiting = works.some((w) => !w.done && w.wait);
+  useEffect(() => {
+    if (!waiting) return;
+    const id = window.setInterval(() => {
+      const ws = worksRef.current.filter((w) => !w.done && w.wait);
+      if (ws.some((w) => w.wait!.kind === "decor")) void refreshDecor();
+      if (ws.some((w) => w.wait!.kind !== "decor" && !(w.until && w.until > Date.now() + 2000))) pollNowRef.current();
+      // คิวข้อความ: ถึงเวลาแล้วปิดการ์ดได้เลย ไม่ต้องรอรอบดึงข้อมูล
+      for (const w of ws) if (w.until && w.until <= Date.now()) finishWork(w.id, "ข้อความของคุณกำลังขึ้นบนท้องฟ้า", "มองขึ้นไปเหนือต้นคริสต์มาสได้เลย");
+    }, 4000);
+    return () => window.clearInterval(id);
+  }, [waiting, refreshDecor, finishWork]);
   useEffect(() => {
     if (!decorLoaded) return;
     if (seenDecor.current === null) {
@@ -921,6 +978,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     }
   }, []);
   const played = useRef(new Set<string>());
+  const pollNowRef = useRef<() => void>(() => {});
   const pushActivityRef = useRef<(n: number, who: string) => void>(() => {});
 
   // ---------- โหลดสถานะกลางเป็นระยะ ----------
@@ -931,12 +989,23 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     let fails = 0;
     let paused = false;
     stateRef.current = null; // เปลี่ยนห้อง: เริ่มโหลดรายการใหม่ทั้งหมด
+    let freshNext = false;
+    // หลังผู้ใช้ชำระเงิน: ดึงสถานะทันทีแบบไม่ใช้แคช ไม่ต้องรอรอบถัดไป
+    pollNowRef.current = () => {
+      if (stopped) return;
+      freshNext = true;
+      clearTimeout(timer);
+      paused = false;
+      void poll();
+    };
     async function poll() {
       try {
         // มีรายการอยู่แล้ว: ขอเฉพาะลูกใหม่ (ถ้ามีการลบ เซิร์ฟเวอร์จะส่งทั้งหมดกลับมาเอง)
         const prev = stateRef.current;
         const q = prev && prev.cut !== undefined ? `&have=${prev.ornaments.length}&cut=${prev.cut}` : "";
-        const res = await fetch(`/api/christmas/state?room=${roomId}${q}`, { cache: "no-store" });
+        const f = freshNext ? `&f=${Date.now()}` : "";
+        freshNext = false;
+        const res = await fetch(`/api/christmas/state?room=${roomId}${q}${f}`, { cache: "no-store" });
         if (!res.ok) throw new Error(String(res.status));
         const next = (await res.json()) as ChristmasState;
         if (next.added && prev) {
@@ -958,6 +1027,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       } finally {
         const d = nextDelay(POLL_MS, fails);
         if (stopped) return;
+        clearTimeout(timer); // กันรอบซ้อนตอนมีการดึงทันที (pollNow) ระหว่างรอบปกติ
         if (d === null) paused = true;
         else timer = setTimeout(poll, d);
       }
@@ -1245,6 +1315,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
     }
     setSubmitting(true);
     setMessage(null);
+    const wid = startWork({ title: "กำลังแขวนคำอวยพรของคุณ", steps: ["ส่งคำอวยพร", "แขวนบนต้น"] });
     try {
       const res = await fetch("/api/christmas/ornament", {
         method: "POST",
@@ -1261,13 +1332,14 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
       setMyOrns(myOrnamentIds());
       const leftNow = typeof data.left === "number" ? data.left : null;
       sfx("hang");
-      notify("ok", leftNow === null ? "แขวนคำอวยพรของคุณบนต้นแล้ว" : leftNow > 0 ? `แขวนแล้ว · แขวนได้อีก ${leftNow} ลูกในห้องนี้` : "แขวนแล้ว · ครบสิทธิ์ในห้องนี้แล้ว ขอบคุณนะ");
+      finishWork(wid, "แขวนคำอวยพรบนต้นแล้ว", leftNow === null ? undefined : leftNow > 0 ? `แขวนได้อีก ${leftNow} ลูกในห้องนี้` : "ครบสิทธิ์ในห้องนี้แล้ว ขอบคุณนะ");
       setJustMade({ kind: "ornament", ornament: data.ornament });
       setPick(null);
       setForm((f) => ({ ...f, wish: "" }));
       setMessage({ kind: "ok", text: "แขวนลูกบอลของคุณแล้ว" });
       setSheetOpen(false);
     } catch (err) {
+      dropWork(wid);
       setMessage({ kind: "err", text: err instanceof Error ? err.message : "เกิดข้อผิดพลาด" });
       notify("err", err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
     } finally {
@@ -1686,11 +1758,15 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           social={profile?.social}
           onPaid={(kind, name) => {
             setExclusiveOpen(false);
+            const at = Date.now();
             if (kind === "giant") {
-              pendingLocate.current = { kind: "giant", name, at: Date.now() };
-              notify("ok", `ขอบคุณ ${name} บ้านหิมะ Exclusiveขึ้นป้ายแล้ว`);
+              pendingLocate.current = { kind: "giant", name, at };
+              startWork({ title: "กำลังตั้งบ้านหิมะ Exclusive ของคุณ", steps: ["ชำระเงินแล้ว", "ตั้งบ้านบนลาน", "ขึ้นป้าย"], step: 1, wait: { kind: "giant", name, at } });
             }
-            if (kind === "message") notify("ok", `ขอบคุณ ${name} ข้อความของคุณกำลังขึ้นบนท้องฟ้า`);
+            if (kind === "message") {
+              startWork({ title: "กำลังส่งข้อความขึ้นจอ", steps: ["ชำระเงินแล้ว", "จัดคิว", "ขึ้นจอ"], step: 1, wait: { kind: "message", name, at } });
+            }
+            pollNowRef.current();
           }}
         />
       )}
@@ -1710,6 +1786,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           }}
         />
       )}
+      <WorkQueue works={works} onDismiss={dropWork} />
       <PendingOrdersWatch roomId={room.id} notify={notify} hideButton={exclusiveOpen || supportOpen || decorOpen || studioOpen || zoneOpen || pickMode || giantPick !== null || feedOpen || rankOpen || inviteOpen || chooseOpen || !!focus} />
       {giantCard && (
         <GiantBanner
@@ -2560,10 +2637,10 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             setDecorOpen(false);
             setMarkerSlot(null);
             setDecorSlot(null);
-            refreshDecor();
+            const wid = startWork({ title: "กำลังวางตุ๊กตาหิมะลงลาน", steps: ["บันทึกแล้ว", "วางลงลาน"], step: 1 });
+            void refreshDecor().then(() => finishWork(wid, `วางตุ๊กตาหิมะของ ${d.name} แล้ว`, `อยู่ช่อง ${d.slot + 1} รอบต้นคริสต์มาส`));
             treeRef.current?.locate({ kind: "decor", slot: d.slot });
             sfx("place");
-            notify("ok", `วางตุ๊กตาหิมะของ ${d.name} รอบต้นแล้ว`);
             setJustMade({ kind: "snowman", decor: d });
           }}
         />
@@ -2578,9 +2655,10 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           onPaid={(kind, name) => {
             setExclusiveDraft(null);
             if (kind === "decor") {
-              pendingLocate.current = { kind: "decor", name, at: Date.now() };
-              refreshDecor();
-              notify("ok", `${name} วางตุ๊กตาหิมะ Exclusive บนต้นแล้ว`);
+              const at = Date.now();
+              pendingLocate.current = { kind: "decor", name, at };
+              startWork({ title: "กำลังนำตุ๊กตาหิมะ Exclusive ขึ้นลาน", steps: ["ชำระเงินแล้ว", "จัดวางบนลาน", "ขึ้นลาน"], step: 1, wait: { kind: "decor", name, at } });
+              void refreshDecor();
             }
           }}
           defaultName={profile?.name ?? ""}

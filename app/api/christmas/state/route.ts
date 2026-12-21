@@ -19,8 +19,9 @@ export async function GET(req: Request) {
   };
   const have = num("have");
   const cut = num("cut");
-  const state = await readState(room.id, Date.now(), have, cut === undefined ? undefined : cut);
+  const fresh = q.has("f");
+  const state = await readState(room.id, Date.now(), have, cut === undefined ? undefined : cut, fresh);
   return NextResponse.json(state, {
-    headers: { "Cache-Control": "public, max-age=0, s-maxage=2, stale-while-revalidate=4" },
+    headers: { "Cache-Control": fresh ? "no-store" : "public, max-age=0, s-maxage=2, stale-while-revalidate=4" },
   });
 }

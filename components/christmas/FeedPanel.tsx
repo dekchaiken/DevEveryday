@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useVisiblePoll } from "./visiblePoll";
 import type { Ornament } from "@/lib/christmas/types";
 import type { Decor } from "@/lib/christmas/decor";
 import { Icon } from "./Icon";
@@ -13,26 +14,16 @@ export type FeedData = { exclusive: FeedEntry[]; supporters: FeedEntry[] };
 // ดึงข้อมูลสาธารณะของห้อง (Exclusive และผู้สนับสนุนทีม) เป็นระยะ
 export function useFeed(roomId: string): FeedData {
   const [data, setData] = useState<FeedData>({ exclusive: [], supporters: [] });
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    async function load() {
-      try {
-        const res = await fetch(`/api/christmas/feed?room=${roomId}`, { cache: "no-store" });
-        const d = (await res.json()) as FeedData;
-        if (!stopped) setData(d);
-      } catch {
-        /* ลองใหม่รอบถัดไป */
-      } finally {
-        if (!stopped) timer = setTimeout(load, 15000);
-      }
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/christmas/feed?room=${roomId}`, { cache: "no-store" });
+      if (res.ok) setData((await res.json()) as FeedData);
+    } catch {
+      /* ลองใหม่รอบถัดไป */
     }
-    load();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
   }, [roomId]);
+  // รายชื่อผู้สนับสนุนเปลี่ยนไม่บ่อย ดึงทุก 30 วินาที หยุดตอนแท็บถูกซ่อน กลับมาแล้วโหลดทันที
+  useVisiblePoll(load, 30000);
   return data;
 }
 

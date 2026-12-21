@@ -70,7 +70,8 @@ const K = {
 // ---------- อ่านสถานะของห้อง ----------
 // have/cut = จำนวนลูกบอลที่หน้าเว็บมีอยู่แล้ว และรอบการลบล่าสุดที่หน้าเว็บรู้
 // ถ้าไม่มีการลบตั้งแต่นั้น ส่งเฉพาะลูกที่เพิ่มใหม่ (ปกติ 0–2 ลูก) แทนทั้งต้น 999 ลูก ประหยัดแบนด์วิดท์มาก
-export async function readState(room: string, now: number, have?: number, knownCut?: number): Promise<ChristmasState> {
+// fresh = ผู้ใช้เพิ่งชำระเงิน อยากเห็นของตัวเองขึ้นลานเลย: ข้ามแคชในเครื่องเซิร์ฟเวอร์ (เรียกแค่ไม่กี่ครั้งหลังจ่าย)
+export async function readState(room: string, now: number, have?: number, knownCut?: number, fresh = false): Promise<ChristmasState> {
   if (!persistent()) {
     const m = memRoom(room);
     const { rounds, hung } = treesOf(m.ornaments.length);
@@ -89,7 +90,7 @@ export async function readState(room: string, now: number, have?: number, knownC
     };
   }
   const [[ver, cutRaw, len, evtRaw], giants, holds] = await Promise.all([
-    memo(`st:${room}`, 1500, () =>
+    memo(`st:${room}`, fresh ? 0 : 1500, () =>
       pipeline<string | number | string[] | null>([
         ["GET", K.ver(room)],
         ["GET", K.cut(room)],
@@ -97,8 +98,8 @@ export async function readState(room: string, now: number, have?: number, knownC
         ["ZRANGEBYSCORE", K.evt(room), now, "+inf"],
       ]),
     ),
-    memo(`gi:${room}`, 10000, () => publicGiants(room)),
-    memo(`ho:${room}`, 8000, () => listHeldSpots(room, now)),
+    memo(`gi:${room}`, fresh ? 0 : 10000, () => publicGiants(room)),
+    memo(`ho:${room}`, fresh ? 0 : 8000, () => listHeldSpots(room, now)),
   ]);
   const cut = Number(cutRaw ?? 0);
   const grand = Number(len ?? 0);
