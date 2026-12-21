@@ -66,7 +66,8 @@ const K = {
   cut: (r: string) => `xmas:${r}:cut`, // เพิ่มเมื่อมีการลบลูกบอล (หน้าเว็บต้องโหลดรายการใหม่ทั้งหมด)
   onl: (r: string) => `xmas:${r}:online`, // ZSET score = เวลา heartbeat ล่าสุด
   onlAll: "xmas:online:all", // ZSET รวมทุกห้อง สมาชิก = "ห้อง|รหัสเครื่อง" นับคนทั้งประเทศได้ใน 2 คำสั่ง (เดิมไล่ 77 ห้อง = 154 คำสั่ง)
-  uv: (day: string) => `xmas:stat:uv:${day}`, // SET รหัสเครื่องที่เข้าชมต่อวัน (นับคนไม่ซ้ำ) ใช้ SET เพราะ Supabase ไม่มี HyperLogLog
+  uv: (day: string) => `xmas:stat:uv:${day}`, // SET รหัสเครื่องที่เข้าชมต่อวัน ใช้กันนับซ้ำ
+  uvn: (day: string) => `xmas:stat:uvn:${day}`, // จำนวนคนไม่ซ้ำต่อวัน (เพิ่มเมื่อ SADD บอกว่าเป็นคนใหม่) อ่านได้ด้วย MGET ทีเดียว ไม่ต้องใช้ SCARD
   vh: (day: string) => `xmas:stat:vh:${day}`, // HASH ชั่วโมง → จำนวนครั้งที่เข้าห้อง
   vr: (day: string) => `xmas:stat:vr:${day}`, // HASH ห้อง → จำนวนครั้งที่เข้าห้อง
 };
@@ -235,14 +236,19 @@ export async function heartbeat(room: string, clientId: string, now: number): Pr
   ]);
   // สถิติไม่ใช่งานหลัก ถ้าบันทึกไม่สำเร็จก็ไม่ทำให้ผู้ใช้หลุดจากห้อง
   if (known === null) {
-    await pipeline([
-      ["SADD", K.uv(day), clientId],
-      ["HINCRBY", K.vh(day), hour, 1],
-      ["HINCRBY", K.vr(day), room, 1],
-      ["EXPIRE", K.uv(day), STAT_TTL],
-      ["EXPIRE", K.vh(day), STAT_TTL],
-      ["EXPIRE", K.vr(day), STAT_TTL],
-    ]).catch(() => {});
+    try {
+      const [added] = await pipeline<number>([
+        ["SADD", K.uv(day), clientId],
+        ["HINCRBY", K.vh(day), hour, 1],
+        ["HINCRBY", K.vr(day), room, 1],
+        ["EXPIRE", K.uv(day), STAT_TTL],
+        ["EXPIRE", K.vh(day), STAT_TTL],
+        ["EXPIRE", K.vr(day), STAT_TTL],
+      ]);
+      if (Number(added) === 1) await pipeline([["INCR", K.uvn(day)], ["EXPIRE", K.uvn(day), STAT_TTL]]);
+    } catch {
+      /* ไม่ใช่งานหลัก */
+    }
   }
   return { count: known === null ? card + 1 : card, full: false };
 }
@@ -446,12 +452,14 @@ export async function visitStats(now: number): Promise<VisitStats> {
     };
   }
   return memo("visits", 8000, async () => {
-    const res = await pipeline<unknown>([...days.map((d) => ["SCARD", K.uv(d)]), ["HGETALL", K.vh(today)], ["HGETALL", K.vh(yday)], ["HGETALL", K.vr(today)]]);
-    const roomsToday = hashOf(res[16]);
+    // คำสั่งที่ใช้มีในทุกฐานข้อมูลที่รองรับ (Upstash · Supabase · เซิร์ฟเวอร์ KV บน VPS) รวม 4 คำสั่ง
+    const res = await pipeline<unknown>([["MGET", ...days.map((d) => K.uvn(d))], ["HGETALL", K.vh(today)], ["HGETALL", K.vh(yday)], ["HGETALL", K.vr(today)]]);
+    const uvs = (res[0] as (string | null)[] | null) ?? [];
+    const roomsToday = hashOf(res[3]);
     return {
-      days: days.map((d, i) => ({ day: d, visitors: Number(res[i]) || 0 })),
-      hoursToday: toHours(hashOf(res[14])),
-      hoursYesterday: toHours(hashOf(res[15])),
+      days: days.map((d, i) => ({ day: d, visitors: Number(uvs[i] ?? 0) || 0 })),
+      hoursToday: toHours(hashOf(res[1])),
+      hoursYesterday: toHours(hashOf(res[2])),
       roomsToday,
       sessionsToday: Object.values(roomsToday).reduce((a, b) => a + b, 0),
     };

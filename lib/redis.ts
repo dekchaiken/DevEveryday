@@ -24,8 +24,10 @@ function redisEnv() {
     //   สมัครเองที่ Upstash            UPSTASH_REDIS_REST_*
     //   ต่อผ่าน Vercel ตั้งชื่อ UPSTASH_REDIS  UPSTASH_REDIS_KV_REST_API_*
     //   ต่อผ่าน Vercel ไม่ตั้งชื่อ        KV_REST_API_*
-    url: process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_KV_REST_API_URL || process.env.KV_REST_API_URL || "",
-    token: process.env.UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_REDIS_KV_REST_API_TOKEN || process.env.KV_REST_API_TOKEN || "",
+    // ตัด "/" ท้าย URL และช่องว่างออก: ถ้าใส่ https://host/ มาจะกลายเป็น https://host//pipeline
+    // ซึ่งเซิร์ฟเวอร์อ่านเป็นคนละ path แล้วทุกคำสั่งแบบชุดล้ม (หน้าเว็บพังทั้งหน้า)
+    url: (process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_KV_REST_API_URL || process.env.KV_REST_API_URL || "").trim().replace(/\/+$/, ""),
+    token: (process.env.UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_REDIS_KV_REST_API_TOKEN || process.env.KV_REST_API_TOKEN || "").trim(),
   };
 }
 
