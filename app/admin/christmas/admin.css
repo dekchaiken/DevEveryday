@@ -1189,3 +1189,116 @@
 .adm-row-pick.is-on td {
   background: rgba(232, 209, 154, 0.12);
 }
+
+/* ---------- หน้า "คำต้องห้าม" ---------- */
+.adm-fold {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.adm-fold summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+}
+.adm-fold[open] summary {
+  margin-bottom: 10px;
+}
+.adm-chips.is-static span {
+  padding: 3px 10px;
+  border: 1px dashed var(--line-2);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.adm-test {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.adm-test::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.adm-test.is-ok {
+  background: rgba(79, 209, 160, 0.08);
+  color: var(--ok);
+}
+.adm-test.is-ok::before {
+  background: var(--ok);
+}
+.adm-test.is-bad {
+  background: rgba(242, 114, 106, 0.08);
+  color: var(--bad);
+}
+.adm-test.is-bad::before {
+  background: var(--bad);
+}
+.adm-test b {
+  color: var(--ink);
+}
+.adm-toolbar.is-tight {
+  margin: 0;
+}
+.adm-subhead {
+  margin: 18px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.adm-blocklog {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-blocklog li {
+  display: grid;
+  grid-template-columns: 110px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.adm-blocklog time,
+.adm-blocklog small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.adm-blocklog em {
+  justify-self: start;
+  padding: 1px 8px;
+  border: 1px solid rgba(242, 114, 106, 0.5);
+  border-radius: 999px;
+  color: var(--bad);
+  font-style: normal;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.adm-blocklog em.is-old {
+  border-color: var(--line-2);
+  color: var(--muted);
+}
+.adm-blocklog span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 600px) {
+  .adm-blocklog li {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 2px;
+  }
+  .adm-blocklog span {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+}

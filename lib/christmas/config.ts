@@ -5,6 +5,7 @@ export type PayMode = "manual" | "gateway" | "paynoi" | "stripe";
 
 import { DEFAULT_ACTIVITIES, type ActivityConfig } from "./activities";
 import { DEFAULT_CONTEST, validateContest, type ContestConfig } from "./contest";
+import { setAllowedWords } from "./wordFilter";
 export { DEFAULT_ACTIVITIES, type ActivityConfig };
 
 export type ChristmasConfig = {
@@ -19,6 +20,7 @@ export type ChristmasConfig = {
   stripeExpireMin: number; // หน้าจ่ายเงินหมดอายุในกี่นาที (Stripe รับ 30 ถึง 1440)
   stripeDescriptor: string; // ข้อความที่จะขึ้นในรายการเดินบัญชีของผู้จ่าย (ภาษาอังกฤษ ไม่เกิน 22 ตัว)
   blockedWords: string[]; // คำต้องห้ามเพิ่มเติมที่แอดมินกำหนด
+  allowedWords: string[]; // คำปกติที่มีคำต้องห้ามซ่อนอยู่ ไม่ต้องบล็อก (เช่น ตั้ง "แม่ง" แล้วยกเว้น "แม่งาน")
   celebrateMessage: string; // ข้อความจากแอดมินที่ขึ้นตอนต้นคริสต์มาสแขวนครบ 999 คำอวยพร
   activities: ActivityConfig;
   contest: ContestConfig; // ประกวดตุ๊กตาหิมะในหมู่บ้านปั้นหิมะ
@@ -36,6 +38,7 @@ export const DEFAULT_CONFIG: ChristmasConfig = {
   stripeExpireMin: 60,
   stripeDescriptor: "",
   blockedWords: [],
+  allowedWords: [],
   celebrateMessage: "ขอบคุณทุกคำอวยพรที่ช่วยกันแขวนจนต้นคริสต์มาสของเราเต็มต้น ขอให้ทุกคนมีความสุข สุขภาพแข็งแรง และสมหวังในทุกสิ่งตลอดปีใหม่นี้",
   activities: DEFAULT_ACTIVITIES,
   contest: DEFAULT_CONTEST,
@@ -44,6 +47,12 @@ export const DEFAULT_CONFIG: ChristmasConfig = {
 let memConfig: ChristmasConfig | null = null;
 
 export async function getConfig(): Promise<ChristmasConfig> {
+  const cfg = await readConfig();
+  // ทุก API ที่ตรวจคำต้องห้ามอ่านการตั้งค่าก่อนเสมอ จึงอัปเดตคำยกเว้นของตัวกรองไว้ตรงนี้
+  setAllowedWords(cfg.allowedWords ?? []);
+  return cfg;
+}
+async function readConfig(): Promise<ChristmasConfig> {
   if (!storeConfigured()) return memConfig ?? DEFAULT_CONFIG;
   const raw = await cmd<string | null>("GET", "xmas:config");
   if (!raw) return DEFAULT_CONFIG;
@@ -83,6 +92,9 @@ export function validateConfig(input: Record<string, unknown>): { value: Christm
   const blockedWords = Array.isArray(input.blockedWords)
     ? [...new Set(input.blockedWords.map((w) => String(w).trim().slice(0, 30)).filter(Boolean))].slice(0, 200)
     : [];
+  const allowedWords = Array.isArray(input.allowedWords)
+    ? [...new Set(input.allowedWords.map((w) => String(w).trim().slice(0, 30)).filter(Boolean))].slice(0, 200)
+    : [];
   const celebrateMessage =
     typeof input.celebrateMessage === "string" && input.celebrateMessage.trim() ? input.celebrateMessage.trim().slice(0, 400) : DEFAULT_CONFIG.celebrateMessage;
   const activities = validateActivities(input.activities);
@@ -116,6 +128,7 @@ export function validateConfig(input: Record<string, unknown>): { value: Christm
       stripeExpireMin: expMin,
       stripeDescriptor: descRaw,
       blockedWords,
+      allowedWords,
       celebrateMessage,
     },
   };

@@ -30,6 +30,7 @@ type Config = {
   decorPrice: number;
   messagePrice: number;
   blockedWords: string[];
+  allowedWords?: string[];
   celebrateMessage: string;
   activities: ActivityConfig;
   contest?: { on: boolean; endsAt: number; announceAt: number; prizes: [number, number, number]; thanks: string };
@@ -1179,6 +1180,34 @@ function FilterSection({
 }) {
   const [words, setWords] = useState<string[]>(dash.config.blockedWords);
   const [draft, setDraft] = useState("");
+  const [allowed, setAllowed] = useState<string[]>(dash.config.allowedWords ?? []);
+  const [allowDraft, setAllowDraft] = useState("");
+  const [testText, setTestText] = useState("");
+  const [testResult, setTestResult] = useState<{ text: string; word: string | null } | null>(null);
+  const [stats, setStats] = useState<{ hits: { word: string; count: number; last: number }[]; recent: Log[]; builtin: string[]; builtinAllowed: string[] } | null>(null);
+  const loadStats = useCallback(async () => {
+    const res = await fetch("/api/admin/christmas/blocked", { cache: "no-store" });
+    if (res.ok) setStats(await res.json());
+  }, []);
+  useEffect(() => {
+    void loadStats();
+  }, [loadStats]);
+  async function runTest() {
+    if (!testText.trim()) return;
+    const res = await fetch("/api/admin/christmas/blocked", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: testText, blockedWords: words }) });
+    const d = (await res.json().catch(() => ({}))) as { word?: string | null };
+    setTestResult({ text: testText, word: d.word ?? null });
+  }
+  function addAllowed() {
+    const add = allowDraft.split(/[,\n]/).map((w) => w.trim()).filter(Boolean);
+    setAllowed((w) => [...new Set([...w, ...add])].slice(0, 200));
+    setAllowDraft("");
+  }
+  async function resetStats() {
+    if (!confirm("ล้างตัวนับคำที่ถูกบล็อก? (log ยังอยู่)")) return;
+    await fetch("/api/admin/christmas/blocked", { method: "DELETE" });
+    void loadStats();
+  }
   const [flagged, setFlagged] = useState<{ flagged: Flag[]; orders: { id: string; room: string; status: string; text: string }[]; blockedWords: number } | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
 
@@ -1191,9 +1220,9 @@ function FilterSection({
     const res = await fetch("/api/admin/christmas/config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...dash.config, blockedWords: words }),
+      body: JSON.stringify({ ...dash.config, blockedWords: words, allowedWords: allowed }),
     });
-    toast(res.ok ? "ok" : "bad", res.ok ? "บันทึกคำต้องห้ามแล้ว" : "บันทึกไม่สำเร็จ");
+    toast(res.ok ? "ok" : "bad", res.ok ? "บันทึกคำต้องห้ามและคำยกเว้นแล้ว" : "บันทึกไม่สำเร็จ");
     reload();
   }
   async function scan() {
@@ -1215,8 +1244,13 @@ function FilterSection({
       <section className="adm-card">
         <header className="adm-card-head">
           <h2>คำต้องห้ามที่กำหนดเอง</h2>
-          <span className="adm-muted">ใช้ร่วมกับรายการพื้นฐาน</span>
+          <span className="adm-muted">
+            {words.length}/200 คำ · ใช้ร่วมกับรายการพื้นฐาน
+          </span>
         </header>
+        <p className="adm-hint">
+          ระบบจับคำที่เลี่ยงด้วยการเว้นวรรค ใส่จุด อีโมจิ พิมพ์ตัวซ้ำ หรือใช้ตัวเลขแทนตัวอักษรให้เอง เช่น “ค ว ย”, “f.u.c.k”, “sh1t”, “ควยยยย” จึงใส่แค่คำหลักก็พอ
+        </p>
         <div className="adm-chips">
           {words.length === 0 && <span className="adm-muted">ยังไม่มีคำที่กำหนดเอง</span>}
           {words.map((w) => (
@@ -1226,14 +1260,128 @@ function FilterSection({
           ))}
         </div>
         <div className="adm-toolbar">
-          <input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addWords())} placeholder="พิมพ์คำแล้วกด Enter (คั่นด้วยจุลภาคได้)" aria-label="คำต้องห้าม" />
+          <input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addWords())} placeholder="พิมพ์คำแล้วกด Enter (คั่นด้วยจุลภาคได้ วางทีละหลายคำได้)" aria-label="คำต้องห้าม" />
           <button type="button" className="adm-btn" onClick={addWords}>
             เพิ่ม
           </button>
+        </div>
+        {stats && (
+          <details className="adm-fold">
+            <summary>คำพื้นฐานที่ระบบบล็อกอยู่แล้ว ({stats.builtin.length} คำ)</summary>
+            <div className="adm-chips is-static">
+              {stats.builtin.map((w) => (
+                <span key={w}>{w}</span>
+              ))}
+            </div>
+          </details>
+        )}
+      </section>
+
+      <section className="adm-card">
+        <header className="adm-card-head">
+          <h2>คำยกเว้น (ไม่ต้องบล็อก)</h2>
+          <span className="adm-muted">คำปกติที่มีคำต้องห้ามซ่อนอยู่ข้างใน</span>
+        </header>
+        <p className="adm-hint">เช่น ใส่คำต้องห้าม “แม่ง” แล้วยกเว้น “แม่งาน” · ระบบยกเว้นคำที่พบบ่อยให้แล้ว เช่น หีบ เหี่ยว สัสดี แกงกะหรี่ ควายธนู</p>
+        <div className="adm-chips">
+          {allowed.length === 0 && <span className="adm-muted">ยังไม่มีคำยกเว้นที่กำหนดเอง</span>}
+          {allowed.map((w) => (
+            <button key={w} type="button" className="chip-x" onClick={() => setAllowed((x) => x.filter((y) => y !== w))} aria-label={`เอา ${w} ออก`}>
+              {w} ×
+            </button>
+          ))}
+        </div>
+        <div className="adm-toolbar">
+          <input value={allowDraft} onChange={(e) => setAllowDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addAllowed())} placeholder="คำที่ไม่ต้องบล็อก แล้วกด Enter" aria-label="คำยกเว้น" />
+          <button type="button" className="adm-btn" onClick={addAllowed}>
+            เพิ่ม
+          </button>
           <button type="button" className="adm-btn primary" onClick={save}>
-            บันทึกคำต้องห้าม
+            บันทึกคำต้องห้ามและคำยกเว้น
           </button>
         </div>
+      </section>
+
+      <section className="adm-card">
+        <header className="adm-card-head">
+          <h2>ลองพิมพ์ทดสอบ</h2>
+          <span className="adm-muted">ใช้รายการคำที่เห็นด้านบน (ยังไม่ต้องกดบันทึกก็ลองได้)</span>
+        </header>
+        <div className="adm-toolbar">
+          <input value={testText} onChange={(e) => setTestText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), void runTest())} placeholder="พิมพ์ข้อความที่อยากลอง เช่น สุขสันต์วันคริสต์มาส" aria-label="ข้อความทดสอบ" />
+          <button type="button" className="adm-btn" onClick={() => void runTest()}>
+            ตรวจ
+          </button>
+        </div>
+        {testResult && (
+          <p className={`adm-test ${testResult.word ? "is-bad" : "is-ok"}`} role="status">
+            {testResult.word ? (
+              <>
+                ถูกบล็อกด้วยคำว่า <b>“{testResult.word}”</b>
+              </>
+            ) : (
+              "ผ่าน ไม่ถูกบล็อก"
+            )}
+          </p>
+        )}
+      </section>
+
+      <section className="adm-card">
+        <header className="adm-card-head">
+          <h2>คำที่บล็อกข้อความไปแล้ว</h2>
+          <div className="adm-toolbar is-tight">
+            <button type="button" className="adm-btn" onClick={() => void loadStats()}>
+              โหลดใหม่
+            </button>
+            <button type="button" className="adm-btn danger" onClick={() => void resetStats()}>
+              ล้างตัวนับ
+            </button>
+          </div>
+        </header>
+        {!stats && <p className="adm-empty">กำลังโหลด…</p>}
+        {stats && stats.hits.length === 0 && <p className="adm-empty">ยังไม่มีข้อความไหนถูกบล็อก</p>}
+        {stats && stats.hits.length > 0 && (
+          <div className="adm-table-wrap">
+            <table className="adm-table">
+              <thead>
+                <tr>
+                  <th>คำ</th>
+                  <th>บล็อกไป (ครั้ง)</th>
+                  <th>ล่าสุด</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stats.hits.map((h) => (
+                  <tr key={h.word}>
+                    <td>
+                      <b>{h.word}</b>
+                    </td>
+                    <td>{h.count.toLocaleString("th-TH")}</td>
+                    <td className="adm-muted">{h.last ? new Date(h.last).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "short", timeStyle: "short" }) : "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {stats && stats.recent.length > 0 && (
+          <>
+            <h3 className="adm-subhead">ข้อความล่าสุดที่ถูกบล็อก</h3>
+            <ul className="adm-blocklog">
+              {stats.recent.map((l) => {
+                const m = /^\[([^\]]+)\]\s*(.*)$/.exec(l.text);
+                return (
+                  <li key={l.id}>
+                    <time>{new Date(l.at).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "short", timeStyle: "short" })}</time>
+                    {m ? <em>{m[1]}</em> : <em className="is-old">ก่อนมีตัวนับ</em>}
+                    <span>{m ? m[2] : l.text}</span>
+                    <small>{roomLabel(l.room)}</small>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
       </section>
 
       <section className="adm-card">

@@ -8,6 +8,8 @@ import { maskIp, writeLog } from "@/lib/christmas/log";
 import { NAME_MAX, parseThumb, parseWork } from "@/lib/christmas/villageWork";
 import { indexOf, listPage, mySculpture, saveSculpture } from "@/lib/christmas/villageStore";
 import { sanitizeSocial } from "@/lib/christmas/social";
+import { blockedMessage, findBlocked } from "@/lib/christmas/validate";
+import { noteBlocked } from "@/lib/christmas/blockStats";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -71,9 +73,10 @@ export async function POST(req: Request) {
   const name = clean(body.name, NAME_MAX);
   if (!name) return NextResponse.json({ error: "ตั้งชื่อตุ๊กตาก่อนนะ" }, { status: 400 });
   const cfg = await getConfig();
-  if (hasBlocked(name, cfg.blockedWords)) {
-    await writeLog({ type: "blocked", room: room.id, actor: maskIp(ip), text: `หมู่บ้านปั้นหิมะ: ${name}` });
-    return NextResponse.json({ error: "ชื่อมีคำที่ไม่เหมาะสม" }, { status: 400 });
+  const bad = findBlocked(name, cfg.blockedWords);
+  if (bad) {
+    await noteBlocked({ word: bad, where: "หมู่บ้านปั้นหิมะ", room: room.id, actor: maskIp(ip), text: name });
+    return NextResponse.json({ error: blockedMessage(bad, "ชื่อมีคำที่ไม่เหมาะสม") }, { status: 400 });
   }
   const parsed = parseWork(body.work);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
