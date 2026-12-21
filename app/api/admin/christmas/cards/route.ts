@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ROOMS } from "@/lib/christmas/rooms";
 import { pageCards, releaseCardSlot, removeCard } from "@/lib/christmas/cards";
 import { writeLog } from "@/lib/christmas/log";
+import { adminDenied } from "@/lib/adminGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,6 +11,8 @@ const ROOM_IDS = new Set(ROOMS.map((r) => r.id));
 
 // การ์ดอวยพรของห้องหนึ่ง แบ่งหน้า (ไม่มีข้อมูลภายในอย่าง owner ออกไปด้วย)
 export async function GET(req: Request) {
+  const denied = await adminDenied();
+  if (denied) return denied;
   const sp = new URL(req.url).searchParams;
   const room = sp.get("room") ?? "";
   if (!ROOM_IDS.has(room)) return NextResponse.json({ error: "ไม่พบห้องนี้" }, { status: 400 });
@@ -25,6 +28,8 @@ export async function GET(req: Request) {
 
 // ลบการ์ดทีละใบ (หรือส่งหลายรายการใน batch) คืนโควตาให้ผู้ส่ง และบันทึกทุกการลบเป็น log
 export async function DELETE(req: Request) {
+  const denied = await adminDenied();
+  if (denied) return denied;
   let body: { items?: { room?: unknown; id?: unknown }[]; room?: unknown; id?: unknown };
   try {
     body = (await req.json()) as typeof body;

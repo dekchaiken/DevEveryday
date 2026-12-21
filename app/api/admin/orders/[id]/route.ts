@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { ORDER_STATUSES, updateOrder, type OrderStatus } from "@/lib/orders";
+import { adminDenied } from "@/lib/adminGuard";
 
 export const runtime = "nodejs";
 
 // อัปเดตสถานะ เลขพัสดุ และบันทึกของแอดมิน
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await adminDenied();
+  if (denied) return denied;
   const { id } = await params;
   let body: { status?: unknown; tracking?: unknown; adminNote?: unknown };
   try {

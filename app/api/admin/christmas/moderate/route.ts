@@ -5,6 +5,7 @@ import { clearRoomStore, removeEvent, removeOrnament } from "@/lib/christmas/sto
 import { writeLog } from "@/lib/christmas/log";
 import { removeGift } from "@/lib/christmas/gifts";
 import { clearVillage, removeSculpture } from "@/lib/christmas/villageStore";
+import { adminDenied } from "@/lib/adminGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,6 +22,8 @@ const ROOM_IDS = new Set(ROOMS.map((r) => r.id));
 
 // ลบรายการทีละชิ้น หรือส่งเป็นชุด (batch) เพื่อลบหลายรายการพร้อมกัน ทุกการลบจะถูกบันทึกเป็น log
 export async function POST(req: Request) {
+  const denied = await adminDenied();
+  if (denied) return denied;
   let body: { items?: Action[] } & Partial<Action>;
   try {
     body = (await req.json()) as typeof body;

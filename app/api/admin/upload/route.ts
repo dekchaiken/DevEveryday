@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { uploadImage } from "@/lib/github";
+import { adminDenied } from "@/lib/adminGuard";
 
 export const runtime = "nodejs";
 
@@ -15,6 +16,8 @@ function detect(bytes: Buffer): "png" | "jpg" | "webp" | null {
 }
 
 export async function POST(req: Request) {
+  const denied = await adminDenied();
+  if (denied) return denied;
   let file: FormDataEntryValue | null;
   try {
     file = (await req.formData()).get("file");

@@ -6,8 +6,7 @@ import { getOrder, markPaid } from "@/lib/christmas/orders";
 import type { OmiseCharge } from "@/lib/christmas/omise";
 import { writeLog } from "@/lib/christmas/log";
 import { placePaidDecor } from "@/lib/christmas/decor";
-import { notifyAdmin } from "@/lib/christmas/notify";
-import { channelLabel } from "@/lib/christmas/channels";
+import { alertPaid } from "@/lib/christmas/alerts";
 import { cmd, storeConfigured } from "@/lib/redis";
 
 // กันการยืนยันซ้อนกัน: webhook ของผู้ให้บริการกับหน้าเว็บที่ถามสถานะอาจมาถึงพร้อมกัน
@@ -62,12 +61,8 @@ async function confirmLocked(orderId: string, providerRef: string) {
   const now = Date.now();
   const paid = await markPaid(orderId, providerRef, now);
   if (paid) await writeLog({ type: "paid", room: paid.room, actor: paid.mode, text: `ชำระแล้ว ฿${paid.amount} · ${paid.name} (${paid.kind})` });
-  // การชำระอัตโนมัติแจ้งเตือนเข้า Discord ทันที (การยืนยันด้วยมือแอดมินรู้อยู่แล้วจึงไม่แจ้ง)
-  if (paid && paid.mode !== "manual") {
-    const via = paid.mode === "stripe" ? "Stripe" : paid.mode === "paynoi" ? "paynoi" : "Omise";
-    const what = channelLabel(paid);
-    await notifyAdmin(`มีคนจ่ายเงินแล้ว ฿${paid.amount} ผ่าน ${via}\n· ${what} · โดย ${paid.name}\n· ห้อง ${paid.room} · รหัส ${paid.id.slice(0, 8)}`);
-  }
+  // ทุกการชำระแจ้งเข้า Discord เป็นการ์ดพร้อมยอดรวมล่าสุด (รวมที่แอดมินยืนยันเอง ตัวเลขยอดรวมจะได้ครบ)
+  if (paid) await alertPaid(paid);
   if (paid && paid.kind === "decor" && paid.decor) {
     const placed = await placePaidDecor(paid.room, paid.id, paid.name, paid.social ?? {}, paid.decor);
     await writeLog({

@@ -6,12 +6,15 @@ import { listDecor } from "@/lib/christmas/decor";
 import { adminEvents, adminOrnaments } from "@/lib/christmas/store";
 import { listOrders } from "@/lib/christmas/orders";
 import { hasBlocked } from "@/lib/christmas/validate";
+import { adminDenied } from "@/lib/adminGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // ค้นหารายการที่มีคำต้องห้าม (พื้นฐาน + ที่แอดมินเพิ่ม) เพื่อให้ตรวจแล้วลบเป็นชุด
 export async function GET() {
+  const denied = await adminDenied();
+  if (denied) return denied;
   const cfg = await getConfig();
   const extra = cfg.blockedWords;
   const flagged: { kind: string; room: string; id: string; slot?: number; text: string }[] = [];
