@@ -10,6 +10,7 @@ import { buildGift, BOX_LABEL, BOW_LABEL, type GiftParts } from "./giftModel";
 import { paperCss, paperTexture } from "./giftPaper";
 import { getClientId } from "./clientId";
 import { Icon } from "./Icon";
+import { readJson } from "@/lib/christmas/apiJson";
 
 type Step = 0 | 1 | 2 | 3 | 4;
 const STEP_LABEL = ["กล่อง", "กระดาษ", "ริบบิ้น", "โบว์", "ป้าย"];
@@ -23,7 +24,19 @@ const STEP_HINT = [
 
 type Spec = { box: GiftBox; paper: number; ribbon: number; bow: GiftBow };
 
-export function GiftWrap({ roomId, defaultName, onClose, onPlaced }: { roomId: string; defaultName: string; onClose: () => void; onPlaced: (g: GiftRecord, left: number) => void }) {
+export function GiftWrap({
+  roomId,
+  defaultName,
+  onClose,
+  onPlaced,
+  onSending,
+}: {
+  roomId: string;
+  defaultName: string;
+  onClose: () => void;
+  onPlaced: (g: GiftRecord, left: number) => void;
+  onSending?: (phase: "start" | "fail") => void; // ให้หน้าลานโชว์การ์ด "กำลังทำรายการ" เหมือนตอนแขวน/วางตุ๊กตา
+}) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState<Step>(0);
   const [spec, setSpec] = useState<Spec>({ box: "cube", paper: 0, ribbon: 0, bow: "classic" });
@@ -355,17 +368,19 @@ export function GiftWrap({ roomId, defaultName, onClose, onPlaced }: { roomId: s
     if (!name.trim()) return setErr("กรุณาใส่ชื่อผู้ให้บนป้าย");
     setBusy(true);
     setErr("");
+    onSending?.("start");
     try {
       const res = await fetch("/api/christmas/gift", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...spec, name, to, msg, room: roomId, clientId: getClientId() }),
       });
-      const d = (await res.json()) as { error?: string; gift?: GiftRecord; left?: number };
+      const d = await readJson<{ error?: string; gift?: GiftRecord; left?: number }>(res);
       if (!res.ok || !d.gift) throw new Error(d.error ?? "วางของขวัญไม่สำเร็จ");
       api.current?.celebrate();
       onPlaced(d.gift, d.left ?? 0);
     } catch (e) {
+      onSending?.("fail");
       setErr(e instanceof Error ? e.message : "วางของขวัญไม่สำเร็จ");
     } finally {
       setBusy(false);

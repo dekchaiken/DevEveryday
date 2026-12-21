@@ -14,6 +14,7 @@ import type { Social } from "@/lib/christmas/social";
 import { SocialLinks } from "./ProfileCard";
 import { Icon } from "./Icon";
 import "./christmas.css";
+import { readJson } from "@/lib/christmas/apiJson";
 
 // ----- ชวนเพื่อน: ลิงก์ห้อง คัดลอกหรือแชร์ -----
 export function InviteModal({ roomId, roomName, online, capacity, onClose, hung, goal }: { roomId: string; roomName: string; online: number; capacity: number; onClose: () => void; hung?: number; goal?: number }) {
@@ -268,7 +269,7 @@ export function DecorModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ room: roomId, slot, name, ...parts, social: social ?? {}, clientId: getClientId() }),
       });
-      const data = (await res.json()) as { decor?: Decor; error?: string };
+      const data = await readJson<{ decor?: Decor; error?: string }>(res);
       if (!res.ok || !data.decor) {
         if (res.status === 409 && data.error?.includes("ตุ๊กตาฟรี")) markFreePlaced(roomId);
         throw new Error(data.error ?? "วางไม่สำเร็จ");

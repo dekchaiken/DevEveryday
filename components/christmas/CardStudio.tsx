@@ -44,6 +44,7 @@ import { EnvelopeArt, PropArt } from "./CardProps";
 import { Icon } from "./Icon";
 import "./wishcards.css";
 import "./cardstudio.css";
+import { readJson } from "@/lib/christmas/apiJson";
 
 const STEPS = [
   { key: "theme", label: "แบบการ์ด" },
@@ -362,7 +363,7 @@ export function CardStudio({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...spec, texts: filled, room: roomId, social: social ?? {}, clientId: getClientId() }),
       });
-      const data = (await res.json()) as { card?: CardRecord; error?: string; left?: number };
+      const data = await readJson<{ card?: CardRecord; error?: string; left?: number }>(res);
       if (!res.ok || !data.card) {
         if (res.status === 409) setLeft(0);
         throw new Error(data.error ?? "ส่งการ์ดไม่สำเร็จ");

@@ -12,6 +12,7 @@ import type { OrnamentShape } from "@/lib/christmas/types";
 import { getClientId } from "./clientId";
 import { onCoins, refreshCoins } from "./coins";
 import "./market.css";
+import { readJson } from "@/lib/christmas/apiJson";
 
 export type ShopState = { coins: number; bought: number; todayLeft: number; left: number; limit: number; owned?: string[] };
 type Pack = { slots: number; price: number; off: number };
@@ -78,7 +79,7 @@ export function MarketShop({ roomId, onClose, onBought }: { roomId: string; onCl
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ room: roomId, clientId: getClientId(), slots }),
       });
-      const d = (await res.json()) as ShopState & { ok?: boolean; got?: number; error?: string };
+      const d = await readJson<ShopState & { ok?: boolean; got?: number; error?: string }>(res);
       if (d.coins !== undefined) setS({ coins: d.coins, bought: d.bought, todayLeft: d.todayLeft, left: d.left, limit: d.limit });
       if (!res.ok || !d.ok) {
         setNote({ kind: "err", text: d.error ?? "แลกไม่สำเร็จ" });
@@ -103,7 +104,7 @@ export function MarketShop({ roomId, onClose, onBought }: { roomId: string; onCl
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ room: roomId, clientId: getClientId(), shape: id }),
       });
-      const d = (await res.json()) as ShopState & { ok?: boolean; error?: string };
+      const d = await readJson<ShopState & { ok?: boolean; error?: string }>(res);
       if (d.coins !== undefined) setS({ coins: d.coins, bought: d.bought, todayLeft: d.todayLeft, left: d.left, limit: d.limit, owned: d.owned });
       if (!res.ok || !d.ok) {
         setNote({ kind: "err", text: d.error ?? "แลกไม่สำเร็จ" });
