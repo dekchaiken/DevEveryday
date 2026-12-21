@@ -1,0 +1,288 @@
+/* ==========================================================================
+   หน้าลานต้นไม้: จัด HUD ใหม่ (ไฟล์นี้โหลดหลัง christmas.css และชนะกฎเก่าด้วยคลาสซ้ำ)
+   1) แถบคำอวยพรวิ่ง  2) ปุ่มกิจกรรมหน้าตาเดียวกัน ซ่อน/แสดงได้  3) ปุ่มเปลี่ยนจังหวัดบนมือถือ
+   ========================================================================== */
+
+/* ---------- 1) แถบคำอวยพรวิ่ง: แคปซูลกระจกเขียวขอบทอง มีป้าย "คำอวยพร" ด้านซ้าย ---------- */
+.xmas-ticker.xmas-ticker {
+  position: absolute;
+  top: 98px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: stretch;
+  width: min(760px, calc(100vw - 48px));
+  height: 38px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 209, 154, 0.38);
+  background: linear-gradient(180deg, rgba(14, 44, 33, 0.8), rgba(8, 28, 21, 0.74));
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 12px 28px -16px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 244, 214, 0.1);
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: none;
+  mask-image: none;}
+.xmas-ticker-label {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f6dc98, #d2a24a);
+  color: #3a260b;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 2px 8px -2px rgba(210, 162, 74, 0.6);}
+.xmas-ticker-label .xicon {
+  color: #8f1d2f;}
+.xmas-ticker-view {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);}
+.xmas-ticker.xmas-ticker .xmas-ticker-track {
+  height: 100%;
+  align-items: center;}
+.xmas-ticker.xmas-ticker .xmas-ticker-group {
+  gap: 26px;
+  padding-left: 14px;
+  padding-right: 12px;}
+/* คำอวยพรทั่วไป: ตัวตรง อ่านง่าย (เดิมเป็นเซอริฟตัวเอียง ภาษาไทยเอียงดูเพี้ยน) */
+.xmas-ticker .xmas-tick-item {
+  gap: 7px;
+  font-family: inherit;
+  font-style: normal;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  color: rgba(247, 242, 230, 0.9);}
+/* ตัวคั่นเป็นเพชรทองเล็ก ๆ แทนจุดแดง */
+.xmas-ticker .xmas-tick-item::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #fbe3a4, #c99536);
+  box-shadow: 0 0 6px rgba(249, 220, 138, 0.55);}
+.xmas-ticker .xmas-tick-item > b {
+  font-weight: 700;
+  color: #f3d58c;}
+.xmas-ticker .xmas-tick-item > b::after {
+  content: "";}
+/* ป้ายที่ชำระเงิน: แคปซูลเล็กพอดีความสูงแถบ */
+.xmas-ticker .xmas-tick-item.is-paid {
+  padding: 2px 12px 2px 3px;
+  font-size: 13px;}
+.xmas-ticker .xmas-tick-item.is-paid::before {
+  display: none;}
+.xmas-ticker .xmas-tick-badge {
+  padding: 3px 8px 3px 6px;
+  font-size: 10px;}
+
+/* ---------- 2) ปุ่มกิจกรรม ---------- */
+/* ปุ่มซ่อน/แสดง: อยู่แถวเดียวกับแถบนับลูกบอล สูงเท่ากัน */
+.xmas-mission > .xmas-acts-toggle {
+  order: -2;
+  position: relative;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 40px;
+  padding: 0 13px 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 209, 154, 0.45);
+  background: rgba(10, 34, 26, 0.72);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #f3d58c;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;}
+.xmas-mission > .xmas-acts-toggle:hover {
+  border-color: rgba(242, 217, 140, 0.95);
+  background: rgba(14, 44, 33, 0.86);}
+.xmas-mission > .xmas-acts-toggle:active {
+  transform: scale(0.96);}
+.xmas-mission > .xmas-acts-toggle:not(.is-open) {
+  color: #2a1d10;
+  border-color: transparent;
+  background: linear-gradient(180deg, #f6dc98, #d2a24a);}
+.xmas-acts-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #c0354c;
+  box-shadow: 0 0 0 2px rgba(10, 34, 26, 0.9);}
+
+/* กลุ่มชิปกิจกรรม: ขึ้นบรรทัดใหม่ใต้แถบนับ ทุกปุ่มขนาด สี ขอบ เท่ากัน */
+.xmas-mission > .xmas-acts {
+  flex: 0 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  animation: xmas-acts-in 0.22s ease both;}
+@keyframes xmas-acts-in {
+  from { opacity: 0; transform: translateY(-6px);}
+  to { opacity: 1; transform: none;}}
+.xmas-mission .xmas-acts > .xrace-chip,
+.xmas-mission .xmas-acts > .xhunt-chip,
+.xmas-mission .xmas-acts > .xsb-chip,
+.xmas-mission .xmas-acts > .xpl-chip,
+.xmas-mission .xmas-acts > .xmk-chip {
+  order: 0;
+  height: 32px;
+  gap: 6px;
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 209, 154, 0.34);
+  background: rgba(10, 34, 26, 0.7);
+  color: #f7f2e6;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: none;}
+.xmas-mission .xmas-acts > .xrace-chip:hover,
+.xmas-mission .xmas-acts > .xhunt-chip:hover,
+.xmas-mission .xmas-acts > .xsb-chip:hover,
+.xmas-mission .xmas-acts > .xpl-chip:hover,
+.xmas-mission .xmas-acts > .xmk-chip:hover {
+  border-color: rgba(242, 217, 140, 0.9);}
+/* ไอคอนในแต่ละชิปใช้สีทองเดียวกัน ยกเว้นลูกหิมะกับเหรียญที่มีสีของตัวเอง */
+.xmas-mission .xmas-acts > button > svg,
+.xmas-mission .xmas-acts > button > .xicon {
+  flex: none;
+  color: #f3d58c;}
+.xmas-mission .xmas-acts .xsb-chip-ball {
+  width: 16px;
+  height: 16px;}
+.xmas-mission .xmas-acts .xmk-coin {
+  width: 16px;
+  height: 16px;}
+.xmas-mission .xmas-acts > .xmk-chip b {
+  font-size: 12.5px;}
+.xmas-mission .xmas-acts > .xmk-chip small {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(247, 242, 230, 0.7);}
+/* ตัวเลขในชิป (0/5, คะแนนปาหิมะ) เป็นป้ายเล็กสีเดียวกัน */
+.xmas-mission .xmas-acts > .xhunt-chip b,
+.xmas-mission .xmas-acts > .xsb-chip b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: #2a1d10;
+  background: linear-gradient(180deg, #f6dc98, #d2a24a);}
+.xmas-mission .xmas-acts > .xpl-pop {
+  flex: 0 0 100%;}
+
+/* ---------- 3) ปุ่มเปลี่ยนจังหวัดบนมือถือ: แคปซูลเดียว ชื่อจังหวัด + ลูกศร ---------- */
+.xmas-room-pill {
+  display: none;}
+
+@media (max-width: 759px) {
+  .xmas-top.xmas-top {
+    align-items: center;}
+  .xmas-brand .xmas-brand-star,
+  .xmas-brand > div > b,
+  .xmas-brand > div > small {
+    display: none;}
+  .xmas-brand > div {
+    min-width: 0;}
+  .xmas-room-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    height: 34px;
+    padding: 0 8px 0 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(232, 209, 154, 0.55);
+    background: rgba(10, 34, 26, 0.74);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: #f7f2e6;
+    font-size: 13.5px;
+    font-weight: 700;
+    text-decoration: none;
+    box-shadow: 0 8px 18px -12px rgba(0, 0, 0, 0.7);}
+  .xmas-room-pill > .xicon,
+  .xmas-room-pill > svg {
+    flex: none;
+    color: #f3d58c;}
+  .xmas-room-pill > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;}
+  .xmas-room-pill:active {
+    transform: scale(0.97);}
+
+  /* แถบวิ่งใต้แถบบน เต็มความกว้าง ป้ายเหลือแค่ไอคอน */
+  .xmas-ticker.xmas-ticker {
+    top: 58px;
+    width: calc(100vw - 24px);
+    height: 34px;
+    padding: 3px;}
+  .xmas-ticker-label {
+    padding: 0 9px;}
+  .xmas-ticker-label > span {
+    display: none;}
+  .xmas-ticker .xmas-tick-item {
+    font-size: 13px;}
+  .xmas-ticker .xmas-tick-item.is-paid {
+    font-size: 12px;}
+
+  .xmas-mission.xmas-mission {
+    top: 102px;}
+  .xmas-mission > .xmas-acts {
+    gap: 6px;}
+  /* แถบบนมือถือ: ปุ่มขวาชิดกันอีกนิด ให้ชื่อจังหวัดได้ที่มากขึ้น */
+  .xmas-top.xmas-top {
+    gap: 6px;}
+  .xmas-top-right.xmas-top-right {
+    gap: 5px;}
+  .xmas-mission > .xmas-acts-toggle {
+    padding: 0 11px;}
+  .xmas-mission > .xmas-acts-toggle .xmas-acts-toggle-tx {
+    display: none;}
+  .xmas-mission .xmas-acts > .xrace-chip,
+  .xmas-mission .xmas-acts > .xhunt-chip,
+  .xmas-mission .xmas-acts > .xsb-chip,
+  .xmas-mission .xmas-acts > .xpl-chip,
+  .xmas-mission .xmas-acts > .xmk-chip {
+    height: 30px;
+    padding: 0 10px 0 9px;
+    font-size: 12px;}}
+
+/* มือถือแนวนอน: ไม่มีที่พอสำหรับแถบวิ่ง */
+@media (orientation: landscape) and (max-height: 500px) {
+  .xmas-ticker.xmas-ticker {
+    display: none;}}
+@media (prefers-reduced-motion: reduce) {
+  .xmas-mission > .xmas-acts {
+    animation: none;}}
+/* มือถือทั่วไป: ไม่ต้องโชว์ความจุห้อง (/150) ให้ชื่อจังหวัดแสดงเต็ม */
+@media (max-width: 430px) {
+  .xmas-online-cap {
+    display: none;}}
