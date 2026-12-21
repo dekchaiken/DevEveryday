@@ -22,8 +22,8 @@ export function useDecor(roomId: string) {
     }
   }, [roomId]);
 
-  // ของคนอื่นไม่ต้องสดทุกวินาที (ของที่เราวางเองเรียก refresh ทันทีอยู่แล้ว)
-  useVisiblePoll(refresh, 20000);
+  // ทุก 6 วินาทีเหมือนเดิม แต่หยุดตอนแท็บถูกซ่อน กลับมาแล้วโหลดทันที
+  useVisiblePoll(refresh, 6000);
 
   return { decor, refresh, loaded };
 }
