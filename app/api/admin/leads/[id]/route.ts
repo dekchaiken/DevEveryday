@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { LEAD_STATUSES, updateLead, type LeadStatus } from "@/lib/leads";
+import { adminDenied } from "@/lib/adminGuard";
 
 export const runtime = "nodejs";
 
 // อัปเดตสถานะและบันทึกการติดต่อของลีด
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await adminDenied();
+  if (denied) return denied;
   const { id } = await params;
   let body: { status?: unknown; notes?: unknown };
   try {

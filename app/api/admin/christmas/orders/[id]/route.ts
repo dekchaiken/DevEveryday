@@ -4,12 +4,15 @@ import { confirmPayment } from "@/lib/christmas/payments";
 import { SpotLostError } from "@/lib/christmas/orders";
 import { writeLog } from "@/lib/christmas/log";
 import { checkPaynoiTransaction, paynoiMatches } from "@/lib/christmas/paynoi";
+import { adminDenied } from "@/lib/adminGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // แอดมินยืนยันการโอนเงินด้วยตนเอง (ใช้กับโหมด manual เท่านั้น)
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await adminDenied();
+  if (denied) return denied;
   const { id } = await params;
   const body = (await req.json().catch(() => ({}))) as { action?: string };
   const order = await getOrder(id);

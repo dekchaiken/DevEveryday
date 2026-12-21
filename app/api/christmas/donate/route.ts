@@ -14,7 +14,7 @@ import { GIANT_CAPACITY, isBlockedGiantSpot } from "@/lib/christmas/slots";
 import { sanitizeSocial } from "@/lib/christmas/social";
 import { listDecor, parseDecorPick } from "@/lib/christmas/decor";
 import { parseGiantLook } from "@/lib/christmas/giant";
-import { notifyAdmin } from "@/lib/christmas/notify";
+import { alertNewOrder } from "@/lib/christmas/alerts";
 import { createPaynoiTransaction, paynoiConfigured } from "@/lib/christmas/paynoi";
 import { createCheckoutSession, stripeConfigured } from "@/lib/christmas/stripe";
 import { HOLD_MS } from "@/lib/christmas/orders";
@@ -191,7 +191,7 @@ export async function POST(req: Request) {
     config.payMode === "manual" ? "รอโอนและยืนยัน" : config.payMode === "paynoi" ? "รอโอนผ่าน paynoi (ยืนยันอัตโนมัติ)" : config.payMode === "stripe" ? "รอชำระผ่าน Stripe (พร้อมเพย์หรือบัตร)" : "รอชำระผ่าน Omise";
   after(async () => {
     await writeLog({ type: "order", room: room.id, actor: maskIp(ip), text: `${label} ฿${amount} · ${name} · ${config.payMode} · รอชำระ` });
-    await notifyAdmin(`มีคำสั่งใหม่ ${label} ฿${amount} · ${name} · ห้อง ${room.name} · ${how}`);
+    await alertNewOrder(base, label, how);
   });
   return NextResponse.json({ order: toPreview(base) });
 }

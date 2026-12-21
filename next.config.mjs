@@ -19,8 +19,22 @@ const nextConfig = {
     ];
     return [
       { source: "/:path*", headers: security },
-      { source: "/admin/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
-      { source: "/api/admin/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
+      // หน้าแอดมิน: ไม่เก็บแคช ไม่ให้ค้นหาเจอ และไม่ให้เว็บอื่นฝังเป็นกรอบ
+      {
+        source: "/admin/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "X-Frame-Options", value: "DENY" },
+        ],
+      },
+      {
+        source: "/api/admin/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
     ];
   },
 };

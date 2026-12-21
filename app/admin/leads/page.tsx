@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { LeadsAdmin } from "@/components/LeadsAdmin";
+import { requireAdminPage } from "@/lib/adminGuard";
 
-export default function AdminLeadsPage() {
+export default async function AdminLeadsPage() {
+  await requireAdminPage();
   return (
     <div className="admin">
       <div className="admin-top">

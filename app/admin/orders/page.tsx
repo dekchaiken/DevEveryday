@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { OrdersAdmin } from "@/components/OrdersAdmin";
+import { requireAdminPage } from "@/lib/adminGuard";
 
-export default function AdminOrdersPage() {
+export default async function AdminOrdersPage() {
+  await requireAdminPage();
   return (
     <div className="admin">
       <div className="admin-top">

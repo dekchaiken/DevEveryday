@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { ROOMS } from "@/lib/christmas/rooms";
 import { listDecor } from "@/lib/christmas/decor";
 import { adminEvents, adminOrnaments } from "@/lib/christmas/store";
+import { adminDenied } from "@/lib/adminGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // รายการลูกบอล ตุ๊กตาหิมะ และคิวเหตุการณ์ของห้อง (หรือทุกห้องถ้า room=all) สำหรับแอดมินดูและลบ
 export async function GET(req: Request) {
+  const denied = await adminDenied();
+  if (denied) return denied;
   const room = new URL(req.url).searchParams.get("room") ?? "all";
   const rooms = room === "all" ? ROOMS.map((r) => r.id) : ROOMS.filter((r) => r.id === room).map((r) => r.id);
   const ornaments: unknown[] = [];

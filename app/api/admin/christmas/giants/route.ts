@@ -4,6 +4,7 @@ import { mapLimit } from "@/lib/christmas/concurrency";
 import { listGiants, removeGiant } from "@/lib/christmas/orders";
 import { writeLog } from "@/lib/christmas/log";
 import { GIANT_CAPACITY } from "@/lib/christmas/slots";
+import { adminDenied } from "@/lib/adminGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +13,8 @@ const ROOM_IDS = new Set(ROOMS.map((r) => r.id));
 
 // รายการตุ๊กตายักษ์ (Exclusive) ทุกจุดของห้องที่เลือก หรือทุกห้องถ้า room=all
 export async function GET(req: Request) {
+  const denied = await adminDenied();
+  if (denied) return denied;
   const room = new URL(req.url).searchParams.get("room") ?? "all";
   const ids = room === "all" ? [...ROOM_IDS] : ROOM_IDS.has(room) ? [room] : [];
   const giants: {
@@ -36,6 +39,8 @@ export async function GET(req: Request) {
 
 // ถอดตุ๊กตายักษ์ออกจากจุดหนึ่ง ใช้กับเนื้อหาไม่เหมาะสมหรือคำขอคืนจุด ทุกครั้งถูกบันทึกเป็น log
 export async function DELETE(req: Request) {
+  const denied = await adminDenied();
+  if (denied) return denied;
   let body: { room?: unknown; spot?: unknown };
   try {
     body = (await req.json()) as typeof body;

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { listOrders } from "@/lib/christmas/orders";
 import { channelLabel } from "@/lib/christmas/channels";
+import { adminDenied } from "@/lib/adminGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +17,8 @@ function cell(v: unknown): string {
 
 // ส่งออกรายการสั่งซื้อทั้งหมดเป็น CSV (ไม่รวมอีเมลหรือเบอร์ของผู้ซื้อ)
 export async function GET() {
+  const denied = await adminDenied();
+  if (denied) return denied;
   const orders = await listOrders(2000);
   const rows = orders.map((o) =>
     [

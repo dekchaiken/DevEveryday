@@ -8,12 +8,15 @@ import { alertsConfigured } from "@/lib/christmas/notify";
 import { stripeConfigured, stripeTestMode, stripeWebhookConfigured } from "@/lib/christmas/stripe";
 import { paynoiConfigured } from "@/lib/christmas/paynoi";
 import { summarizeChannels } from "@/lib/christmas/channels";
+import { adminDenied } from "@/lib/adminGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // ข้อมูลภาพรวมระบบคริสต์มาสสำหรับหน้า admin
 export async function GET() {
+  const denied = await adminDenied();
+  if (denied) return denied;
   const now = Date.now();
   const [config, counts, orders, totals] = await Promise.all([getConfig(), roomCounts(now), listOrders(1000), roomTotals()]);
   const rooms = ROOMS.map((r) => ({

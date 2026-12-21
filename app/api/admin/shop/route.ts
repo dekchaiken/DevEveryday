@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { saveJsonFile } from "@/lib/github";
 import { validateShop } from "@/lib/shop-validate";
+import { adminDenied } from "@/lib/adminGuard";
 
 export const runtime = "nodejs";
 
 // บันทึกข้อมูลร้านลง content/shop.json แล้ว Vercel จะ deploy ใหม่ให้อัตโนมัติ
 export async function PUT(req: Request) {
+  const denied = await adminDenied();
+  if (denied) return denied;
   let body: unknown;
   try {
     body = await req.json();

@@ -4,7 +4,7 @@ import { confirmPayment } from "@/lib/christmas/payments";
 import { refundOrder } from "@/lib/christmas/refund";
 import { retrieveCheckoutSession, sessionMatches, verifyStripeSignature, type StripeSession } from "@/lib/christmas/stripe";
 import { writeLog } from "@/lib/christmas/log";
-import { notifyAdmin } from "@/lib/christmas/notify";
+import { alertRefund } from "@/lib/christmas/alerts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -104,6 +104,6 @@ async function handleRefund(charge: Record<string, unknown> | undefined) {
   if (!orderId) return;
   const result = await refundOrder(orderId, "stripe");
   if (result.changed) {
-    await notifyAdmin(`คืนเงินแล้ว ฿${result.order?.amount ?? "-"} · ${result.order?.name ?? "-"} · สิทธิ์ที่ให้ไปถูกเก็บคืนแล้ว`);
+    await alertRefund(result.order);
   }
 }

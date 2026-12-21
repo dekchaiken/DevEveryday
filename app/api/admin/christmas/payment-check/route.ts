@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
+import { adminDenied } from "@/lib/adminGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // ทดสอบว่าคีย์ Omise ที่ตั้งไว้ใช้งานได้จริงหรือไม่ โดยไม่ส่งค่าคีย์กลับไปยังเบราว์เซอร์
 export async function GET() {
+  const denied = await adminDenied();
+  if (denied) return denied;
   const key = process.env.OMISE_SECRET_KEY;
   if (!key) return NextResponse.json({ configured: false, ok: false, note: "ยังไม่ได้ตั้งค่า OMISE_SECRET_KEY ใน Environment Variables" });
   try {

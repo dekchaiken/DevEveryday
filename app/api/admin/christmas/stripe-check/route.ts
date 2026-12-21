@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { stripeTestMode } from "@/lib/christmas/stripe";
+import { adminDenied } from "@/lib/adminGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -7,6 +8,8 @@ export const dynamic = "force-dynamic";
 // ทดสอบว่าคีย์ Stripe ใช้งานได้จริงและเปิดวิธีจ่ายอะไรไว้บ้าง
 // ไม่ส่งค่าคีย์กลับไปยังเบราว์เซอร์เด็ดขาด ส่งแค่ผลว่าใช้ได้หรือไม่
 export async function GET() {
+  const denied = await adminDenied();
+  if (denied) return denied;
   const key = process.env.STRIPE_SECRET_KEY;
   const hook = Boolean(process.env.STRIPE_WEBHOOK_SECRET);
   if (!key) {
