@@ -2,6 +2,7 @@
 import { cmd, pipeline, storeConfigured } from "@/lib/redis";
 import { clean, hasBlocked } from "@/lib/christmas/validate";
 import { GIFT_BOWS, GIFT_BOXES, GIFT_PAPERS, GIFT_RIBBONS, type GiftBow, type GiftBox, type GiftRecord, type GiftSpec } from "@/lib/christmas/giftSpec";
+import { blockedMessage, findBlocked } from "@/lib/christmas/validate";
 
 const KEEP = 300;
 const key = (room: string) => `xmas:${room}:gifts`;
@@ -9,7 +10,7 @@ const qkey = (room: string, client: string) => `xmas:${room}:gquota:${client}`;
 const mem = new Map<string, GiftRecord[]>();
 const memQ = new Map<string, number>();
 
-export function parseGift(body: Record<string, unknown>, blocked: readonly string[]): { value: GiftSpec } | { error: string } {
+export function parseGift(body: Record<string, unknown>, blocked: readonly string[]): { value: GiftSpec } | { error: string; blocked?: string } {
   const box = GIFT_BOXES.includes(body.box as GiftBox) ? (body.box as GiftBox) : null;
   const bow = GIFT_BOWS.includes(body.bow as GiftBow) ? (body.bow as GiftBow) : null;
   const paper = Number(body.paper);
@@ -21,7 +22,8 @@ export function parseGift(body: Record<string, unknown>, blocked: readonly strin
   const to = clean(body.to, 20);
   const msg = clean(body.msg, 60);
   if (!name) return { error: "กรุณาใส่ชื่อผู้ให้บนป้าย" };
-  if ([name, to, msg].some((s) => s && hasBlocked(s, blocked))) return { error: "ข้อความบนป้ายมีคำที่ไม่เหมาะสม" };
+  const bad = [name, to, msg].map((s) => (s ? findBlocked(s, blocked) : null)).find((w): w is string => Boolean(w));
+  if (bad) return { error: blockedMessage(bad, "ข้อความบนป้ายมีคำที่ไม่เหมาะสม"), blocked: bad };
   return { value: { box, bow, paper, ribbon, name, to, msg } };
 }
 

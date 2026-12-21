@@ -19,6 +19,8 @@ import { createPaynoiTransaction, paynoiConfigured } from "@/lib/christmas/payno
 import { createCheckoutSession, stripeConfigured } from "@/lib/christmas/stripe";
 import { HOLD_MS } from "@/lib/christmas/orders";
 import { channelLabel, parseSource } from "@/lib/christmas/channels";
+import { blockedMessage, findBlocked } from "@/lib/christmas/validate";
+import { noteBlocked } from "@/lib/christmas/blockStats";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -62,9 +64,10 @@ export async function POST(req: Request) {
   const message = kind === "decor" ? "" : clean(body.message, 80);
   if (!name) return NextResponse.json({ error: "กรุณาใส่ชื่อ" }, { status: 400 });
   if (kind === "message" && !message) return NextResponse.json({ error: "กรุณาใส่ข้อความที่จะขึ้นจอ" }, { status: 400 });
-  if (hasBlocked(name, config.blockedWords) || hasBlocked(message, config.blockedWords)) {
-    await writeLog({ type: "blocked", room: room.id, actor: maskIp(ip), text: `สนับสนุน: ${name} / ${message}` });
-    return NextResponse.json({ error: "ข้อความมีคำที่ไม่เหมาะสม" }, { status: 400 });
+  const bad = findBlocked(name, config.blockedWords) ?? findBlocked(message, config.blockedWords);
+  if (bad) {
+    await noteBlocked({ word: bad, where: "สั่งซื้อ/สนับสนุน", room: room.id, actor: maskIp(ip), text: `${name} / ${message}` });
+    return NextResponse.json({ error: blockedMessage(bad) }, { status: 400 });
   }
 
   let decor: ReturnType<typeof parseDecorPick> = null;

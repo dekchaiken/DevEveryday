@@ -5,6 +5,9 @@ import { clientIp } from "@/lib/clientIp";
 import { getConfig } from "@/lib/christmas/config";
 import { clean, hasBlocked } from "@/lib/christmas/validate";
 import { addChat, CHAT_MAX_LEN, listChat, publicChat } from "@/lib/christmas/campfire";
+import { maskIp } from "@/lib/christmas/log";
+import { blockedMessage, findBlocked } from "@/lib/christmas/validate";
+import { noteBlocked } from "@/lib/christmas/blockStats";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,7 +37,11 @@ export async function POST(req: Request) {
   // ส่งได้ไม่เกิน 10 ข้อความต่อนาทีต่อเครื่อง กันสแปม
   if (!(await rateOk(clientIp(req), "campfire", 10, Date.now()))) return NextResponse.json({ error: "ส่งเร็วเกินไป รอสักครู่นะ" }, { status: 429 });
   const { blockedWords } = await getConfig();
-  if (hasBlocked(text, blockedWords) || hasBlocked(name, blockedWords)) return NextResponse.json({ error: "ข้อความมีคำที่ไม่เหมาะสม" }, { status: 422 });
+  const bad = findBlocked(text, blockedWords) ?? findBlocked(name, blockedWords);
+  if (bad) {
+    await noteBlocked({ word: bad, where: "แชทกองไฟ", room: room.id, actor: maskIp(clientIp(req)), text: `${name}: ${text}` });
+    return NextResponse.json({ error: blockedMessage(bad) }, { status: 422 });
+  }
   await addChat(room.id, { id: crypto.randomUUID(), name, text, at: Date.now(), cid: clientId });
   return NextResponse.json({ messages: publicChat(await listChat(room.id), clientId) });
 }

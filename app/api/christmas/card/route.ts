@@ -9,6 +9,8 @@ import { addCard, findCard, pageCards, releaseCardSlot, reserveCardSlot, toPubli
 import { likesFor } from "@/lib/christmas/likes";
 import { maskIp, writeLog } from "@/lib/christmas/log";
 import { sanitizeSocial } from "@/lib/christmas/social";
+import { blockedMessage, findBlocked } from "@/lib/christmas/validate";
+import { noteBlocked } from "@/lib/christmas/blockStats";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -73,7 +75,11 @@ export async function POST(req: Request) {
   const parsed = parseCard(body, (s) => hasBlocked(s, cfg.blockedWords));
   if ("error" in parsed) {
     if (parsed.error.includes("ไม่เหมาะสม")) {
-      await writeLog({ type: "blocked", room: room.id, actor: maskIp(ip), text: `การ์ด: ${String(body.name ?? "")}` });
+      // หาคำที่โดนจากข้อความทั้งหมดในการ์ด แล้วบอกผู้ใช้ว่าคำไหน
+      const all = JSON.stringify(body).slice(0, 4000);
+      const bad = findBlocked(all, cfg.blockedWords);
+      await noteBlocked({ word: bad ?? "?", where: "การ์ดอวยพร", room: room.id, actor: maskIp(ip), text: String(body.name ?? "") });
+      if (bad) return NextResponse.json({ error: blockedMessage(bad) }, { status: 400 });
     }
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }

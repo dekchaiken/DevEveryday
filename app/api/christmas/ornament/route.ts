@@ -7,6 +7,7 @@ import { getConfig } from "@/lib/christmas/config";
 import { maskIp, writeLog } from "@/lib/christmas/log";
 import { ornamentsLeft, releaseOrnamentSlot, reserveOrnamentSlot } from "@/lib/christmas/ornamentQuota";
 import { boughtSlots, ownsShape } from "@/lib/christmas/shop";
+import { noteBlocked } from "@/lib/christmas/blockStats";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,7 +48,10 @@ export async function POST(req: Request) {
   const cfg = await getConfig();
   const parsed = parseOrnament(body, cfg.blockedWords);
   if ("error" in parsed) {
-    await writeLog({ type: "blocked", room: room.id, actor: maskIp(ip), text: `แขวนคำอวยพร: ${String(body.name ?? "")} / ${String(body.wish ?? "")}` });
+    // บันทึกเฉพาะที่โดนคำต้องห้าม (เดิมบันทึกทุกข้อผิดพลาด รวมตำแหน่งบนต้นไม่ถูกต้องด้วย)
+    if ("blocked" in parsed && parsed.blocked) {
+      await noteBlocked({ word: parsed.blocked, where: "แขวนคำอวยพร", room: room.id, actor: maskIp(ip), text: `${String(body.name ?? "")} / ${String(body.wish ?? "")}` });
+    }
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
 

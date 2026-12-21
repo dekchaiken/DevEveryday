@@ -2,21 +2,13 @@ import { parseSkyStyle, SKY_SHOW_MS } from "@/lib/christmas/skyStyle";
 import { sanitizeSocial } from "@/lib/christmas/social";
 import { EVENT_KINDS, MESSAGE_THEMES, ORNAMENT_COLORS, ORNAMENT_FINISHES, ORNAMENT_SHAPES, type OrnamentFinish, type EventKind, type MessageTheme, type OrnamentColor, type OrnamentShape } from "@/lib/christmas/types";
 
-// กรองคำหยาบเบื้องต้น (รายการสั้น ๆ สำหรับเริ่มต้น ควรขยายตามการใช้งานจริง)
-// ไม่ครอบคลุมทุกกรณี ต้องมีปุ่มรายงานและหน้า admin สำหรับซ่อนรายการด้วย
-const BLOCKED = ["fuck", "shit", "bitch", "เย็ด", "หี", "ควย", "สัส", "เหี้ย", "อีดอก", "ระยำ"];
+// ตัวกรองคำต้องห้ามอยู่ในไฟล์แยก (ไม่มี import ภายนอก จึงทดสอบด้วย node --test ได้)
+import { blockedMessage, findBlocked, hasBlocked } from "./wordFilter";
+export { DEFAULT_ALLOWED, DEFAULT_BLOCKED, blockedMessage, findBlocked, hasBlocked, setAllowedWords } from "./wordFilter";
 
 export function clean(v: unknown, max: number): string {
   if (typeof v !== "string") return "";
   return v.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
-}
-
-// รายการพื้นฐาน + คำที่แอดมินเพิ่มในหน้า admin (เก็บในการตั้งค่า)
-export const DEFAULT_BLOCKED = BLOCKED;
-
-export function hasBlocked(s: string, extra: readonly string[] = []): boolean {
-  const lower = s.toLowerCase();
-  return BLOCKED.some((w) => lower.includes(w)) || extra.some((w) => w && lower.includes(w.toLowerCase()));
 }
 
 function pick<T extends string>(v: unknown, allowed: readonly T[], fallback: T): T {
@@ -33,7 +25,8 @@ export function parseOrnament(body: Record<string, unknown>, extra: readonly str
   const height = Number(body.height);
   const angle = Number(body.angle);
   if (!name) return { error: "กรุณาใส่ชื่อเล่น" } as const;
-  if (hasBlocked(name, extra) || hasBlocked(wish, extra)) return { error: "ข้อความมีคำที่ไม่เหมาะสม" } as const;
+  const bad = findBlocked(name, extra) ?? findBlocked(wish, extra);
+  if (bad) return { error: blockedMessage(bad), blocked: bad } as const;
   // ช่วงเดียวกับที่หน้าเว็บให้แตะได้ (geometry.ts: pointToHeightAngle) เผื่อขอบไว้เล็กน้อย
   if (!Number.isFinite(height) || height < 0.06 || height > 0.96) return { error: "ตำแหน่งบนต้นไม่ถูกต้อง" } as const;
   if (!Number.isFinite(angle)) return { error: "ตำแหน่งบนต้นไม่ถูกต้อง" } as const;
@@ -59,7 +52,8 @@ export function parseEvent(body: Record<string, unknown>, extra: readonly string
   const by = clean(body.by, 20) || "ทีมงาน";
   const color = pick<OrnamentColor>(body.color, ORNAMENT_COLORS, "gold");
   const theme = pick<MessageTheme>(body.theme, MESSAGE_THEMES, "fireworks");
-  if (hasBlocked(text, extra) || hasBlocked(by, extra)) return { error: "ข้อความมีคำที่ไม่เหมาะสม" } as const;
+  const bad = findBlocked(text, extra) ?? findBlocked(by, extra);
+  if (bad) return { error: blockedMessage(bad), blocked: bad } as const;
   if (kind === "message" && !text) return { error: "กรุณาใส่ข้อความ" } as const;
   const duration = kind === "firework" ? 3200 : Math.min(Math.max(Number(body.duration) || SKY_SHOW_MS, 3000), 15000);
   const style = parseSkyStyle(body.style, theme);

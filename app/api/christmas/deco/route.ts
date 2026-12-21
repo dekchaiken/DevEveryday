@@ -9,6 +9,8 @@ import { isReservedSlot } from "@/lib/christmas/slots";
 import { getConfig } from "@/lib/christmas/config";
 import { maskIp, writeLog } from "@/lib/christmas/log";
 import { sanitizeSocial } from "@/lib/christmas/social";
+import { blockedMessage, findBlocked } from "@/lib/christmas/validate";
+import { noteBlocked } from "@/lib/christmas/blockStats";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,9 +33,10 @@ export async function POST(req: Request) {
   const name = clean(body.name, 20);
   if (!name) return NextResponse.json({ error: "กรุณาใส่ชื่อ" }, { status: 400 });
   const cfg = await getConfig();
-  if (hasBlocked(name, cfg.blockedWords)) {
-    await writeLog({ type: "blocked", room: room.id, actor: maskIp(ip), text: `ตกแต่งตุ๊กตา: ${name}` });
-    return NextResponse.json({ error: "ชื่อมีคำที่ไม่เหมาะสม" }, { status: 400 });
+  const bad = findBlocked(name, cfg.blockedWords);
+  if (bad) {
+    await noteBlocked({ word: bad, where: "ตกแต่งตุ๊กตา", room: room.id, actor: maskIp(ip), text: name });
+    return NextResponse.json({ error: blockedMessage(bad, "ชื่อมีคำที่ไม่เหมาะสม") }, { status: 400 });
   }
 
   const slot = Number(body.slot);

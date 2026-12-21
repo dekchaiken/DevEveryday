@@ -6,6 +6,7 @@ import { dailyOk, rateOk } from "@/lib/christmas/store";
 import { maskIp, writeLog } from "@/lib/christmas/log";
 import { addGift, giftsLeft, listGifts, parseGift, reserveGiftSlot } from "@/lib/christmas/gifts";
 import { GIFT_SHOWN } from "@/lib/christmas/giftSpec";
+import { noteBlocked } from "@/lib/christmas/blockStats";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
   if (!(await rateOk(ip, "gift", 4, Date.now()))) return NextResponse.json({ error: "วางบ่อยเกินไป รอสักครู่นะ" }, { status: 429 });
   const parsed = parseGift(body, cfg.blockedWords);
   if ("error" in parsed) {
-    if (parsed.error.includes("ไม่เหมาะสม")) await writeLog({ type: "blocked", room: room.id, actor: maskIp(ip), text: `ของขวัญ: ${String(body.name ?? "")} / ${String(body.msg ?? "")}` });
+    if ("blocked" in parsed && parsed.blocked) await noteBlocked({ word: parsed.blocked, where: "ของขวัญ", room: room.id, actor: maskIp(ip), text: `${String(body.name ?? "")} / ${String(body.msg ?? "")}` });
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
   const limit = cfg.activities.giftQuota;
