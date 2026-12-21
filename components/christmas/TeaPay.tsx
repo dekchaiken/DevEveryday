@@ -1,6 +1,6 @@
 "use client";
 
-// เลี้ยงชาไทยหลังส่งประกวด: เป็นสินน้ำใจล้วน ๆ ไม่มีราคาให้เลือก ใส่ยอดเองเท่าที่สะดวก หรือไม่ใส่เลยก็ได้
+// เลี้ยงชาไทยหลังส่งประกวด: เป็นสินน้ำใจล้วน ๆ มีแพ็คแก้วให้กดเลือก หรือใส่ยอดเองเท่าที่สะดวก หรือข้ามไปเลยก็ได้
 // จ่ายผ่านระบบเดียวกับปุ่มสนับสนุนบนลาน (paynoi ยืนยันอัตโนมัติ)
 // คำสั่งเป็นประเภท "สนับสนุนทีม" ที่มาจากหน้าส่งประกวด (source: contest) แอดมินจึงแยกยอดได้ว่าเป็นค่าชาไทย
 // ทำหน้าตาเองในไฟล์นี้แทน PaymentPanel เพราะต้องพอดีกล่องส่งประกวดโดยไม่ต้องเลื่อนหน้า
@@ -12,6 +12,15 @@ import { useDonateConfig, type DonateCfg } from "./PaymentPanel";
 import { Icon } from "./Icon";
 import { rememberPending } from "./pendingOrders";
 import { PayQrFrame, PaySuccess, WaitDots, receiptRows, usePaidPhase } from "./PayFx";
+
+// แพ็คชาไทย: กดแล้วเติมยอดลงช่อง ยังไม่จ่ายจนกว่าจะกดเลี้ยงชา
+const PACKS = [
+  { amount: 19, label: "แก้วจิ๋ว" },
+  { amount: 39, label: "แก้วเล็ก" },
+  { amount: 59, label: "แก้วใหญ่" },
+  { amount: 99, label: "ทั้งทีม" },
+  { amount: 199, label: "ยกถาด" },
+];
 
 // ยอดที่ระบบรับได้: อยู่ในช่วงที่แอดมินตั้งไว้ (ยอดขั้นต่ำมาจากหน้าตั้งค่า และต้องไม่ต่ำกว่าขั้นต่ำของ paynoi)
 function amountOk(cfg: DonateCfg, n: number) {
@@ -161,6 +170,8 @@ export function TeaPay({
 
   const n = Number(custom);
   const valid = cfg !== null && custom !== "" && amountOk(cfg, n);
+  // ซ่อนแพ็คที่ระบบรับไม่ได้ (เช่นแอดมินขึ้นยอดขั้นต่ำ)
+  const packs = cfg ? PACKS.filter((p) => amountOk(cfg, p.amount)) : PACKS;
   return (
     <form
       className="xtp"
@@ -171,13 +182,33 @@ export function TeaPay({
         void start(n);
       }}
     >
+      {packs.length > 0 && (
+        <div className="xtp-packs" role="group" aria-label="เลือกแพ็คชาไทย" style={{ gridTemplateColumns: `repeat(${packs.length}, minmax(0, 1fr))` }}>
+          {packs.map((p) => (
+            <button
+              type="button"
+              key={p.amount}
+              className={custom === String(p.amount) ? "is-on" : undefined}
+              aria-pressed={custom === String(p.amount)}
+              disabled={!cfg || busy}
+              onClick={() => {
+                setCustom(String(p.amount));
+                setError("");
+              }}
+            >
+              <b>฿{p.amount}</b>
+              <small>{p.label}</small>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="xtp-free">
         <label className="xtp-input">
           <b aria-hidden>฿</b>
           <input
             inputMode="numeric"
             value={custom}
-            placeholder={cfg ? `ใส่เท่าที่สะดวก (ตั้งแต่ ${cfg.customMin})` : "ใส่เท่าที่สะดวก"}
+            placeholder={cfg ? `หรือใส่เอง (ตั้งแต่ ${cfg.customMin})` : "หรือใส่เอง"}
             aria-label="ยอดที่อยากเลี้ยงชา"
             onChange={(e) => {
               setCustom(e.target.value.replace(/\D/g, "").slice(0, 6));
@@ -193,7 +224,7 @@ export function TeaPay({
           )}
         </button>
       </div>
-      <p className="xtp-free-note">สินน้ำใจล้วน ๆ ใส่เท่าไหร่ก็ได้ หรือข้ามไปเลยก็ได้นะ</p>
+      <p className="xtp-free-note">สินน้ำใจล้วน ๆ เลือกแก้ว ใส่เอง หรือข้ามไปเลยก็ได้นะ</p>
       {error && (
         <p className="xtp-err" role="alert">
           {error}
