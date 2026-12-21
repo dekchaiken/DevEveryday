@@ -381,7 +381,7 @@ export default function SculptClient({ roomId, roomName }: { roomId: string; roo
     return () => mq.removeEventListener("change", on);
   }, []);
   const trayPage = usePaged(items, { minW: narrow ? 76 : 96, rowH: narrow ? 82 : 96, gap: narrow ? 6 : 8, resetKey: group });
-  const showBin = tool === "deco" || state.selected;
+  const showBin = tool === "deco" || state.selected || !!state.carrying;
 
   return (
     <main className={state.selected ? "xv has-sel" : "xv"}>
