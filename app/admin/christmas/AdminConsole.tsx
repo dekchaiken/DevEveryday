@@ -8,6 +8,7 @@ import "./admin.css";
 import { XMAS_SHOW_AT, type ActivityConfig } from "@/lib/christmas/activities";
 import type { GiftRecord } from "@/lib/christmas/giftSpec";
 import { Monitor } from "./Monitor";
+import { NavIcon, StoreStatus, type NavIconName } from "./SideParts";
 
 // แปลงเวลาสำหรับช่องกรอกวันเวลา ให้เป็นเวลาไทยเสมอ ไม่ขึ้นกับเขตเวลาของเครื่องแอดมิน
 const BKK = 7 * 3600_000;
@@ -60,18 +61,20 @@ type Flag = { kind: string; room: string; id: string; slot?: number; text: strin
 type Toast = { id: number; tone: "gold" | "ok" | "bad"; text: string };
 type Section = "monitor" | "overview" | "orders" | "giants" | "cards" | "data" | "play" | "log" | "filter" | "settings";
 
-const NAV: { id: Section; label: string }[] = [
-  { id: "monitor", label: "เรียลไทม์" },
-  { id: "overview", label: "ภาพรวม" },
-  { id: "orders", label: "คำสั่งซื้อ" },
-  { id: "giants", label: "Exclusive" },
-  { id: "cards", label: "การ์ดอวยพร" },
-  { id: "data", label: "ลูกบอล · ตุ๊กตา" },
-  { id: "play", label: "กิจกรรมในลาน" },
-  { id: "log", label: "Log" },
-  { id: "filter", label: "คำต้องห้าม" },
-  { id: "settings", label: "ตั้งค่า" },
+// เมนูข้างแบ่งเป็นหมวด อ่านง่ายกว่ารายการยาวแถวเดียว
+const NAV: { id: Section; label: string; icon: NavIconName; group: string }[] = [
+  { id: "monitor", label: "เรียลไทม์", icon: "live", group: "ติดตาม" },
+  { id: "overview", label: "ภาพรวม", icon: "overview", group: "ติดตาม" },
+  { id: "orders", label: "คำสั่งซื้อ", icon: "orders", group: "รายรับ" },
+  { id: "giants", label: "Exclusive", icon: "crown", group: "รายรับ" },
+  { id: "cards", label: "การ์ดอวยพร", icon: "card", group: "เนื้อหาในลาน" },
+  { id: "data", label: "ลูกบอล · ตุ๊กตา", icon: "bauble", group: "เนื้อหาในลาน" },
+  { id: "play", label: "กิจกรรมในลาน", icon: "play", group: "เนื้อหาในลาน" },
+  { id: "log", label: "Log", icon: "log", group: "ระบบ" },
+  { id: "filter", label: "คำต้องห้าม", icon: "shield", group: "ระบบ" },
+  { id: "settings", label: "ตั้งค่า", icon: "gear", group: "ระบบ" },
 ];
+const NAV_GROUPS = [...new Set(NAV.map((n) => n.group))];
 const TITLE: Record<Section, string> = Object.fromEntries(NAV.map((n) => [n.id, n.label])) as Record<Section, string>;
 
 const STATUS_TH: Record<string, string> = { awaiting_payment: "รอชำระ", paid: "จ่ายแล้ว", cancelled: "ยกเลิก", refunded: "คืนเงินแล้ว" };
@@ -193,23 +196,38 @@ export default function AdminConsole() {
     <div className="adm">
       <aside className="adm-side">
         <div className="adm-brand">
-          <span className="adm-dot" aria-hidden />
+          <span className="adm-mark" aria-hidden>
+            <svg viewBox="0 0 24 24" width="18" height="18">
+              <path d="M12 2.5l2.3 5.2 5.7.5-4.3 3.8 1.3 5.6L12 14.7l-5 2.9 1.3-5.6L4 8.2l5.7-.5z" fill="currentColor" />
+            </svg>
+          </span>
           <div>
             <b>หลังบ้านคริสต์มาส</b>
             <small>DevEveryday</small>
           </div>
         </div>
         <nav className="adm-nav" aria-label="เมนูหลังบ้าน">
-          {NAV.map((n) => (
-            <button key={n.id} type="button" className={section === n.id ? "is-on" : ""} aria-current={section === n.id ? "page" : undefined} onClick={() => setSection(n.id)}>
-              <span>{n.label}</span>
-              {n.id === "orders" && awaiting > 0 && <em className="adm-badge">{awaiting}</em>}
-            </button>
+          {NAV_GROUPS.map((g) => (
+            <div key={g} className="adm-nav-group" role="group" aria-label={g}>
+              <span className="adm-nav-label">{g}</span>
+              {NAV.filter((n) => n.group === g).map((n) => (
+                <button key={n.id} type="button" className={section === n.id ? "is-on" : ""} aria-current={section === n.id ? "page" : undefined} onClick={() => setSection(n.id)}>
+                  <NavIcon name={n.icon} />
+                  <span className="adm-nav-tx">{n.label}</span>
+                  {n.id === "monitor" && <i className="adm-nav-live" aria-hidden />}
+                  {n.id === "orders" && awaiting > 0 && <em className="adm-badge">{awaiting}</em>}
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
-        <button type="button" className="adm-logout" onClick={logout}>
-          ออกจากระบบ
-        </button>
+        <div className="adm-side-foot">
+          <StoreStatus />
+          <button type="button" className="adm-logout" onClick={logout}>
+            <NavIcon name="logout" />
+            ออกจากระบบ
+          </button>
+        </div>
       </aside>
 
       <main className="adm-main">

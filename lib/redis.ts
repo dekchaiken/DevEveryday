@@ -127,3 +127,35 @@ export async function pipeline<T = unknown>(commands: Arg[][]): Promise<T[]> {
   if (!url || !token) throw new Error("ยังไม่ได้ตั้งค่าฐานข้อมูล");
   return upstashMany<T>("pipeline", commands);
 }
+
+// ---------- ข้อมูลอยู่ที่ไหน (หน้าแอดมินแสดงให้เห็น) ----------
+// บอกแค่ชนิดและชื่อโฮสต์ ไม่เปิดเผยโทเคนหรือรหัสผ่านใด ๆ
+export type StoreInfo = { kind: "upstash" | "vps" | "supabase" | "memory"; label: string; host: string };
+export function storeInfo(): StoreInfo {
+  const hostOf = (u: string) => {
+    try {
+      return new URL(u).host;
+    } catch {
+      return "";
+    }
+  };
+  if (useSupabase()) return { kind: "supabase", label: "Supabase (Postgres)", host: hostOf(supabaseEnv().url) };
+  const { url, token } = redisEnv();
+  if (url && token) {
+    const host = hostOf(url);
+    return /\.upstash\.io$/i.test(host) ? { kind: "upstash", label: "Upstash Redis", host } : { kind: "vps", label: "เซิร์ฟเวอร์ KV ของทีม (VPS)", host };
+  }
+  return { kind: "memory", label: "หน่วยความจำชั่วคราว (ข้อมูลหายเมื่อรีสตาร์ท)", host: "" };
+}
+
+// ทดสอบว่าฐานข้อมูลตอบไหมและเร็วแค่ไหน (คำสั่ง PING 1 ครั้ง)
+export async function pingStore(): Promise<{ ok: boolean; ms: number; error?: string }> {
+  const t = Date.now();
+  if (!storeConfigured()) return { ok: true, ms: 0 };
+  try {
+    await cmd("PING");
+    return { ok: true, ms: Date.now() - t };
+  } catch (err) {
+    return { ok: false, ms: Date.now() - t, error: err instanceof Error ? err.message.slice(0, 160) : "ติดต่อไม่ได้" };
+  }
+}
