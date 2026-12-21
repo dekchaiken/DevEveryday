@@ -79,7 +79,7 @@ const TreeScene = dynamic(() => import("./TreeScene").then((m) => m.default), {
 // ประตูเปลี่ยนห้อง: โหลดเฉพาะตอนกด ไม่กระทบเวลาเปิดหน้า
 
 
-const POLL_MS = 8000; // ของคนอื่นขึ้นช้าลงไม่กี่วินาที ของที่ผู้ใช้ทำเองแสดงทันที/ดึงทันทีหลังทำ
+const POLL_MS = 4000;
 
 // ประหยัดฐานข้อมูล: หยุดดึงข้อมูลเมื่อแท็บ/แอปถูกซ่อน (เช่น ล็อกจอมือถือ) ดึงช้าลงเมื่อไม่ได้แตะจอนาน
 // และเว้นระยะยาวขึ้นเมื่อเซิร์ฟเวอร์ตอบผิดพลาดติดกัน (ไม่ยิงซ้ำถี่ ๆ ตอนระบบมีปัญหา)
@@ -263,7 +263,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
         })
         .catch(() => {});
     load();
-    const id = window.setInterval(() => document.visibilityState === "visible" && load(), 120000);
+    const id = window.setInterval(() => document.visibilityState === "visible" && load(), 30000);
     // กลับมาที่แท็บ: โหลดการตั้งค่าใหม่ทันที (ตอนแท็บซ่อนอยู่ไม่โหลด ประหยัดแบตมือถือ)
     const onVis = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", onVis);
@@ -290,7 +290,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   useEffect(() => {
     if (!acts.santa) return;
     loadGifts();
-    const id = window.setInterval(() => document.visibilityState === "visible" && loadGifts(), 60000);
+    const id = window.setInterval(() => document.visibilityState === "visible" && loadGifts(), 20000);
     return () => window.clearInterval(id);
   }, [loadGifts, acts.santa]);
   // ---------- สถานที่ในลาน: บ้านซานต้า ลานสเก็ต หอดูดาว ----------

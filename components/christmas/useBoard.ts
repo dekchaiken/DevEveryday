@@ -18,7 +18,7 @@ export function useBoard(roomId: string) {
       /* ลองใหม่รอบถัดไป */
     }
   }, [roomId]);
-  // อันดับขยับช้า ดึงนาทีละครั้งพอ (กดถูกใจเองเรียก refresh ทันที)
-  useVisiblePoll(refresh, 60000);
+  // ทุก 10 วินาทีเหมือนเดิม แต่หยุดตอนแท็บถูกซ่อน กลับมาแล้วโหลดทันที
+  useVisiblePoll(refresh, 10000);
   return { board, refresh };
 }
