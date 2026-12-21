@@ -102,22 +102,18 @@ export function EventPanel({ roomId, roomName, onClose }: { roomId: string; room
               เริ่มปั้นตุ๊กตาของฉัน <span aria-hidden>›</span>
             </a>
             <div className="xev-steps">
-              <a className="xev-card" href={village} onClick={go}>
+              {/* เดิมแยก "เดินชม" กับ "นั่งรถไฟ" แต่เป็นหน้าเดียวกัน ฉากเดียวกัน จึงรวมเป็นการ์ดเดียว
+                  เข้าไปแล้วเดินดูเองหรือกดนั่งรถไฟที่แถบล่างได้ (ลิงก์เก่า &ride=1 ยังใช้ได้) */}
+              <a className="xev-card is-wide" href={village} onClick={go}>
                 <span className="xev-ico" aria-hidden>
-                  <Icon name="tree" size={24} />
+                  <Icon name="village" size={24} />
                 </span>
                 <span>
-                  <b>เดินชมหมู่บ้าน</b>
-                  <small>ดูตุ๊กตาทุกคน กดหัวใจตัวที่ชอบ</small>
+                  <b>ชมหมู่บ้าน</b>
+                  <small>เดินดูตุ๊กตาทุกคนเอง หรือนั่งรถไฟให้พาชมทีละตัว กดหัวใจตัวที่ชอบได้เลย</small>
                 </span>
-              </a>
-              <a className="xev-card" href={`${village}&ride=1`} onClick={go}>
-                <span className="xev-ico" aria-hidden>
-                  <Icon name="sleigh" size={24} />
-                </span>
-                <span>
-                  <b>นั่งรถไฟชมเมือง</b>
-                  <small>รถจอดให้ดูทีละตัว</small>
+                <span className="xev-card-arrow" aria-hidden>
+                  ›
                 </span>
               </a>
             </div>

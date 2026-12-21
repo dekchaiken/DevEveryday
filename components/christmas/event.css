@@ -514,3 +514,15 @@
   .xev-page .xc-box .xc-total {
     font-size: 28px;}
 }
+/* การ์ดชมหมู่บ้านใบเดียว กินเต็มแถว */
+.xev-card.is-wide,
+.xev-page .xev-card.is-wide {
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr) auto;}
+.xev-card-arrow {
+  font-size: 24px;
+  line-height: 1;
+  color: #c0354c;
+  transition: transform 0.15s ease;}
+.xev-card.is-wide:hover .xev-card-arrow {
+  transform: translateX(3px);}
