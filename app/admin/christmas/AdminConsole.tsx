@@ -7,6 +7,7 @@ import { CHANNELS, channelLabel, channelOf, type ChannelSum } from "@/lib/christ
 import "./admin.css";
 import { XMAS_SHOW_AT, type ActivityConfig } from "@/lib/christmas/activities";
 import type { GiftRecord } from "@/lib/christmas/giftSpec";
+import { Monitor } from "./Monitor";
 
 // แปลงเวลาสำหรับช่องกรอกวันเวลา ให้เป็นเวลาไทยเสมอ ไม่ขึ้นกับเขตเวลาของเครื่องแอดมิน
 const BKK = 7 * 3600_000;
@@ -57,9 +58,10 @@ type Card = { id: string; room: string; name: string; theme: string; createdAt: 
 type Log = { id: string; at: number; type: string; room: string; actor: string; text: string };
 type Flag = { kind: string; room: string; id: string; slot?: number; text: string };
 type Toast = { id: number; tone: "gold" | "ok" | "bad"; text: string };
-type Section = "overview" | "orders" | "giants" | "cards" | "data" | "play" | "log" | "filter" | "settings";
+type Section = "monitor" | "overview" | "orders" | "giants" | "cards" | "data" | "play" | "log" | "filter" | "settings";
 
 const NAV: { id: Section; label: string }[] = [
+  { id: "monitor", label: "เรียลไทม์" },
   { id: "overview", label: "ภาพรวม" },
   { id: "orders", label: "คำสั่งซื้อ" },
   { id: "giants", label: "Exclusive" },
@@ -118,7 +120,7 @@ function downloadCsv(name: string, rows: unknown[][]) {
 }
 
 export default function AdminConsole() {
-  const [section, setSection] = useState<Section>("overview");
+  const [section, setSection] = useState<Section>("monitor");
   const [dash, setDash] = useState<Dash | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [busy, setBusy] = useState(false);
@@ -152,9 +154,15 @@ export default function AdminConsole() {
 
   useEffect(() => {
     load();
-    const id = setInterval(load, 10000);
-    return () => clearInterval(id);
   }, [load]);
+  // ข้อมูลหลังบ้านทั้งชุด (นับลูกบอลทุกจังหวัด ~150 คำสั่งต่อครั้ง) ดึงซ้ำเฉพาะตอนอยู่หน้าอื่นและแท็บเปิดอยู่
+  // หน้าเรียลไทม์มีข้อมูลสดของตัวเองที่ประหยัดกว่าอยู่แล้ว
+  useEffect(() => {
+    if (section === "monitor") return;
+    load();
+    const id = setInterval(() => document.visibilityState === "visible" && load(), 15000);
+    return () => clearInterval(id);
+  }, [load, section]);
 
   // สั่งลบหรือล้างแบบชุด แล้วสรุปผลเป็นกล่องข้อความ
   const moderate = useCallback(
@@ -222,7 +230,8 @@ export default function AdminConsole() {
           </div>
         </header>
 
-        {!dash && <p className="adm-empty">กำลังโหลดข้อมูล…</p>}
+        {section === "monitor" && <Monitor />}
+        {!dash && section !== "monitor" && <p className="adm-empty">กำลังโหลดข้อมูล…</p>}
         {dash && section === "overview" && <Overview dash={dash} go={setSection} moderate={moderate} reload={load} toast={toast} />}
         {dash && section === "orders" && <Orders dash={dash} reload={load} toast={toast} />}
         {dash && section === "giants" && <GiantsSection dash={dash} reload={load} toast={toast} />}

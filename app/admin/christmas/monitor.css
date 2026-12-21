@@ -1,0 +1,561 @@
+/* หน้าเรียลไทม์ของหลังบ้าน: โทนห้องควบคุม เส้นบาง ตัวเลขตรึงความกว้าง (tabular) ไม่ใช้การ์ดไล่สีหรือไอคอนตกแต่ง
+   สีกราฟ: แท่งข้อมูลใช้สีเดียว (ฟ้า) ส่วนเมื่อวานเป็นเส้นประสีเทาเป็นเส้นอ้างอิง · สีที่มาของเงินผ่านการตรวจแยกสีแล้ว */
+.xmon {
+  --x-bar: #338ced;
+  --x-ref: #8a9a91;
+  --x-up: #4fd1a0;
+  --x-down: #f2726a;
+  --x-live: #e7c170;
+  --x-ink: var(--ink, #e8f2ec);
+  --x-muted: var(--muted, #8a9a91);
+  --x-line: var(--line, rgba(220, 245, 230, 0.08));
+  --x-line-2: var(--line-2, rgba(220, 245, 230, 0.14));
+  --x-panel: #111916;
+  display: grid;
+  gap: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.xmon-loading {
+  padding: 60px 0;
+  color: var(--x-muted);
+  text-align: center;
+}
+.xmon-n,
+.xmon-fig b,
+.xmon-total,
+.xmon-clock,
+.xmon-feed time {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* หัวหน้า */
+.xmon-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--x-line-2);
+}
+.xmon-head h2 {
+  margin: 6px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.xmon-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--x-live);
+}
+.xmon-live i {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--x-live);
+}
+.xmon-live i::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1px solid var(--x-live);
+  animation: xmon-ping 1.8s ease-out infinite;
+}
+.xmon-live.is-off {
+  color: var(--x-down);
+}
+.xmon-live.is-off i {
+  background: var(--x-down);
+}
+.xmon-live.is-off i::after {
+  display: none;
+}
+@keyframes xmon-ping {
+  from { transform: scale(0.6); opacity: 0.9; }
+  to { transform: scale(1.8); opacity: 0; }
+}
+.xmon-clock {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1;
+}
+.xmon-clock small {
+  margin-left: 6px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--x-muted);
+}
+
+/* แถวตัวเลขหลัก */
+.xmon-ledger {
+  display: grid;
+  grid-template-columns: 1.35fr repeat(3, 1fr);
+  border-top: 1px solid var(--x-line);
+  border-bottom: 1px solid var(--x-line);
+}
+.xmon-fig {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 18px 20px 20px;
+  border-left: 1px solid var(--x-line);
+  transition: background 0.6s ease;
+}
+.xmon-fig:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.xmon-k {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--x-muted);
+}
+.xmon-fig b {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.05;
+  color: var(--x-ink);
+}
+.xmon-fig.is-money b {
+  font-size: 48px;
+}
+.xmon-fig b small {
+  font-family: var(--font-thai), system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--x-muted);
+}
+.xmon-fig.is-flash {
+  background: rgba(79, 209, 160, 0.08);
+}
+.xmon-sub {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--x-muted);
+}
+.xmon-delta {
+  white-space: nowrap;
+  font-weight: 600;
+}
+.xmon-delta.is-up {
+  color: var(--x-up);
+}
+.xmon-delta.is-down {
+  color: var(--x-down);
+}
+.xmon-delta.is-flat {
+  color: var(--x-muted);
+}
+
+/* แผงกราฟ */
+.xmon-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.xmon-grid3 {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 18px;
+}
+.xmon-panel {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--x-line);
+  border-radius: 12px;
+  background: var(--x-panel);
+}
+.xmon-panel > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.xmon-panel h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.xmon-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--x-muted);
+}
+.xmon-legend {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--x-muted);
+}
+.xmon-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.xmon-legend .is-bar::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--x-bar);
+}
+.xmon-legend .is-ref::before {
+  content: "";
+  width: 14px;
+  border-top: 2px dashed var(--x-ref);
+}
+
+.xmon-chart {
+  position: relative;
+}
+.xmon-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.xmon-grid {
+  stroke: var(--x-line);
+  stroke-width: 1;
+}
+.xmon-axis {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  fill: var(--x-muted);
+}
+.xmon-axis.is-strong {
+  fill: var(--x-ink);
+  font-family: var(--font-thai), system-ui, sans-serif;
+  font-weight: 600;
+}
+.xmon-bar {
+  fill: var(--x-bar);
+}
+.xmon-bar.is-past {
+  fill: var(--x-bar);
+  opacity: 0.62;
+}
+.xmon-ref {
+  fill: none;
+  stroke: var(--x-ref);
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+  stroke-linejoin: round;
+}
+.xmon-now {
+  fill: rgba(231, 193, 112, 0.08);
+}
+.xmon-tip {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  gap: 2px;
+  min-width: 130px;
+  padding: 8px 10px;
+  border: 1px solid var(--x-line-2);
+  border-radius: 8px;
+  background: #0b100e;
+  box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.8);
+  font-size: 12px;
+  pointer-events: none;
+  transform: translate(12px, -50%);
+}
+.xmon-tip b {
+  font-weight: 600;
+}
+.xmon-tip span {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+.xmon-tip i {
+  font-style: normal;
+  font-family: var(--font-thai), system-ui, sans-serif;
+  color: var(--x-muted);
+}
+
+/* ที่มาของเงิน */
+.xmon-seg {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--x-line-2);
+  border-radius: 8px;
+}
+.xmon-seg button {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--x-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.xmon-seg button.is-on {
+  background: rgba(232, 242, 236, 0.1);
+  color: var(--x-ink);
+}
+.xmon-total {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+}
+.xmon-total small {
+  margin-left: 8px;
+  font-family: var(--font-thai), system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--x-muted);
+}
+.xmon-split {
+  display: grid;
+  gap: 12px;
+}
+.xmon-split-bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.xmon-split-bar span {
+  min-width: 3px;
+}
+.xmon-split-empty {
+  flex: 1;
+  background: rgba(232, 242, 236, 0.08);
+}
+.xmon-split-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.xmon-split-table td {
+  padding: 6px 0;
+  border-top: 1px solid var(--x-line);
+}
+.xmon-split-table i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 2px;
+  vertical-align: 1px;
+}
+.xmon-split-table .xmon-n {
+  padding-left: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+.xmon-split-table .xmon-pct {
+  width: 44px;
+  color: var(--x-muted);
+}
+.xmon-split-table tr.is-zero {
+  color: var(--x-muted);
+}
+
+/* จังหวัด */
+.xmon-rooms {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.xmon-rooms li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 7.5em) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.xmon-rank {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--x-muted);
+}
+.xmon-room {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.xmon-track {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(232, 242, 236, 0.06);
+  overflow: hidden;
+}
+.xmon-track i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--x-bar);
+}
+.xmon-rooms .xmon-n small {
+  font-family: var(--font-thai), system-ui, sans-serif;
+  color: var(--x-muted);
+}
+.xmon-empty {
+  margin: 8px 0;
+  color: var(--x-muted);
+  font-size: 13px;
+}
+
+/* ความเคลื่อนไหว */
+.xmon-feed {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.xmon-feed li {
+  display: grid;
+  grid-template-columns: 48px 78px minmax(0, 11em) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--x-line);
+  font-size: 13px;
+}
+.xmon-feed li:first-child {
+  border-top: 0;
+}
+.xmon-feed time {
+  color: var(--x-muted);
+  font-size: 12px;
+}
+.xmon-chip {
+  justify-self: start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  border: 1px solid currentColor;
+}
+.xmon-chip.is-ok {
+  color: var(--x-up);
+}
+.xmon-chip.is-wait {
+  color: var(--x-live);
+}
+.xmon-chip.is-off {
+  color: var(--x-muted);
+}
+.xmon-chip.is-bad {
+  color: var(--x-down);
+}
+.xmon-feed-ch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.xmon-feed-ch i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+.xmon-feed-who {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.xmon-feed-who small {
+  color: var(--x-muted);
+}
+
+/* จอกลาง/มือถือ */
+@media (max-width: 1100px) {
+  .xmon-grid3 {
+    grid-template-columns: 1fr 1fr;
+  }
+  .xmon-grid3 > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 900px) {
+  /* รายรับเต็มแถวบน ตัวเลขอีกสามตัวเรียงแถวล่าง */
+  .xmon-ledger {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .xmon-fig.is-money {
+    grid-column: 1 / -1;
+    padding-left: 0;
+    border-bottom: 1px solid var(--x-line);
+  }
+  .xmon-fig.is-money + .xmon-fig {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .xmon-grid2,
+  .xmon-grid3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .xmon-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .xmon-head h2 {
+    font-size: 17px;
+  }
+  .xmon-fig {
+    padding: 14px 12px 16px;
+  }
+  .xmon-fig b {
+    font-size: 26px;
+  }
+  .xmon-fig.is-money b {
+    font-size: 38px;
+  }
+  .xmon-panel {
+    padding: 14px;
+  }
+  .xmon-feed li {
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    grid-template-areas: "t who amt" "t chip ch";
+    row-gap: 4px;
+  }
+  .xmon-feed time {
+    grid-area: t;
+    align-self: start;
+  }
+  .xmon-feed-who {
+    grid-area: who;
+  }
+  .xmon-feed b {
+    grid-area: amt;
+    justify-self: end;
+  }
+  .xmon-chip {
+    grid-area: chip;
+  }
+  .xmon-feed-ch {
+    grid-area: ch;
+    justify-self: end;
+    font-size: 12px;
+    color: var(--x-muted);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xmon-live i::after {
+    animation: none;
+  }
+}
