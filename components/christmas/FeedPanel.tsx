@@ -243,10 +243,16 @@ export function Ticker({ items }: { items: TickItem[] }) {
   const row = items.map((it) => <TickOne key={it.key} it={it} />);
   return (
     <div className="xmas-ticker" role="marquee" aria-label="คำอวยพรล่าสุด">
-      <div className="xmas-ticker-track">
-        <div className="xmas-ticker-group">{row}</div>
-        <div className="xmas-ticker-group" aria-hidden="true">
-          {row}
+      <span className="xmas-ticker-label" aria-hidden>
+        <Icon name="bauble" size={14} />
+        <span>คำอวยพร</span>
+      </span>
+      <div className="xmas-ticker-view">
+        <div className="xmas-ticker-track" style={{ animationDuration: `${Math.min(140, Math.max(36, items.length * 7))}s` }}>
+          <div className="xmas-ticker-group">{row}</div>
+          <div className="xmas-ticker-group" aria-hidden="true">
+            {row}
+          </div>
         </div>
       </div>
     </div>

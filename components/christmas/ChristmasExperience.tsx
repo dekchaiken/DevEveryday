@@ -61,6 +61,7 @@ import { OrnamentPreview } from "./OrnamentPreview";
 import { GIANT_DISPLAY as GIANT_POSITIONS, SLOT_DISPLAY_POSITIONS as SLOT_POSITIONS, ZONE_CAPACITY } from "@/lib/christmas/slots";
 import "./wishcards.css";
 import "./christmas.css";
+import "./hud.css";
 import { PendingOrdersWatch } from "./PendingOrdersWatch";
 import { CampfireChat } from "./CampfireChat";
 import { GiantBanner, type GiantInfo } from "./GiantCard";
@@ -374,6 +375,34 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   const [splatN, setSplatN] = useState(0);
   const coarse = useCoarsePointer();
   const snowScore = useSnowScore();
+  // แถบปุ่มกิจกรรมมุมซ้ายบน (อันดับ ล่าของขวัญ ปาหิมะ ฯลฯ) ซ่อนหรือแสดงได้ จำค่าไว้ในเครื่อง
+  // ค่าเริ่มต้น: คอมแสดง มือถือซ่อน (จอเล็ก ปุ่มเยอะบังต้นไม้)
+  const [actsOpen, setActsOpen] = useState(true);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("xmas-acts-open");
+      setActsOpen(saved === null ? !window.matchMedia("(max-width: 759px)").matches : saved === "1");
+    } catch {
+      /* ใช้ค่าเริ่มต้น */
+    }
+  }, []);
+  const toggleActs = () =>
+    setActsOpen((v) => {
+      try {
+        localStorage.setItem("xmas-acts-open", v ? "0" : "1");
+      } catch {
+        /* ไม่จำก็ได้ */
+      }
+      return !v;
+    });
+  const goSwitchRoom = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (doorGo) return;
+    markInternalNav();
+    markJourney({ from: room.name });
+    treeRef.current?.depart();
+    setDoorGo(true);
+  };
   const snowMove = useCallback((x: number, y: number) => treeRef.current?.snowMove(x, y), []);
   // ---------- โหมดเดินสำรวจ ----------
   // ใช้ระบบเดินชุดเดียวกับโหมดปาหิมะ (กล้องระดับสายตา จอยสติ๊ก/WASD ลากจอหันมอง) แต่ไม่มีการปา
@@ -1740,12 +1769,20 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
               <span className="xmas-brand-pre">ต้นคริสต์มาส</span>
               {room.name}
             </b>
+            {/* มือถือ: ชื่อจังหวัดเป็นปุ่มแคปซูลเดียว กดแล้วไปเลือกจังหวัด (จอแคบใส่ปุ่มแยกไม่พอ) */}
+            <a href="/Christmas?pick=1" className="xmas-room-pill" aria-label={`${room.name} · เปลี่ยนจังหวัด`} onClick={goSwitchRoom}>
+              <Icon name="swapPlace" size={14} />
+              <span>{room.name}</span>
+              <svg className="xmas-room-pill-caret" viewBox="0 0 12 12" width="10" height="10" aria-hidden>
+                <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </a>
             <small>
               <span className="xmas-region">{room.region}</span>
               {xmasDays !== null && (
                 <span className="xmas-countdown">{xmasDays > 0 ? ` · อีก ${xmasDays} วันถึงคริสต์มาส` : xmasDays === 0 ? " · สุขสันต์วันคริสต์มาส" : ""}</span>
               )}{" "}
-              <a href="/Christmas?pick=1" className="xmas-switch-link" title="ไปหน้าเลือกจังหวัด" onClick={(e) => { e.preventDefault(); if (doorGo) return; markInternalNav(); markJourney({ from: room.name }); treeRef.current?.depart(); setDoorGo(true); }}>
+              <a href="/Christmas?pick=1" className="xmas-switch-link" title="ไปหน้าเลือกจังหวัด" onClick={goSwitchRoom}>
                 <Icon name="swapPlace" size={14} />
                 เปลี่ยนจังหวัด
               </a>
@@ -2124,81 +2161,110 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             )}
             <span className="xmas-mission-tag" aria-hidden>ภารกิจ</span>
           </button>
-          {!missionOpen && race && race.rank > 0 && (
-            <button
-              type="button"
-              className={`xrace-chip ${race.champion ? "is-champ" : ""}`}
-              onClick={() => setMissionOpen(true)}
-              aria-label={`อันดับ ${race.rank} จาก ${race.total} จังหวัด แตะเพื่อดูกระดานแข่ง`}
-            >
-              <Icon name="trophy" size={15} />
-              <b>
-                {race.champion ? "แชมป์" : `#${race.rank}`}
-                <small>/{race.total}</small>
-              </b>
-              <span>{raceLine(race)}</span>
-            </button>
-          )}
-          {!missionOpen && huntTotal > 0 && (
-            <button
-              type="button"
-              className={`xhunt-chip ${huntFound.length >= huntTotal ? "is-done" : ""}`}
-              onClick={() => {
-                setHuntOpen((v) => !v);
-              }}
-              aria-expanded={huntOpen}
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
-                <path d="M4 11h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9zM3 7h18v4H3zM12 7v14M12 7c-1.5-3.5-5.5-3.5-5.5-1S9 7 12 7zm0 0c1.5-3.5 5.5-3.5 5.5-1S15 7 12 7z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-              </svg>
-              {huntFound.length >= huntTotal ? "ล่าของขวัญครบแล้ว" : "ล่าของขวัญ"}
-              <b>
-                {Math.min(huntFound.length, huntTotal)}/{huntTotal}
-              </b>
-            </button>
-          )}
-          {!missionOpen && acts.snowball && (
-            <button type="button" className="xsb-chip" onClick={startSnow}>
-              <span className="xsb-chip-ball" aria-hidden />
-              ปาหิมะ
-              {snowScore.score > 0 && <b>{snowScore.score}</b>}
-            </button>
-          )}
-          {!missionOpen && (
-            <button type="button" className="xsb-chip xexp-chip" onClick={startExplore}>
-              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden>
-                <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-                <circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" />
-              </svg>
-              เดินสำรวจ
-            </button>
-          )}
           {!missionOpen && (
             <button
               type="button"
-              className="xsb-chip xcf-chip"
-              onClick={() => {
-                treeRef.current?.focusCampfire(true);
-                setCampfireOpen(true);
-              }}
+              className={`xmas-acts-toggle ${actsOpen ? "is-open" : ""}`}
+              aria-expanded={actsOpen}
+              aria-controls="xmas-acts"
+              aria-label={actsOpen ? "ซ่อนปุ่มกิจกรรม" : "แสดงปุ่มกิจกรรม"}
+              onClick={toggleActs}
             >
-              <Icon name="fire" size={16} />
-              กองไฟคุยกัน
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden>
+                {actsOpen ? (
+                  <path d="M5 12.5 10 7.5l5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                ) : (
+                  <g fill="currentColor">
+                    <rect x="3" y="3" width="5.5" height="5.5" rx="1.6" />
+                    <rect x="11.5" y="3" width="5.5" height="5.5" rx="1.6" />
+                    <rect x="3" y="11.5" width="5.5" height="5.5" rx="1.6" />
+                    <rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1.6" />
+                  </g>
+                )}
+              </svg>
+              <span className="xmas-acts-toggle-tx">{actsOpen ? "ซ่อน" : "กิจกรรม"}</span>
+              {!actsOpen && huntTotal > 0 && huntFound.length < huntTotal && <i className="xmas-acts-dot" aria-hidden />}
             </button>
           )}
-          {!missionOpen && <CoinChip coins={coins} onOpen={() => setShopOpen(true)} />}
-          {!missionOpen && (acts.santa || acts.rink || acts.observatory || acts.ferris || acts.carousel || acts.market) && (
-            <PlacesMenu
-              zones={{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris, carousel: acts.carousel, market: acts.market }}
-              giftTotal={giftTotal}
-              skateBest={skateBest}
-              ridesTaken={ridesTaken}
-              ringsTaken={ringsTaken}
-              coins={coins}
-              showAt={acts.fireworksAt}
-              now={serverNow}
-              onGo={goPlace}
-            />
+          {!missionOpen && actsOpen && (
+            <div className="xmas-acts" id="xmas-acts">
+            {race && race.rank > 0 && (
+              <button
+                type="button"
+                className={`xrace-chip ${race.champion ? "is-champ" : ""}`}
+                onClick={() => setMissionOpen(true)}
+                aria-label={`อันดับ ${race.rank} จาก ${race.total} จังหวัด แตะเพื่อดูกระดานแข่ง`}
+              >
+                <Icon name="trophy" size={15} />
+                <b>
+                  {race.champion ? "แชมป์" : `#${race.rank}`}
+                  <small>/{race.total}</small>
+                </b>
+                <span>{raceLine(race)}</span>
+              </button>
+            )}
+            {huntTotal > 0 && (
+              <button
+                type="button"
+                className={`xhunt-chip ${huntFound.length >= huntTotal ? "is-done" : ""}`}
+                onClick={() => {
+                  setHuntOpen((v) => !v);
+                }}
+                aria-expanded={huntOpen}
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+                  <path d="M4 11h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9zM3 7h18v4H3zM12 7v14M12 7c-1.5-3.5-5.5-3.5-5.5-1S9 7 12 7zm0 0c1.5-3.5 5.5-3.5 5.5-1S15 7 12 7z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+                </svg>
+                {huntFound.length >= huntTotal ? "ล่าของขวัญครบแล้ว" : "ล่าของขวัญ"}
+                <b>
+                  {Math.min(huntFound.length, huntTotal)}/{huntTotal}
+                </b>
+              </button>
+            )}
+            {acts.snowball && (
+              <button type="button" className="xsb-chip" onClick={startSnow}>
+                <span className="xsb-chip-ball" aria-hidden />
+                ปาหิมะ
+                {snowScore.score > 0 && <b>{snowScore.score}</b>}
+              </button>
+            )}
+            {(
+              <button type="button" className="xsb-chip xexp-chip" onClick={startExplore}>
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden>
+                  <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+                  <circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                </svg>
+                เดินสำรวจ
+              </button>
+            )}
+            {(
+              <button
+                type="button"
+                className="xsb-chip xcf-chip"
+                onClick={() => {
+                  treeRef.current?.focusCampfire(true);
+                  setCampfireOpen(true);
+                }}
+              >
+                <Icon name="fire" size={16} />
+                กองไฟคุยกัน
+              </button>
+            )}
+            {<CoinChip coins={coins} onOpen={() => setShopOpen(true)} />}
+            {(acts.santa || acts.rink || acts.observatory || acts.ferris || acts.carousel || acts.market) && (
+              <PlacesMenu
+                zones={{ santa: acts.santa, rink: acts.rink, observatory: acts.observatory, ferris: acts.ferris, carousel: acts.carousel, market: acts.market }}
+                giftTotal={giftTotal}
+                skateBest={skateBest}
+                ridesTaken={ridesTaken}
+                ringsTaken={ringsTaken}
+                coins={coins}
+                showAt={acts.fireworksAt}
+                now={serverNow}
+                onGo={goPlace}
+              />
+            )}
+            </div>
           )}
           {huntOpen && !missionOpen && huntTotal > 0 && (
             <div className="xhunt-pop" role="dialog" aria-label="ล่าของขวัญประจำวัน">
