@@ -66,6 +66,7 @@ import { PendingOrdersWatch } from "./PendingOrdersWatch";
 import { WorkQueue, type Work, type WorkWait } from "./WorkQueue";
 import { CampfireChat } from "./CampfireChat";
 import { GiantBanner, type GiantInfo } from "./GiantCard";
+import { readJson } from "@/lib/christmas/apiJson";
 
 // คำอธิบายที่ลอยข้างโมเดลเมื่อแตะบ้านหรือตุ๊กตา (กดปุ่มในนั้นจึงจะเปิดป้ายหรือรายละเอียด)
 type TipState = { kicker: string; title: string; cta: string; x: number; y: number; z: number; open: () => void; close: () => void };
@@ -698,6 +699,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
   // ---------- การ์ด "กำลังทำรายการ" ----------
   const [works, setWorks] = useState<Work[]>([]);
   const worksRef = useRef(works);
+  const giftWork = useRef<string | null>(null);
   worksRef.current = works;
   const dropWork = useCallback((id: string) => setWorks((ws) => ws.filter((w) => w.id !== id)), []);
   const startWork = useCallback((w: { title: string; steps: string[]; step?: number; wait?: WorkWait }) => {
@@ -1322,7 +1324,7 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...form, ...pick, room: roomId, clientId: getClientId(), social: profile?.social ?? {} }),
       });
-      const data = (await res.json()) as { error?: string; ornament?: Ornament; left?: number; limit?: number };
+      const data = await readJson<{ error?: string; ornament?: Ornament; left?: number; limit?: number }>(res);
       if (typeof data.left === "number") setOrnLeft(data.left);
       if (typeof data.limit === "number") setOrnLimit(data.limit);
       if (!res.ok || !data.ornament) throw new Error(data.error ?? "แขวนไม่สำเร็จ");
@@ -2192,6 +2194,13 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
           roomId={roomId}
           defaultName={profile?.name ?? ""}
           onClose={() => setWrapOpen(false)}
+          onSending={(phase) => {
+            if (phase === "start") giftWork.current = startWork({ title: "กำลังวางของขวัญใต้ต้น", steps: ["ส่งของขวัญ", "วางใต้ต้น"] });
+            else if (giftWork.current) {
+              dropWork(giftWork.current);
+              giftWork.current = null;
+            }
+          }}
           onPlaced={(g, left) => {
             setWrapOpen(false);
             setGiftLeft(left);
@@ -2200,7 +2209,9 @@ export default function ChristmasExperience({ roomId }: { roomId: string }) {
             setPlace(null);
             treeRef.current?.dropGift(g);
             sfx("place");
-            notify("ok", "วางของขวัญใต้ต้นแล้ว ทุกคนในห้องเห็นกล่องของคุณ");
+            if (giftWork.current) finishWork(giftWork.current, "วางของขวัญใต้ต้นแล้ว", "ทุกคนในห้องเห็นกล่องของคุณ");
+            else notify("ok", "วางของขวัญใต้ต้นแล้ว ทุกคนในห้องเห็นกล่องของคุณ");
+            giftWork.current = null;
           }}
         />
       )}

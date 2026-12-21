@@ -9,7 +9,7 @@
 
 type Arg = string | number;
 
-const TIMEOUT_MS = 10000;
+const TIMEOUT_MS = 7000; // ต้องน้อยกว่าเวลาสูงสุดของฟังก์ชัน (10 วิ) ฟังก์ชันจะได้ตอบ error เองทัน ไม่ถูกตัดกลางทาง
 
 function supabaseEnv() {
   return {

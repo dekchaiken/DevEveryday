@@ -9,6 +9,7 @@ import { Pager, swipeHandlers } from "./Pager";
 import { usePaged } from "./usePaged";
 import { getClientId } from "./clientId";
 import "./campfire.css";
+import { readJson } from "@/lib/christmas/apiJson";
 
 type Msg = { id: string; name: string; text: string; at: number; mine: boolean };
 const MAX = 140;
@@ -83,7 +84,7 @@ export function CampfireChat({ roomId, roomName, defaultName, onClose }: { roomI
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ room: roomId, clientId: getClientId(), name: name.trim(), text: t }),
       });
-      const d = (await r.json()) as { messages?: Msg[]; error?: string };
+      const d = await readJson<{ messages?: Msg[]; error?: string }>(r);
       if (!r.ok) {
         setErr(d.error ?? "ส่งไม่สำเร็จ ลองใหม่อีกครั้ง");
         return;

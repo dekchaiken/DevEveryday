@@ -15,5 +15,10 @@ export async function readJson<T>(res: Response): Promise<T> {
   if (res.status === 504 || res.status === 502 || res.status === 503) {
     throw new Error("เซิร์ฟเวอร์ตอบช้าเกินไป (หมดเวลา) ลองกดอีกครั้งอีกสักครู่นะ");
   }
+  // 500 แบบไม่มีเนื้อหา = ฟังก์ชันบนเซิร์ฟเวอร์ล้มกลางทาง (ส่วนใหญ่ฐานข้อมูลตอบช้าหรือขัดข้องชั่วคราว)
+  // เดิมผู้ใช้เห็น "Unexpected end of JSON input"
+  if (res.status >= 500 && !text) {
+    throw new Error("ระบบขัดข้องชั่วคราว (ฐานข้อมูลตอบช้า) ข้อมูลยังไม่ถูกบันทึก ลองกดอีกครั้งนะ");
+  }
   throw new Error(`เซิร์ฟเวอร์ตอบผิดรูปแบบ (${res.status}) ลองใหม่อีกครั้ง`);
 }
